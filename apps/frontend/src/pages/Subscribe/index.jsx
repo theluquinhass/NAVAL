@@ -1,0 +1,93 @@
+import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import SubscribeForm from '../../components/billing/SubscribeForm.jsx'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useBilling, useRefreshProfile } from '../../hooks/useProfile.js'
+import { getBilling } from '../../services/billingApi.js'
+import { billingSummary } from '../../utils/billing.js'
+import './subscribe.css'
+
+export const POLL_INTERVAL_MS = 5_000
+
+// Where owners without access land: first payment, late payment past the
+// grace period or a finished cancellation. Polls until the payment confirms.
+export default function Subscribe() {
+    const billing = useBilling()
+    const refreshProfile = useRefreshProfile()
+    const { signOut } = useAuth()
+    const [details, setDetails] = useState(null)
+    const [paymentUrl, setPaymentUrl] = useState(null)
+    const [changingMethod, setChangingMethod] = useState(false)
+
+    useEffect(() => {
+        let active = true
+        getBilling()
+            .then((loaded) => {
+                if (!active) return
+                setDetails(loaded)
+                setPaymentUrl(loaded.invoiceUrl)
+            })
+            .catch(() => { /* The form still works without the details. */ })
+        return () => { active = false }
+    }, [])
+
+    const waiting = Boolean(paymentUrl) && !changingMethod
+
+    useEffect(() => {
+        if (!waiting) return undefined
+        const timer = setInterval(async () => {
+            try {
+                const latest = await getBilling()
+                if (latest.hasAccess) await refreshProfile()
+            } catch {
+                // Keep polling; a temporary failure must not stop the check.
+            }
+        }, POLL_INTERVAL_MS)
+        return () => clearInterval(timer)
+    }, [waiting, refreshProfile])
+
+    if (billing?.hasAccess) return <Navigate to="/dashboard" replace />
+
+    function handleCheckout(result) {
+        if (!result.checkoutUrl) {
+            refreshProfile()
+            return
+        }
+        setPaymentUrl(result.checkoutUrl)
+        setChangingMethod(false)
+    }
+
+    const isFirstPayment = (details ?? billing)?.status === 'pending'
+    const summary = billingSummary(details ?? billing)
+
+    return (
+        <main className="subscribe-page">
+            <section className="subscribe-card" aria-labelledby="subscribe-title">
+                <span className="subscribe-card__brand"><span aria-hidden="true">N</span>NAVAL</span>
+                <h1 id="subscribe-title">{isFirstPayment ? 'Assine o NAVAL para começar' : 'Seu painel está bloqueado'}</h1>
+                <p className="subscribe-card__intro">
+                    {isFirstPayment
+                        ? 'Agenda online, clientes, aviso de retorno e financeiro por R$ 35,00 por mês. Sem fidelidade: cancele quando quiser.'
+                        : `${summary.detail} Enquanto isso, sua página de agendamento também não recebe horários. Assine de novo para liberar tudo.`}
+                </p>
+
+                {waiting ? (
+                    <div className="billing-waiting">
+                        <p>Falta só pagar. Abra a cobrança, conclua o pagamento e volte para esta tela: o painel é liberado assim que o pagamento for confirmado.</p>
+                        <div className="billing-waiting__actions">
+                            <a className="ui-button ui-button--primary" href={paymentUrl} target="_blank" rel="noopener noreferrer">Abrir pagamento</a>
+                            <button className="ui-button ui-button--secondary" type="button" onClick={() => setChangingMethod(true)}>Trocar forma de pagamento</button>
+                        </div>
+                        <p role="status">Esperando a confirmação do pagamento...</p>
+                    </div>
+                ) : (
+                    <SubscribeForm onCheckout={handleCheckout} />
+                )}
+
+                <button className="ui-button ui-button--ghost subscribe-card__signout" type="button" onClick={() => signOut()}>
+                    Sair da conta
+                </button>
+            </section>
+        </main>
+    )
+}

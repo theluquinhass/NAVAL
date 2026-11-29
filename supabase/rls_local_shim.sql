@@ -31,3 +31,17 @@ $$;
 grant usage on schema public to anon, authenticated, service_role;
 grant usage on schema auth to authenticated, service_role;
 grant select on auth.users to authenticated;
+
+-- Stand-in for the platform's rls_auto_enable() (event trigger function that
+-- Supabase creates with default PUBLIC EXECUTE). Body is irrelevant here; the
+-- suite only checks that migrations revoke EXECUTE from the API roles.
+create or replace function public.rls_auto_enable()
+returns event_trigger
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+begin
+    null;
+end;
+$$;

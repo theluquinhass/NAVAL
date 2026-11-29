@@ -1,0 +1,84 @@
+// Display rules for the NAVAL subscription. Access is decided by the API.
+
+export const SUBSCRIPTION_PRICE_LABEL = 'R$ 35,00/mês'
+
+const PAYMENT_SERVICE_DOWN = 'O serviço de pagamento não respondeu. Tente novamente em instantes.'
+
+// Status-specific messages for getErrorMessage (5xx would otherwise be generic).
+export const CHECKOUT_ERROR_MESSAGES = {
+    409: 'Sua assinatura já está ativa.',
+    502: PAYMENT_SERVICE_DOWN,
+    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
+}
+
+export const CANCEL_ERROR_MESSAGES = {
+    409: 'Não há assinatura ativa para cancelar.',
+    502: PAYMENT_SERVICE_DOWN,
+    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
+}
+
+export const BILLING_TYPE_LABELS = {
+    CREDIT_CARD: 'Cartão de crédito',
+    PIX: 'Pix'
+}
+
+/** 'YYYY-MM-DD' -> 'DD/MM/YYYY' (date-only values have no time zone). */
+export function formatDateOnly(value) {
+    if (!value) return ''
+    const [year, month, day] = value.split('-')
+    return `${day}/${month}/${year}`
+}
+
+/** @returns {{ label: string, tone: 'success'|'warning'|'danger'|'neutral', detail: string }} */
+export function billingSummary(billing) {
+    const status = billing?.status
+    if (status === 'exempt') return { label: 'Isenta', tone: 'success', detail: 'Sua conta não paga mensalidade.' }
+    if (status === 'active') {
+        return { label: 'Ativa', tone: 'success', detail: `Próxima cobrança em ${formatDateOnly(billing.currentPeriodEnd)}.` }
+    }
+    if (status === 'past_due' && billing.hasAccess) {
+        return {
+            label: 'Pagamento em atraso',
+            tone: 'warning',
+            detail: `Pague até ${formatDateOnly(billing.graceEndsOn)} para o painel não ser bloqueado.`
+        }
+    }
+    if (status === 'past_due') {
+        return { label: 'Bloqueada', tone: 'danger', detail: 'A mensalidade não foi paga e o painel foi bloqueado.' }
+    }
+    if (status === 'canceled') {
+        return billing.hasAccess
+            ? { label: 'Cancelada', tone: 'neutral', detail: `Você não será mais cobrado. O acesso termina em ${formatDateOnly(billing.currentPeriodEnd)}.` }
+            : { label: 'Cancelada', tone: 'danger', detail: 'O plano foi cancelado e o acesso terminou.' }
+    }
+    return { label: 'Aguardando pagamento', tone: 'warning', detail: 'Pague a primeira mensalidade para liberar o painel.' }
+}
+
+export function canCancel(billing) {
+    return billing?.status === 'active' || billing?.status === 'past_due'
+}
+
+export function documentDigits(value) {
+    return (value || '').replace(/\D/g, '').slice(0, 14)
+}
+
+/** Progressive CPF (000.000.000-00) or CNPJ (00.000.000/0000-00) mask. */
+export function formatCpfCnpj(value) {
+    const digits = documentDigits(value)
+    if (digits.length <= 11) {
+        return digits
+            .replace(/^(\d{3})(\d)/, '$1.$2')
+            .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+            .replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2')
+    }
+    return digits
+        .replace(/^(\d{2})(\d)/, '$1.$2')
+        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/\.(\d{3})(\d)/, '.$1/$2')
+        .replace(/(\d{4})(\d{1,2})$/, '$1-$2')
+}
+
+export function isPlausibleDocument(value) {
+    const length = documentDigits(value).length
+    return length === 11 || length === 14
+}

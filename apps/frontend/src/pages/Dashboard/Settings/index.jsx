@@ -3,12 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import BusinessPanel from './BusinessPanel.jsx'
 import AccountPanel from './AccountPanel.jsx'
 import PreferencesPanel from './PreferencesPanel.jsx'
+import BillingPanel from './BillingPanel.jsx'
 import '../management.css'
 import './settings.css'
 
 const TABS = [
     { id: 'business', label: 'Meu negócio', path: '/dashboard/settings' },
     { id: 'account', label: 'Conta e segurança', path: '/dashboard/settings?tab=account' },
+    { id: 'billing', label: 'Assinatura', path: '/dashboard/settings?tab=billing' },
     { id: 'preferences', label: 'Preferências', path: '/dashboard/settings?tab=preferences' }
 ]
 
@@ -51,7 +53,7 @@ export default function Settings() {
             <header className="dashboard-management__header">
                 <p className="dashboard-eyebrow">Sistema</p>
                 <h1>Configurações</h1>
-                <p>Dados da barbearia, seu link de agendamento, sua conta e as preferências do painel.</p>
+                <p>Dados da barbearia, seu link de agendamento, sua conta, a assinatura e as preferências do painel.</p>
             </header>
 
             <div className="settings__tabs" role="tablist" aria-label="Seções de configuração">
@@ -76,6 +78,7 @@ export default function Settings() {
 
             <BusinessPanel activeTab={activeTab} />
             <AccountPanel activeTab={activeTab} />
+            <BillingPanel activeTab={activeTab} />
             <PreferencesPanel activeTab={activeTab} />
         </main>
     )

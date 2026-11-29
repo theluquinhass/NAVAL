@@ -13,6 +13,9 @@ import customerRoutes from './routes/customerRoutes.js'
 import financeRoutes from './routes/financeRoutes.js'
 import productRoutes from './routes/productRoutes.js'
 import dashboardRoutes from './routes/dashboardRoutes.js'
+import billingRoutes, { webhookRouter } from './routes/billingRoutes.js'
+import requireSubscription from './middlewares/requireSubscription.js'
+import { getBillingAccess } from './services/billingAccessService.js'
 
 const app = express()
 
@@ -50,14 +53,9 @@ app.get('/health', (req, res) => {
 })
 
 app.use(publicBookingRoutes)
-app.use(authMiddleware, barbershopRoutes)
-app.use(authMiddleware, serviceRoutes)
-app.use(authMiddleware, schedulingRoutes)
-app.use(authMiddleware, customerRoutes)
-app.use(authMiddleware, financeRoutes)
-app.use(authMiddleware, productRoutes)
-app.use(authMiddleware, dashboardRoutes)
+app.use(webhookRouter)
 
+// Profile and billing stay reachable for a blocked owner (status and payment).
 app.get('/profile', authMiddleware, async (req, res) => {
     const { data, error } = await findProfileForUser(createUserClient(req.accessToken), req.user.id)
 
@@ -68,11 +66,32 @@ app.get('/profile', authMiddleware, async (req, res) => {
         })
     }
 
+    let billing = null
+    if (data) {
+        try {
+            billing = await getBillingAccess(req.accessToken, req.user.id)
+        } catch (billingError) {
+            // The API still enforces access (402); the panel just cannot show it.
+            console.error(`[billing] ${billingError.message}`)
+        }
+    }
+
     return res.status(200).json({
-        profile: data
+        profile: data,
+        billing
     })
 
 })
+app.use(authMiddleware, billingRoutes)
+app.use(authMiddleware, barbershopRoutes)
+
+// Everything below requires an active (or exempt) subscription.
+app.use(authMiddleware, requireSubscription, serviceRoutes)
+app.use(authMiddleware, requireSubscription, schedulingRoutes)
+app.use(authMiddleware, requireSubscription, customerRoutes)
+app.use(authMiddleware, requireSubscription, financeRoutes)
+app.use(authMiddleware, requireSubscription, productRoutes)
+app.use(authMiddleware, requireSubscription, dashboardRoutes)
 
 app.use((req, res) => {
     return res.status(404).json({ error: 'Rota não encontrada.', code: 'NOT_FOUND' })

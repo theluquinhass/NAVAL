@@ -1,0 +1,88 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { getAsaasConfig } from '../config/billing.js'
+import { cancelSubscription, getBilling, handleWebhookEvent, startCheckout } from '../services/billingService.js'
+import { validateCheckoutPayload, validateWebhookEvent } from '../validation/billingValidation.js'
+
+const ERRORS = {
+    BARBERSHOP_NOT_FOUND: [404, 'Perfil da barbearia não encontrado.'],
+    ALREADY_SUBSCRIBED: [409, 'Sua assinatura já está ativa.'],
+    NOTHING_TO_CANCEL: [409, 'Não há assinatura ativa para cancelar.'],
+    BILLING_NOT_CONFIGURED: [503, 'A cobrança ainda não está configurada. Tente novamente mais tarde.'],
+    ASAAS_UNAVAILABLE: [502, 'O serviço de pagamento não respondeu. Tente novamente em instantes.']
+}
+
+function handleBillingError(error, res) {
+    const known = ERRORS[error.message]
+    if (known) return res.status(known[0]).json({ error: known[1], code: error.message })
+    if (error.message === 'ASAAS_REQUEST_FAILED' && error.cause?.status === 400) {
+        return res.status(422).json({
+            error: 'O serviço de pagamento recusou os dados. Confira o CPF ou CNPJ.',
+            code: 'PAYMENT_DATA_REJECTED'
+        })
+    }
+    console.error(`[billing] ${error.message}`, error.cause?.status ?? error.cause?.code ?? '', error.cause?.message ?? '')
+    return res.status(500).json({ error: 'Não foi possível concluir a operação de assinatura.', code: 'BILLING_FAILED' })
+}
+
+export async function getBillingController(req, res) {
+    try {
+        return res.status(200).json({ billing: await getBilling(req.accessToken) })
+    } catch (error) {
+        return handleBillingError(error, res)
+    }
+}
+
+export async function postCheckoutController(req, res) {
+    const validation = validateCheckoutPayload(req.body)
+    if (validation.error) return res.status(400).json({ error: validation.error, code: 'VALIDATION_ERROR' })
+    try {
+        return res.status(201).json(await startCheckout(req.accessToken, req.user, validation.payload))
+    } catch (error) {
+        return handleBillingError(error, res)
+    }
+}
+
+export async function postCancelController(req, res) {
+    try {
+        return res.status(200).json({ billing: await cancelSubscription(req.accessToken, req.user.id) })
+    } catch (error) {
+        return handleBillingError(error, res)
+    }
+}
+
+function digest(value) {
+    return createHash('sha256').update(String(value)).digest()
+}
+
+export function isValidWebhookToken(received, expected) {
+    if (!expected || typeof received !== 'string' || !received) return false
+    return timingSafeEqual(digest(received), digest(expected))
+}
+
+export async function asaasWebhookController(req, res) {
+    const { webhookToken } = getAsaasConfig()
+    if (!webhookToken) {
+        return res.status(503).json({ error: 'Webhook não configurado.', code: 'BILLING_NOT_CONFIGURED' })
+    }
+    if (!isValidWebhookToken(req.get('asaas-access-token'), webhookToken)) {
+        return res.status(401).json({ error: 'Token do webhook inválido.', code: 'INVALID_WEBHOOK_TOKEN' })
+    }
+    const validation = validateWebhookEvent(req.body)
+    if (validation.error) return res.status(400).json({ error: validation.error, code: 'VALIDATION_ERROR' })
+
+    try {
+        const result = await handleWebhookEvent(validation.event)
+        return res.status(200).json({ received: true, ...result })
+    } catch (error) {
+        // 5xx makes Asaas retry the delivery later.
+        console.error(`[billing-webhook] ${error.message}`, error.cause?.code ?? '', error.cause?.message ?? '')
+        return res.status(500).json({ error: 'Falha ao processar o evento.', code: 'WEBHOOK_FAILED' })
+    }
+}
+
+export default {
+    getBillingController,
+    postCheckoutController,
+    postCancelController,
+    asaasWebhookController
+}

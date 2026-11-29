@@ -1,0 +1,219 @@
+import { after, before, beforeEach, mock, test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const SHOP = 'aaaaaaaa-0000-4000-8000-000000000001'
+const calls = []
+let state
+
+function ownerRow(overrides = {}) {
+    return {
+        barbershop_id: SHOP, status: 'pending', has_access: false, billing_type: null,
+        current_period_end: null, grace_ends_on: null, canceled_at: null, has_asaas_subscription: false,
+        ...overrides
+    }
+}
+
+const userClient = {
+    async rpc(name) {
+        assert.equal(name, 'billing_owner_status')
+        return { data: state.row ? [state.row] : [], error: null }
+    },
+    from(table) {
+        return {
+            select() { return this },
+            eq() { return this },
+            async maybeSingle() {
+                if (table === 'barbershops') return { data: { name: 'Barbearia do Zé' }, error: null }
+                return { data: state.ids, error: null }
+            }
+        }
+    }
+}
+
+mock.module('../src/config/supabase.js', {
+    namedExports: { createUserClient: () => userClient, createPublicClient: () => userClient, supabase: userClient }
+})
+
+mock.module('../src/config/billing.js', {
+    namedExports: {
+        getAsaasConfig: () => ({ apiKey: 'key', baseUrl: 'https://asaas.test/v3', webhookToken: 'token' }),
+        isBillingConfigured: () => state.configured
+    }
+})
+
+function asaasCall(name, result) {
+    return async (arg) => {
+        calls.push([`asaas.${name}`, arg])
+        if (state.asaasErrors[name]) throw state.asaasErrors[name]
+        return typeof result === 'function' ? result(arg) : result
+    }
+}
+
+mock.module('../src/services/asaasClient.js', {
+    namedExports: {
+        createAsaasClient: () => ({
+            createCustomer: asaasCall('createCustomer', { id: 'cus_new' }),
+            createSubscription: asaasCall('createSubscription', { id: 'sub_new' }),
+            listSubscriptionPayments: asaasCall('listSubscriptionPayments', () => ({
+                data: [
+                    { id: 'pay_old', status: 'RECEIVED', invoiceUrl: 'https://asaas.test/i/old' },
+                    { id: 'pay_1', status: 'PENDING', invoiceUrl: 'https://asaas.test/i/pay_1' }
+                ]
+            })),
+            deleteSubscription: asaasCall('deleteSubscription', { deleted: true })
+        })
+    }
+})
+
+mock.module('../src/services/billingStore.js', {
+    namedExports: {
+        findSubscriptionByAsaasId: async (id) => { calls.push(['store.find', id]); return state.storedRow },
+        updateSubscription: async (id, patch) => { calls.push(['store.update', id, patch]) },
+        hasProcessedEvent: async (id) => { calls.push(['store.hasEvent', id]); return state.processed },
+        recordEvent: async (event) => { calls.push(['store.record', event.id]) }
+    }
+})
+
+let service
+before(async () => {
+    service = await import('../src/services/billingService.js')
+})
+after(() => mock.restoreAll())
+
+beforeEach(() => {
+    calls.length = 0
+    state = { row: ownerRow(), ids: {}, configured: true, asaasErrors: {}, storedRow: null, processed: false }
+})
+
+function called(name) {
+    return calls.filter(([callName]) => callName === name)
+}
+
+test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o link da fatura', async () => {
+    const result = await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.deepEqual(result, { checkoutUrl: 'https://asaas.test/i/pay_1' })
+    assert.deepEqual(called('asaas.createCustomer')[0][1], {
+        name: 'Barbearia do Zé', cpfCnpj: '52998224725', email: 'dono@example.com', externalReference: SHOP
+    })
+    const subscription = called('asaas.createSubscription')[0][1]
+    assert.equal(subscription.value, 35)
+    assert.equal(subscription.cycle, 'MONTHLY')
+    assert.equal(subscription.billingType, 'PIX')
+    assert.equal(subscription.nextDueDate, service.fortalezaToday())
+    assert.deepEqual(called('store.update')[0], ['store.update', SHOP, {
+        status: 'pending', asaas_customer_id: 'cus_new', asaas_subscription_id: 'sub_new', billing_type: 'PIX', canceled_at: null
+    }])
+    assert.equal(called('asaas.deleteSubscription').length, 0)
+})
+
+test('refazer checkout pendente apaga a assinatura antiga e reaproveita o cliente', async () => {
+    state.ids = { asaas_customer_id: 'cus_old', asaas_subscription_id: 'sub_old' }
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' })
+
+    assert.deepEqual(called('asaas.deleteSubscription')[0][1], 'sub_old')
+    assert.equal(called('asaas.createCustomer').length, 0)
+    assert.equal(called('asaas.createSubscription')[0][1].customer, 'cus_old')
+})
+
+test('reassinar com período ainda pago só cobra no fim do período e libera na hora', async () => {
+    state.row = ownerRow({ status: 'canceled', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_customer_id: 'cus_old', asaas_subscription_id: 'sub_old' }
+
+    const result = await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.deepEqual(result, { checkoutUrl: null })
+    assert.equal(called('asaas.createSubscription')[0][1].nextDueDate, '2099-01-10')
+    assert.equal(called('store.update')[0][2].status, 'active')
+})
+
+test('não cria checkout para assinatura ativa ou conta isenta', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    await assert.rejects(service.startCheckout('token', { id: 'u' }, { cpfCnpj: '52998224725', billingType: 'PIX' }), { message: 'ALREADY_SUBSCRIBED' })
+    state.row = ownerRow({ status: 'exempt', has_access: true })
+    await assert.rejects(service.startCheckout('token', { id: 'u' }, { cpfCnpj: '52998224725', billingType: 'PIX' }), { message: 'ALREADY_SUBSCRIBED' })
+    assert.equal(calls.filter(([name]) => name.startsWith('asaas.')).length, 0)
+})
+
+test('sem configuração do Asaas não chama nada externo', async () => {
+    state.configured = false
+    await assert.rejects(service.startCheckout('token', { id: 'u' }, { cpfCnpj: '52998224725', billingType: 'PIX' }), { message: 'BILLING_NOT_CONFIGURED' })
+    await assert.rejects(service.cancelSubscription('token', 'u'), { message: 'BILLING_NOT_CONFIGURED' })
+    assert.equal(calls.length, 0)
+})
+
+test('cancelar assinatura ativa apaga no Asaas e marca cancelada', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+
+    await service.cancelSubscription('token', 'user-1')
+
+    assert.deepEqual(called('asaas.deleteSubscription')[0][1], 'sub_1')
+    const [, id, patch] = called('store.update')[0]
+    assert.equal(id, SHOP)
+    assert.equal(patch.status, 'canceled')
+    assert.ok(patch.canceled_at)
+})
+
+test('cancelar tolera assinatura já apagada no Asaas e recusa quando não há o que cancelar', async () => {
+    state.row = ownerRow({ status: 'past_due', has_access: true })
+    state.ids = { asaas_subscription_id: 'sub_gone' }
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 404 } })
+    await service.cancelSubscription('token', 'user-1')
+    assert.equal(called('store.update')[0][2].status, 'canceled')
+
+    state.row = ownerRow({ status: 'pending' })
+    await assert.rejects(service.cancelSubscription('token', 'user-1'), { message: 'NOTHING_TO_CANCEL' })
+})
+
+test('status mostra o link da fatura em aberto quando está pendente', async () => {
+    state.row = ownerRow({ status: 'pending', has_asaas_subscription: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+
+    const billing = await service.getBilling('token')
+
+    assert.equal(billing.invoiceUrl, 'https://asaas.test/i/pay_1')
+    assert.equal(billing.price, '35.00')
+    assert.equal(billing.hasAccess, false)
+})
+
+test('status continua funcionando se o Asaas falhar', async () => {
+    state.row = ownerRow({ status: 'past_due', has_access: true, has_asaas_subscription: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.asaasErrors.listSubscriptionPayments = new Error('ASAAS_UNAVAILABLE')
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        const billing = await service.getBilling('token')
+        assert.equal(billing.status, 'past_due')
+        assert.equal(billing.invoiceUrl, null)
+    } finally {
+        console.error = originalError
+    }
+})
+
+const PAID = { id: 'evt_1', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX' }
+
+test('webhook de pagamento ativa a assinatura e registra o evento', async () => {
+    state.storedRow = { barbershop_id: SHOP, status: 'pending', current_period_end: null, billing_type: 'PIX' }
+
+    assert.deepEqual(await service.handleWebhookEvent(PAID), { duplicate: false, applied: true })
+    assert.deepEqual(called('store.update')[0], ['store.update', SHOP, {
+        status: 'active', current_period_end: '2026-12-29', billing_type: 'PIX'
+    }])
+    assert.deepEqual(called('store.record')[0], ['store.record', 'evt_1'])
+})
+
+test('webhook repetido não é processado de novo', async () => {
+    state.processed = true
+    assert.deepEqual(await service.handleWebhookEvent(PAID), { duplicate: true, applied: false })
+    assert.equal(called('store.update').length, 0)
+    assert.equal(called('store.record').length, 0)
+})
+
+test('webhook de assinatura desconhecida é registrado e ignorado', async () => {
+    state.storedRow = null
+    assert.deepEqual(await service.handleWebhookEvent(PAID), { duplicate: false, applied: false })
+    assert.equal(called('store.update').length, 0)
+    assert.equal(called('store.record').length, 1)
+})

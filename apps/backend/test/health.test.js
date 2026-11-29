@@ -1,6 +1,15 @@
 import { after, before, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 
+// The subscription gate is covered by billingRoutes.test.js; here access is granted.
+mock.module('../src/services/billingAccessService.js', {
+    namedExports: {
+        getBillingAccess: async () => ({ status: 'active', hasAccess: true }),
+        getOwnerBillingRow: async () => null,
+        clearBillingAccessCache: () => {}
+    }
+})
+
 mock.module('../src/config/supabase.js', {
     namedExports: {
         supabase: { auth: { getUser: async () => ({ data: { user: null }, error: new Error('unused') }) } },

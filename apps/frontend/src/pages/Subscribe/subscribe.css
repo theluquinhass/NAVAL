@@ -1,0 +1,11 @@
+.subscribe-page { display: grid; place-items: center; min-height: 100dvh; padding: var(--space-6) var(--space-4); background: var(--color-background); }
+.subscribe-card { display: grid; gap: var(--space-4); width: min(100%, 32rem); padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-elevated, var(--color-surface)); box-shadow: var(--shadow-lg); }
+.subscribe-card__brand { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.12em; text-transform: uppercase; }
+.subscribe-card__brand span { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-primary-foreground, #fff); font-family: var(--font-family-display); letter-spacing: 0; }
+.subscribe-card h1 { color: var(--color-foreground); font-family: var(--font-family-display); font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); line-height: 1.15; }
+.subscribe-card__intro { color: var(--color-muted) !important; font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
+.subscribe-card__signout { justify-self: center; }
+
+@media (max-width: 30rem) {
+  .subscribe-card { padding: var(--space-5) var(--space-4); }
+}

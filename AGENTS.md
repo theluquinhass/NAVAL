@@ -91,7 +91,7 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 - Serviços lançam `Error('CODIGO')` (ex.: `BARBERSHOP_NOT_FOUND`); o controller traduz em um `handle*Error` para status + `{ error: 'mensagem pt-BR', code: 'CODIGO' }`. Respostas de sucesso embrulham o recurso: `{ service }`, `{ services }`, `{ profile }`; `204` em deleções.
 - Serviços recebem `req.accessToken` e `req.user.id` e usam `createUserClient(token)`. Nunca use o cliente global `supabase` para ler/escrever dados de tenant (ele só serve para `auth.getUser`).
 - Dinheiro: entra como string/número com até 2 casas (`validateMoney`), cálculos em centavos (`toCents`/`fromCents`/`sumCents` em `services/money.js`).
-- Novas rotas autenticadas: registre em `app.js` com `authMiddleware` antes do handler 404.
+- Novas rotas autenticadas: registre em `app.js` com `authMiddleware` antes do handler 404. Rotas do painel também passam por `requireSubscription` (402 `SUBSCRIPTION_REQUIRED` sem assinatura); `/profile` e `/billing*` ficam fora para o dono bloqueado conseguir pagar.
 
 **Frontend**
 - React 19 com componentes de função e hooks; react-router-dom 7; CSS próprio por página (sem Tailwind, sem biblioteca de UI).
@@ -116,6 +116,8 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 
 - **Multi-tenant via RLS**: isolamento por `barbershop_id` + policies. Toda tabela nova precisa de RLS habilitado, policies por tenant e casos na suíte `rls_tests.sql`.
 - **Nunca** use `service_role` nem chaves administrativas, nem as adicione ao código ou `.env.example`.
+  - **Única exceção (decisão do dono do projeto):** a assinatura. `SUPABASE_SERVICE_ROLE_KEY` é lida só por `apps/backend/src/config/supabaseAdmin.js` e esse cliente só pode ser importado por `src/services/billingStore.js`, que grava apenas `billing_subscriptions` e `billing_events` (webhook do Asaas, checkout e cancelamento). Não importe `supabaseAdmin.js` em nenhum outro lugar nem o use para dados de tenant.
+  - Segredos do Asaas (`ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`) ficam só no `.env` do backend.
 - **Nunca** aplique migrations em um projeto Supabase remoto (`supabase db push`, SQL Editor etc.). Crie a migration em `supabase/migrations/` com o próximo prefixo e valide localmente com `run_rls_tests.sh`; a aplicação remota é decisão humana. `verify_migrations.sql` é somente leitura.
 - Migrations já existentes não devem ser editadas; corrija com uma nova migration.
 - **Nunca** leia, imprima ou commite `apps/backend/.env` / `apps/frontend/.env` (o `.gitignore` já os exclui; só `.env.example` é versionado).

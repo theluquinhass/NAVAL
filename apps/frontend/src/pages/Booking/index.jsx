@@ -171,7 +171,8 @@ export default function Booking() {
             setRefreshKey((current) => current + 1)
         } catch (requestError) {
             setError(getErrorMessage(requestError, 'Não foi possível confirmar o agendamento.', {
-                409: 'Esse horário acabou de ser reservado por outra pessoa. Escolha outro horário.'
+                409: 'Esse horário acabou de ser reservado por outra pessoa. Escolha outro horário.',
+                403: 'Esta barbearia não está recebendo agendamentos online no momento.'
             }))
             if (requestError?.response?.status === 409) {
                 setStartsAt('')
@@ -215,10 +216,15 @@ export default function Booking() {
             <header className="booking__hero">
                 <span className="booking__brand"><span className="booking__mark" aria-hidden="true">N</span>Agendamento online</span>
                 <h1>{barbershopName || 'Agende seu horário'}</h1>
-                <p>Escolha o serviço, o dia e o horário. Leva menos de um minuto e não precisa ligar.</p>
+                {data?.bookingEnabled !== false && <p>Escolha o serviço, o dia e o horário. Leva menos de um minuto e não precisa ligar.</p>}
             </header>
 
-            {catalogFailed ? (
+            {data?.bookingEnabled === false ? (
+                <section className="booking-card booking-failure" aria-labelledby="booking-disabled-title">
+                    <h2 id="booking-disabled-title">Agendamento online indisponível</h2>
+                    <p>{barbershopName || 'Esta barbearia'} não está recebendo agendamentos pelo site no momento. Fale direto com a barbearia para marcar seu horário.</p>
+                </section>
+            ) : catalogFailed ? (
                 <section className="booking-card booking-failure">
                     <p className="ui-alert" role="alert"><Icon name="alert" />{error}</p>
                     <button className="ui-button ui-button--secondary" type="button" onClick={() => { setLoading(true); setRefreshKey((current) => current + 1) }}>Tentar novamente</button>

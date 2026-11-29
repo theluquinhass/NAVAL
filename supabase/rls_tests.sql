@@ -181,6 +181,19 @@ values
     ('44444444-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000002',
      'dddddddd-0000-4000-8000-000000000002', 'entry', 1, 10, 'entrada B', '22222222-2222-4222-8222-222222222222');
 
+-- Billing: new barbershops start 'pending' (trigger). A pays, B does not.
+do $$
+declare v_pending bigint;
+begin
+    select count(*) into v_pending from public.billing_subscriptions where status = 'pending';
+    if v_pending <> 2 then raise exception 'FALHOU assinatura pendente ao criar barbearia: %', v_pending; end if;
+    raise notice 'OK barbearia nova nasce com assinatura pendente (%)', v_pending;
+end $$;
+
+update public.billing_subscriptions
+   set status = 'active', asaas_subscription_id = 'sub_a', current_period_end = current_date + 20
+ where barbershop_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+
 -- ---------------------------------------------------------------------------
 -- SELECT policies: each tenant sees only its own rows; anon sees none except
 -- the explicit public policies (services and working hours).
@@ -697,6 +710,15 @@ select rls_test.expect_visible('anon services (public)', 'public.services', null
 select rls_test.expect_visible('anon working hours (public)', 'public.barbershop_working_hours', null::uuid, 14);
 select rls_test.expect_blocked('anon barbershops (sem SELECT)',
     $$select count(*) from public.barbershops$$, null::uuid, '42501');
+do $$
+begin
+    if has_function_privilege('anon', 'public.rls_auto_enable()', 'execute')
+       or has_function_privilege('authenticated', 'public.rls_auto_enable()', 'execute') then
+        raise exception 'FALHOU rls_auto_enable executável por anon/authenticated';
+    end if;
+    raise notice 'OK rls_auto_enable sem EXECUTE para anon/authenticated';
+end $$;
+
 select rls_test.expect_blocked('anon appointments (sem SELECT)',
     $$select count(*) from public.appointments$$, null::uuid, '42501');
 select rls_test.expect_blocked('anon customers (sem SELECT)',
@@ -757,6 +779,115 @@ select rls_test.expect_blocked(
       values ('aaaaaaaa-0000-4000-8000-000000000001',
               'cccccccc-0000-4000-8000-000000000001', 'Público', '+55 85 94444-1234',
               '2020-01-01T13:00:00Z', '2020-01-01T13:30:00Z', 'confirmed')$$,
+    null::uuid, '42501');
+
+-- ---------------------------------------------------------------------------
+-- Billing (assinatura): access rules, owner read-only, blocked public booking.
+-- ---------------------------------------------------------------------------
+
+set local role postgres;
+
+do $$
+declare
+    v_b constant uuid := 'bbbbbbbb-0000-4000-8000-000000000002';
+    v_today constant date := (now() at time zone 'America/Fortaleza')::date;
+    v_case record;
+    v_access boolean;
+begin
+    for v_case in
+        select * from (values
+            ('pending',  null::date,        false),
+            ('exempt',   null::date,        true),
+            ('active',   v_today,           true),
+            ('active',   v_today - 7,       true),
+            ('active',   v_today - 8,       false),
+            ('past_due', v_today - 7,       true),
+            ('past_due', v_today - 8,       false),
+            ('canceled', v_today + 1,       true),
+            ('canceled', v_today,           false)
+        ) as t(status, period_end, expected)
+    loop
+        update public.billing_subscriptions
+           set status = v_case.status, current_period_end = v_case.period_end
+         where barbershop_id = v_b;
+        v_access := public.billing_has_access(v_b);
+        if v_access is distinct from v_case.expected then
+            raise exception 'FALHOU acesso % até %: esperava %, vi %',
+                v_case.status, v_case.period_end, v_case.expected, v_access;
+        end if;
+    end loop;
+    if public.billing_has_access('00000000-0000-4000-8000-000000000000') then
+        raise exception 'FALHOU acesso sem assinatura';
+    end if;
+    update public.billing_subscriptions set status = 'pending', current_period_end = null where barbershop_id = v_b;
+    raise notice 'OK regras de acesso da assinatura (9 casos)';
+end $$;
+
+set local role authenticated;
+
+select rls_test.expect_visible('billing_subscriptions / A', 'public.billing_subscriptions', '11111111-1111-4111-8111-111111111111', 1);
+select rls_test.expect_visible('billing_subscriptions / B', 'public.billing_subscriptions', '22222222-2222-4222-8222-222222222222', 1);
+
+do $$
+declare v_row record;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    select * into v_row from public.billing_owner_status();
+    if v_row.status <> 'active' or not v_row.has_access or v_row.grace_ends_on <> current_date + 27 then
+        raise exception 'FALHOU billing_owner_status A: %', row_to_json(v_row);
+    end if;
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    select * into v_row from public.billing_owner_status();
+    if v_row.status <> 'pending' or v_row.has_access then
+        raise exception 'FALHOU billing_owner_status B: %', row_to_json(v_row);
+    end if;
+    raise notice 'OK billing_owner_status mostra só a própria assinatura';
+end $$;
+
+select rls_test.expect_blocked('billing_subscriptions update / próprio',
+    $$update public.billing_subscriptions set status = 'exempt'$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+select rls_test.expect_blocked('billing_subscriptions insert',
+    $$insert into public.billing_subscriptions (barbershop_id, status)
+      values ('bbbbbbbb-0000-4000-8000-000000000002', 'exempt')$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+select rls_test.expect_blocked('billing_subscriptions delete / próprio',
+    $$delete from public.billing_subscriptions$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+select rls_test.expect_blocked('billing_events select (autenticado)',
+    $$select count(*) from public.billing_events$$,
+    '11111111-1111-4111-8111-111111111111', '42501');
+
+set local role anon;
+
+select rls_test.expect_blocked('anon billing_subscriptions',
+    $$select count(*) from public.billing_subscriptions$$, null::uuid, '42501');
+select rls_test.expect_blocked('anon billing_events',
+    $$select count(*) from public.billing_events$$, null::uuid, '42501');
+select rls_test.expect_blocked('anon billing_owner_status',
+    $$select * from public.billing_owner_status()$$, null::uuid, '42501');
+
+do $$
+declare v_a boolean; v_b boolean;
+begin
+    select booking_enabled into v_a from public.get_public_barbershop('naval-a');
+    select booking_enabled into v_b from public.get_public_barbershop('naval-b');
+    if v_a is distinct from true or v_b is distinct from false then
+        raise exception 'FALHOU booking_enabled: A=% B=%', v_a, v_b;
+    end if;
+    raise notice 'OK página pública sabe quem está bloqueado (A=% B=%)', v_a, v_b;
+end $$;
+
+select rls_test.expect_blocked(
+    'anon appointment insert / barbearia sem assinatura',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'bbbbbbbb-0000-4000-8000-000000000002',
+             'cccccccc-0000-4000-8000-000000000002', 'Público', '+55 85 93333-1234',
+             (c.test_date + interval '2 day' + time '13:00') at time zone 'America/Fortaleza',
+             (c.test_date + interval '2 day' + time '13:30') at time zone 'America/Fortaleza',
+             'confirmed'
+        from rls_test.ctx c$$,
     null::uuid, '42501');
 
 set local role postgres;

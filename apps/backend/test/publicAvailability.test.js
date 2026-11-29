@@ -200,3 +200,30 @@ test('does not send the legacy profile and date range parameters', async () => {
         assert.equal(Object.hasOwn(availabilityCall.args, oldParameter), false)
     }
 })
+
+test('barbearia bloqueada não mostra serviços nem aceita agendamento', async () => {
+    reset()
+    const { createPublicAppointment } = await import('../src/services/schedulingService.js')
+    barbershop.booking_enabled = false
+    try {
+        const result = await getPublicBookingData('naval', date, service.id)
+        assert.equal(result.bookingEnabled, false)
+        assert.deepEqual(result.services, [])
+        assert.deepEqual(result.slots, [])
+        assert.equal(calls.some((call) => call.name === 'get_public_busy_times'), false)
+
+        await assert.rejects(
+            createPublicAppointment('naval', { serviceId: service.id, startsAt: '2099-06-15T12:00:00.000Z', customerName: 'Ana', customerPhone: '85999991234' }),
+            { message: 'BOOKING_DISABLED' }
+        )
+        assert.equal(appointmentInserts.length, 0)
+    } finally {
+        delete barbershop.booking_enabled
+    }
+})
+
+test('barbearia com acesso informa que aceita agendamento', async () => {
+    reset()
+    const result = await getPublicBookingData('naval', date, service.id)
+    assert.equal(result.bookingEnabled, true)
+})

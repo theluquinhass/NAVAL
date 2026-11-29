@@ -1,6 +1,15 @@
 import { after, before, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 
+// The subscription gate is covered by billingRoutes.test.js; here access is granted.
+mock.module('../src/services/billingAccessService.js', {
+    namedExports: {
+        getBillingAccess: async () => ({ status: 'active', hasAccess: true }),
+        getOwnerBillingRow: async () => null,
+        clearBillingAccessCache: () => {}
+    }
+})
+
 const ID = '8d8c9f3a-59f0-4d8c-9f0a-112233445566'
 const FROM = '2026-11-01T00:00:00-03:00'
 const SOLD_AT = '2026-11-25T10:00:00-03:00'

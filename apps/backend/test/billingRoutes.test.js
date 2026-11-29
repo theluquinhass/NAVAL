@@ -1,0 +1,201 @@
+import { after, before, beforeEach, mock, test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const WEBHOOK_TOKEN = 'segredo-do-webhook-com-mais-de-32-caracteres'
+const calls = []
+let state
+
+const profileQuery = {
+    select() { return this },
+    eq() { return this },
+    order() { return this },
+    range() { return this },
+    async maybeSingle() { return { data: { id: 'shop-1', name: 'Barbearia' }, error: null } }
+}
+
+mock.module('../src/config/supabase.js', {
+    namedExports: {
+        supabase: {
+            auth: {
+                async getUser(token) {
+                    if (token === 'valid-token') return { data: { user: { id: 'user-1', email: 'dono@example.com' } }, error: null }
+                    return { data: { user: null }, error: new Error('invalid') }
+                }
+            }
+        },
+        createUserClient: () => ({ from: () => profileQuery }),
+        createPublicClient: () => ({})
+    }
+})
+
+mock.module('../src/config/billing.js', {
+    namedExports: {
+        getAsaasConfig: () => ({ apiKey: 'key', baseUrl: 'https://asaas.test/v3', webhookToken: state.webhookToken }),
+        isBillingConfigured: () => true
+    }
+})
+
+mock.module('../src/services/billingAccessService.js', {
+    namedExports: {
+        getBillingAccess: async () => state.access,
+        getOwnerBillingRow: async () => null,
+        clearBillingAccessCache: () => {}
+    }
+})
+
+function recorded(name) {
+    return async (...args) => {
+        calls.push([name, ...args])
+        if (state.errors[name]) throw state.errors[name]
+        return state.results[name]
+    }
+}
+
+mock.module('../src/services/billingService.js', {
+    namedExports: {
+        getBilling: recorded('getBilling'),
+        startCheckout: recorded('startCheckout'),
+        cancelSubscription: recorded('cancelSubscription'),
+        handleWebhookEvent: recorded('handleWebhookEvent'),
+        fortalezaToday: () => '2026-11-29'
+    }
+})
+
+let server
+let baseUrl
+before(async () => {
+    const { default: app } = await import('../src/app.js')
+    server = app.listen(0, '127.0.0.1')
+    await new Promise((resolve) => server.once('listening', resolve))
+    baseUrl = `http://127.0.0.1:${server.address().port}`
+})
+
+after(async () => {
+    await new Promise((resolve) => server.close(resolve))
+    mock.restoreAll()
+})
+
+beforeEach(() => {
+    calls.length = 0
+    state = {
+        access: { status: 'active', hasAccess: true },
+        webhookToken: WEBHOOK_TOKEN,
+        errors: {},
+        results: {
+            getBilling: { status: 'pending', hasAccess: false, price: '35.00', invoiceUrl: null },
+            startCheckout: { checkoutUrl: 'https://asaas.test/i/pay_1' },
+            cancelSubscription: { status: 'canceled', hasAccess: true },
+            handleWebhookEvent: { duplicate: false, applied: true }
+        }
+    }
+})
+
+function request(path, { method = 'GET', body, headers = {} } = {}) {
+    return fetch(`${baseUrl}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body)
+    })
+}
+
+const AUTH = { Authorization: 'Bearer valid-token' }
+
+test('dono bloqueado recebe 402 no painel mas ainda vê perfil e assinatura', async () => {
+    state.access = { status: 'pending', hasAccess: false }
+
+    const blocked = await request('/services', { headers: AUTH })
+    assert.equal(blocked.status, 402)
+    assert.equal((await blocked.json()).code, 'SUBSCRIPTION_REQUIRED')
+
+    const reminder = await request('/profile/return-reminder', { headers: AUTH })
+    assert.equal(reminder.status, 402)
+
+    const profile = await request('/profile', { headers: AUTH })
+    assert.equal(profile.status, 200)
+    assert.deepEqual((await profile.json()).billing, { status: 'pending', hasAccess: false })
+
+    const billing = await request('/billing', { headers: AUTH })
+    assert.equal(billing.status, 200)
+    assert.equal((await billing.json()).billing.price, '35.00')
+})
+
+test('checkout valida CPF/CNPJ antes de chamar o serviço', async () => {
+    const response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '123', billingType: 'PIX' } })
+    assert.equal(response.status, 400)
+    assert.equal(calls.length, 0)
+})
+
+test('checkout devolve o link de pagamento com o usuário autenticado', async () => {
+    const response = await request('/billing/checkout', {
+        method: 'POST', headers: AUTH, body: { cpfCnpj: '529.982.247-25', billingType: 'CREDIT_CARD' }
+    })
+    assert.equal(response.status, 201)
+    assert.deepEqual(await response.json(), { checkoutUrl: 'https://asaas.test/i/pay_1' })
+    const [, token, user, payload] = calls[0]
+    assert.equal(token, 'valid-token')
+    assert.equal(user.id, 'user-1')
+    assert.deepEqual(payload, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' })
+})
+
+test('checkout traduz assinatura já ativa e dados recusados pelo Asaas', async () => {
+    state.errors.startCheckout = new Error('ALREADY_SUBSCRIBED')
+    let response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '52998224725', billingType: 'PIX' } })
+    assert.equal(response.status, 409)
+
+    state.errors.startCheckout = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 400, message: 'CPF inválido' } })
+    response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '52998224725', billingType: 'PIX' } })
+    assert.equal(response.status, 422)
+    assert.equal((await response.json()).code, 'PAYMENT_DATA_REJECTED')
+})
+
+test('cancelamento devolve o novo status', async () => {
+    const response = await request('/billing/cancel', { method: 'POST', headers: AUTH })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).billing.status, 'canceled')
+
+    state.errors.cancelSubscription = new Error('NOTHING_TO_CANCEL')
+    assert.equal((await request('/billing/cancel', { method: 'POST', headers: AUTH })).status, 409)
+})
+
+test('rotas de assinatura exigem login', async () => {
+    assert.equal((await request('/billing')).status, 401)
+    assert.equal((await request('/billing/cancel', { method: 'POST' })).status, 401)
+})
+
+const EVENT = {
+    id: 'evt_1', event: 'PAYMENT_CONFIRMED',
+    payment: { id: 'pay_1', subscription: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX' }
+}
+
+test('webhook sem token ou com token errado é recusado sem processar', async () => {
+    assert.equal((await request('/webhooks/asaas', { method: 'POST', body: EVENT })).status, 401)
+    const wrong = await request('/webhooks/asaas', { method: 'POST', body: EVENT, headers: { 'asaas-access-token': 'errado' } })
+    assert.equal(wrong.status, 401)
+    assert.equal(calls.length, 0)
+})
+
+test('webhook sem token configurado no servidor responde 503', async () => {
+    state.webhookToken = ''
+    const response = await request('/webhooks/asaas', { method: 'POST', body: EVENT, headers: { 'asaas-access-token': WEBHOOK_TOKEN } })
+    assert.equal(response.status, 503)
+})
+
+test('webhook válido é processado com o evento normalizado', async () => {
+    const response = await request('/webhooks/asaas', { method: 'POST', body: EVENT, headers: { 'asaas-access-token': WEBHOOK_TOKEN } })
+    assert.equal(response.status, 200)
+    assert.deepEqual(calls[0], ['handleWebhookEvent', {
+        id: 'evt_1', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX'
+    }])
+})
+
+test('falha ao processar o webhook responde 500 para o Asaas tentar de novo', async () => {
+    state.errors.handleWebhookEvent = new Error('BILLING_WRITE_FAILED')
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        const response = await request('/webhooks/asaas', { method: 'POST', body: EVENT, headers: { 'asaas-access-token': WEBHOOK_TOKEN } })
+        assert.equal(response.status, 500)
+    } finally {
+        console.error = originalError
+    }
+})

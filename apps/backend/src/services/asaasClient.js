@@ -1,0 +1,32 @@
+// Minimal Asaas REST v3 client (https://docs.asaas.com). Card data never
+// passes through NAVAL: the owner pays on the Asaas invoice page.
+const REQUEST_TIMEOUT_MS = 15_000
+
+export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
+    async function request(method, path, body) {
+        let response
+        try {
+            response = await fetchImpl(`${baseUrl}${path}`, {
+                method,
+                headers: { access_token: apiKey, 'Content-Type': 'application/json', 'User-Agent': 'NAVAL' },
+                body: body ? JSON.stringify(body) : undefined,
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+            })
+        } catch (cause) {
+            throw new Error('ASAAS_UNAVAILABLE', { cause })
+        }
+        const data = await response.json().catch(() => null)
+        if (!response.ok) {
+            const description = data?.errors?.[0]?.description ?? ''
+            throw new Error('ASAAS_REQUEST_FAILED', { cause: { status: response.status, message: description } })
+        }
+        return data
+    }
+
+    return {
+        createCustomer: (customer) => request('POST', '/customers', customer),
+        createSubscription: (subscription) => request('POST', '/subscriptions', subscription),
+        listSubscriptionPayments: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}/payments`),
+        deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`)
+    }
+}

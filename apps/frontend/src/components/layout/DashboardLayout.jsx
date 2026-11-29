@@ -2,6 +2,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import Header from './Header.jsx'
 import Sidebar from './Sidebar.jsx'
+import SubscriptionBanner from '../billing/SubscriptionBanner.jsx'
 import './DashboardLayout.css'
 
 const MOBILE_QUERY = '(max-width: 48rem)'
@@ -127,6 +128,7 @@ export default function DashboardLayout({ children }) {
                     onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
                 />
                 <div className="dashboard-layout__content" inert={mobileNavigationOpen}>
+                    <SubscriptionBanner />
                     {children ?? (
                         <Suspense fallback={<p className="dashboard-loading" role="status">Carregando página...</p>}>
                             <Outlet />

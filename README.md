@@ -271,13 +271,21 @@ O isolamento é implementado com referências ao estabelecimento (`barbershop_id
 
 ## 💰 Modelo de negócio
 
-O NAVAL será comercializado no modelo SaaS, com assinatura mensal recorrente.
+O NAVAL é vendido como SaaS com assinatura mensal de **R$ 35,00**, cobrada pelo [Asaas](https://www.asaas.com) (cartão de crédito ou Pix).
 
-| Plano | Valor |
-|---|---:|
-| NAVAL Essencial | R$ 29,90/mês |
+- Barbearia nova começa **sem acesso** até pagar a primeira mensalidade (sem período de teste).
+- Mensalidade em atraso: 7 dias de tolerância com aviso no painel; depois o painel e a página pública de agendamento ficam bloqueados.
+- O dono cancela em **Configurações → Assinatura**; o acesso continua até o fim do período pago.
+- Barbearias que já existiam quando a migration `202611290004_billing_subscriptions.sql` foi aplicada ficam isentas.
 
-A estratégia inicial é oferecer um período de testes aos primeiros estabelecimentos parceiros, coletar feedback e validar a solução antes de implementar a cobrança recorrente.
+### Configurar a cobrança (Asaas)
+
+1. Crie uma conta no [sandbox do Asaas](https://sandbox.asaas.com) e gere a chave da API.
+2. Preencha em `apps/backend/.env`: `ASAAS_API_KEY`, `ASAAS_BASE_URL` (sandbox por padrão), `ASAAS_WEBHOOK_TOKEN` e `SUPABASE_SERVICE_ROLE_KEY` (usada só pelo módulo de cobrança; ver `AGENTS.md`).
+3. No painel do Asaas, crie um webhook para `https://<seu-backend>/webhooks/asaas` com o mesmo token e os eventos de cobrança (`PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`). Em desenvolvimento, exponha o backend com um túnel (`cloudflared` ou `ngrok`).
+4. Aplique a migration `202611290004_billing_subscriptions.sql` no Supabase.
+
+Sem `ASAAS_API_KEY`, a tela de assinatura responde que a cobrança ainda não está configurada.
 
 ## 🎨 Identidade visual
 

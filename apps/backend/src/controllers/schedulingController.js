@@ -17,6 +17,9 @@ function internalError(res, error) {
     if (message === 'BARBERSHOP_NOT_FOUND' || message === 'SERVICE_NOT_FOUND') {
         return res.status(404).json({ error: 'Barbearia ou serviço não encontrado.', code: message })
     }
+    if (message === 'BOOKING_DISABLED') {
+        return res.status(403).json({ error: 'Esta barbearia não está recebendo agendamentos online no momento.', code: message })
+    }
     if (message === 'SLOT_UNAVAILABLE' || message === 'SLOT_TAKEN') {
         return res.status(409).json({ error: 'Esse horário não está mais disponível.', code: message })
     }

@@ -35,6 +35,11 @@ api.interceptors.response.use(
     (response) => response,
     async (error) => {
         const sentToken = Boolean(error.config?.headers?.Authorization)
+        // The subscription ended while the panel was open: show the payment page.
+        if (error.response?.status === 402 && error.response.data?.code === 'SUBSCRIPTION_REQUIRED'
+            && window.location.pathname !== '/assinatura') {
+            window.location.assign('/assinatura')
+        }
         if (error.response?.status === 401 && sentToken) {
             try {
                 await supabase.auth.signOut({ scope: 'local' })

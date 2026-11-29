@@ -12,3 +12,11 @@ export function useSetProfile() {
 export function useRefreshProfile() {
     return useContext(ProfileContext)?.refreshProfile
 }
+
+export function useBilling() {
+    return useContext(ProfileContext)?.billing ?? null
+}
+
+export function useSetBilling() {
+    return useContext(ProfileContext)?.setBilling
+}

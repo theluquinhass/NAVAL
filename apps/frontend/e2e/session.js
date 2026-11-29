@@ -7,7 +7,10 @@ function base64Url(value) {
     return Buffer.from(JSON.stringify(value)).toString('base64url')
 }
 
-export async function signInWithFakeSession(page, profile) {
+// Default: an active subscription, so dashboard specs are not redirected to /assinatura.
+export const ACTIVE_BILLING = { status: 'active', hasAccess: true }
+
+export async function signInWithFakeSession(page, profile, billing = ACTIVE_BILLING) {
     const exp = Math.floor(Date.now() / 1000) + 3600
     const user = {
         id: '11111111-1111-4111-8111-111111111111',
@@ -26,5 +29,5 @@ export async function signInWithFakeSession(page, profile) {
     // not mock fails loudly instead of reaching a real backend.
     await page.route('**/api/**', (route) => route.fulfill({ status: 501, json: { error: `Sem mock: ${new URL(route.request().url()).pathname}`, code: 'E2E_UNMOCKED' } }))
     await page.route('https://example.supabase.co/**', (route) => route.fulfill({ json: {} }))
-    await page.route('**/api/profile', (route) => route.fulfill({ json: { profile } }))
+    await page.route('**/api/profile', (route) => route.fulfill({ json: { profile, billing } }))
 }

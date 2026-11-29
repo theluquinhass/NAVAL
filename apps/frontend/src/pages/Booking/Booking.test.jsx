@@ -33,6 +33,22 @@ afterEach(() => {
 })
 
 describe('Booking page', () => {
+    it('barbearia bloqueada mostra aviso e não deixa agendar', async () => {
+        getPublicAvailability.mockResolvedValue({
+            barbershop: { name: 'Barbearia do Tiago' },
+            bookingEnabled: false,
+            services: [],
+            slots: []
+        })
+
+        renderBooking()
+
+        expect(await screen.findByRole('heading', { name: 'Agendamento online indisponível' })).toBeTruthy()
+        expect(screen.getByText(/Barbearia do Tiago não está recebendo agendamentos pelo site/)).toBeTruthy()
+        expect(screen.queryByRole('radio')).toBeNull()
+        expect(screen.queryByRole('button', { name: /Confirmar/ })).toBeNull()
+    })
+
     it('loads the service catalog on first render without a serviceId', async () => {
         getPublicAvailability.mockResolvedValue({
             barbershop: { name: 'Barbearia do Tiago' },

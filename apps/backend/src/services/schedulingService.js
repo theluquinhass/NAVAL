@@ -88,6 +88,8 @@ async function getPublicBarbershop(slug) {
 export async function getPublicBookingData(slug, date, serviceId) {
     const supabase = createPublicClient()
     const barbershop = await getPublicBarbershop(slug)
+    // A blocked barbershop (no active subscription) shows a message and nothing else.
+    if (barbershop.booking_enabled === false) return { barbershop, bookingEnabled: false, services: [], slots: [] }
     const [{ data: services, error: servicesError }, { data: hours, error: hoursError }] = await Promise.all([
         supabase.from('services').select('id, name, description, price, duration').eq('profile_id', barbershop.id).order('name'),
         supabase.from(HOURS_TABLE)
@@ -99,7 +101,7 @@ export async function getPublicBookingData(slug, date, serviceId) {
 
     const service = services.find((item) => item.id === serviceId)
     const periodsForDay = hours.filter((item) => item.day_of_week === dateDayOfWeek(date))
-    if (!service || periodsForDay.length === 0) return { barbershop, services, slots: [] }
+    if (!service || periodsForDay.length === 0) return { barbershop, bookingEnabled: true, services, slots: [] }
 
     const { data: busyTimes, error: busyError } = await supabase.rpc('get_public_busy_times', {
         p_slug: slug,
@@ -119,12 +121,13 @@ export async function getPublicBookingData(slug, date, serviceId) {
             slots.add(new Date(start).toISOString())
         }
     }
-    return { barbershop, services, slots: [...slots].sort() }
+    return { barbershop, bookingEnabled: true, services, slots: [...slots].sort() }
 }
 
 export async function createPublicAppointment(slug, payload) {
     const supabase = createPublicClient()
     const barbershop = await getPublicBarbershop(slug)
+    if (barbershop.booking_enabled === false) throw new Error('BOOKING_DISABLED')
     const { data: service, error: serviceError } = await supabase
         .from('services')
         .select('id, duration')

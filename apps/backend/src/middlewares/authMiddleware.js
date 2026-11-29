@@ -40,7 +40,7 @@ const authMiddleware = async (req, res, next) => {
                     error: 'Token Invalido ou expirado!'
                 })
             }
-            user = { id: data.user.id }
+            user = { id: data.user.id, email: data.user.email ?? null }
             cacheUser(jwt, user)
         }
 

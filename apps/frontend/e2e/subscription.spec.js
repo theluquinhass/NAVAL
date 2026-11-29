@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test'
+import { signInWithFakeSession } from './session.js'
+
+const PROFILE = { name: 'Barbearia do Zé', barberName: 'José', slug: 'barbearia-do-ze', phone: '(84) 99999-0000', sellsProducts: false }
+const ACTIVE = { status: 'active', hasAccess: true, billingType: 'CREDIT_CARD', currentPeriodEnd: '2026-12-29', graceEndsOn: '2027-01-05', canceledAt: null, price: '35.00', invoiceUrl: null }
+
+test('barbeiro sem assinatura vai para a assinatura, paga e o painel é liberado', async ({ page }) => {
+    let paid = false
+    const checkouts = []
+    await signInWithFakeSession(page, PROFILE, { status: 'pending', hasAccess: false })
+    await page.route('**/api/profile', (route) => route.fulfill({
+        json: { profile: PROFILE, billing: paid ? { status: 'active', hasAccess: true } : { status: 'pending', hasAccess: false } }
+    }))
+    await page.route('**/api/billing', (route) => route.fulfill({
+        json: { billing: paid ? ACTIVE : { ...ACTIVE, status: 'pending', hasAccess: false, invoiceUrl: null } }
+    }))
+    await page.route('**/api/billing/checkout', (route) => {
+        checkouts.push(route.request().postDataJSON())
+        return route.fulfill({ status: 201, json: { checkoutUrl: 'https://sandbox.asaas.com/i/pay_1' } })
+    })
+    await page.route('**/api/dashboard**', (route) => route.fulfill({ json: { appointments: [], finance: null } }))
+
+    await page.goto('/dashboard')
+    await expect(page).toHaveURL(/\/assinatura$/)
+    await expect(page.getByRole('heading', { name: 'Assine o NAVAL para começar' })).toBeVisible()
+
+    await page.getByLabel('CPF ou CNPJ do responsável').fill('52998224725')
+    await expect(page.getByLabel('CPF ou CNPJ do responsável')).toHaveValue('529.982.247-25')
+    await page.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }).click()
+
+    await expect(page.getByRole('link', { name: 'Abrir pagamento' })).toHaveAttribute('href', 'https://sandbox.asaas.com/i/pay_1')
+    expect(checkouts).toEqual([{ cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' }])
+
+    paid = true
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 })
+})
+
+test('dono cancela o plano nas configurações', async ({ page }) => {
+    let canceled = false
+    await signInWithFakeSession(page, PROFILE)
+    await page.route('**/api/billing', (route) => route.fulfill({
+        json: { billing: canceled ? { ...ACTIVE, status: 'canceled', graceEndsOn: null } : ACTIVE }
+    }))
+    await page.route('**/api/billing/cancel', (route) => {
+        canceled = true
+        return route.fulfill({ json: { billing: { ...ACTIVE, status: 'canceled', graceEndsOn: null } } })
+    })
+
+    await page.goto('/dashboard/settings?tab=billing')
+    await expect(page.getByText('Próxima cobrança em 29/12/2026.')).toBeVisible()
+    await page.getByRole('button', { name: 'Cancelar plano' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Cancelar plano?' })
+    await expect(dialog).toContainText('continuam funcionando até 29/12/2026')
+    await dialog.getByRole('button', { name: 'Cancelar plano' }).click()
+
+    await expect(page.getByText('Você não será mais cobrado. O acesso termina em 29/12/2026.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Reativar assinatura' })).toBeVisible()
+    expect(canceled).toBe(true)
+})
+
+test('cliente de barbearia bloqueada vê aviso e não consegue agendar', async ({ page }) => {
+    await page.route('**/api/booking/*/availability**', (route) => route.fulfill({
+        json: { barbershop: { name: 'Barbearia do Zé', slug: 'barbearia-do-ze' }, bookingEnabled: false, services: [], slots: [] }
+    }))
+
+    await page.goto('/book/barbearia-do-ze')
+
+    await expect(page.getByRole('heading', { name: 'Agendamento online indisponível' })).toBeVisible()
+    await expect(page.getByText('Barbearia do Zé não está recebendo agendamentos pelo site no momento.', { exact: false })).toBeVisible()
+    await expect(page.getByRole('radio')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Confirmar/ })).toHaveCount(0)
+})

@@ -6,11 +6,13 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import Setup from './pages/Setup'
 import Booking from './pages/Booking'
+import Subscribe from './pages/Subscribe'
 import ProtectedRoute from './routes/ProtectedRoute'
 import GuestRoute from './routes/GuestRoute'
 import ProfileRoute from './routes/ProfileRoute'
 import SetupRoute from './routes/SetupRoute'
 import ProductsRoute from './routes/ProductsRoute'
+import SubscriptionRoute from './routes/SubscriptionRoute.jsx'
 import DashboardLayout from './components/layout/DashboardLayout.jsx'
 
 const Services = lazy(() => import('./pages/Dashboard/Services'))
@@ -31,7 +33,8 @@ function App() {
             <Route path='/login' element={<GuestRoute> <Login /> </GuestRoute>} />
             <Route path='/book/:slug' element={<Booking />} />
             <Route path='/setup' element={<ProtectedRoute><SetupRoute><Setup /></SetupRoute></ProtectedRoute>} />
-            <Route path='/dashboard' element={<ProtectedRoute><ProfileRoute><DashboardLayout /></ProfileRoute></ProtectedRoute>}>
+            <Route path='/assinatura' element={<ProtectedRoute><ProfileRoute><Subscribe /></ProfileRoute></ProtectedRoute>} />
+            <Route path='/dashboard' element={<ProtectedRoute><ProfileRoute><SubscriptionRoute><DashboardLayout /></SubscriptionRoute></ProfileRoute></ProtectedRoute>}>
                 <Route index element={<Dashboard />} />
                 <Route path='services' element={<Services />} />
                 <Route path='working-hours' element={<WorkingHours />} />

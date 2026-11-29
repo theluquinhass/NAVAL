@@ -6,6 +6,7 @@ import { getErrorMessage } from '../utils/dashboard.js'
 
 const ProfileRoute = ({ children }) => {
     const [profile, setProfile] = useState(null)
+    const [billing, setBilling] = useState(null)
     const [profileLoading, setProfileLoading] = useState(true)
     const [profileError, setProfileError] = useState('')
     const [retryKey, setRetryKey] = useState(0)
@@ -15,7 +16,9 @@ const ProfileRoute = ({ children }) => {
 
         api.get('/profile')
             .then((response) => {
-                if (active) setProfile(response.data.profile)
+                if (!active) return
+                setProfile(response.data.profile)
+                setBilling(response.data.billing ?? null)
             })
             .catch((requestError) => {
                 if (!active) return
@@ -54,7 +57,7 @@ const ProfileRoute = ({ children }) => {
         return <Navigate to="/setup" replace />
     }
 
-    return <ProfileProvider profile={profile}>{children}</ProfileProvider>
+    return <ProfileProvider profile={profile} billing={billing}>{children}</ProfileProvider>
 }
 
 export default ProfileRoute

@@ -1,0 +1,43 @@
+import { getAdminClient } from '../config/supabaseAdmin.js'
+
+// The only module allowed to use the service_role client. It touches the
+// billing tables only; tenant data is always read with the user's JWT.
+const SUBSCRIPTIONS = 'billing_subscriptions'
+const EVENTS = 'billing_events'
+const ROW_COLUMNS = 'barbershop_id, status, asaas_customer_id, asaas_subscription_id, billing_type, current_period_end, canceled_at'
+
+export async function findSubscriptionByAsaasId(asaasSubscriptionId) {
+    const { data, error } = await getAdminClient()
+        .from(SUBSCRIPTIONS)
+        .select(ROW_COLUMNS)
+        .eq('asaas_subscription_id', asaasSubscriptionId)
+        .maybeSingle()
+    if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
+    return data
+}
+
+export async function updateSubscription(barbershopId, patch) {
+    const { error } = await getAdminClient()
+        .from(SUBSCRIPTIONS)
+        .update(patch)
+        .eq('barbershop_id', barbershopId)
+    if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+}
+
+export async function hasProcessedEvent(eventId) {
+    const { data, error } = await getAdminClient().from(EVENTS).select('id').eq('id', eventId).maybeSingle()
+    if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
+    return Boolean(data)
+}
+
+export async function recordEvent(event) {
+    const { error } = await getAdminClient()
+        .from(EVENTS)
+        .upsert({
+            id: event.id,
+            event: event.event,
+            asaas_payment_id: event.paymentId,
+            asaas_subscription_id: event.subscriptionId
+        }, { onConflict: 'id', ignoreDuplicates: true })
+    if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+}

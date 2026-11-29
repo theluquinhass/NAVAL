@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ProfileContext } from '../../contexts/profileContext.js'
+import { AuthContext } from '../../contexts/authContext.js'
+
+vi.mock('../../services/billingApi.js', () => ({
+    getBilling: vi.fn(),
+    startCheckout: vi.fn(),
+    cancelSubscription: vi.fn()
+}))
+
+const billingApi = await import('../../services/billingApi.js')
+const { default: Subscribe, POLL_INTERVAL_MS } = await import('./index.jsx')
+const { default: SubscriptionRoute } = await import('../../routes/SubscriptionRoute.jsx')
+
+function renderSubscribe({ billing = { status: 'pending', hasAccess: false }, refreshProfile = vi.fn(), signOut = vi.fn() } = {}) {
+    render(
+        <AuthContext.Provider value={{ signOut }}>
+            <ProfileContext.Provider value={{ profile: { name: 'Barbearia do Zé' }, billing, refreshProfile }}>
+                <MemoryRouter initialEntries={['/assinatura']}>
+                    <Routes>
+                        <Route path="/assinatura" element={<Subscribe />} />
+                        <Route path="/dashboard" element={<p>Painel liberado</p>} />
+                    </Routes>
+                </MemoryRouter>
+            </ProfileContext.Provider>
+        </AuthContext.Provider>
+    )
+    return { refreshProfile, signOut }
+}
+
+afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+})
+
+describe('Página de assinatura', () => {
+    it('primeiro pagamento: pede CPF/CNPJ e valida antes de chamar a API', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'pending', hasAccess: false, invoiceUrl: null })
+        renderSubscribe()
+
+        expect(screen.getByRole('heading', { name: 'Assine o NAVAL para começar' })).toBeTruthy()
+        fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '529982' } })
+        expect(screen.getByLabelText('CPF ou CNPJ do responsável').value).toBe('529.982')
+        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }))
+
+        expect((await screen.findByRole('alert')).textContent).toContain('CPF (11 dígitos) ou CNPJ (14 dígitos)')
+        expect(billingApi.startCheckout).not.toHaveBeenCalled()
+    })
+
+    it('gera a cobrança, mostra o link e libera o painel quando o pagamento confirma', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        billingApi.getBilling.mockResolvedValue({ status: 'pending', hasAccess: false, invoiceUrl: null })
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: 'https://asaas.test/i/pay_1' })
+        const { refreshProfile } = renderSubscribe()
+
+        fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '529.982.247-25' } })
+        fireEvent.click(screen.getByLabelText(/^Pix/))
+        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }))
+
+        const link = await screen.findByRole('link', { name: 'Abrir pagamento' })
+        expect(link.getAttribute('href')).toBe('https://asaas.test/i/pay_1')
+        expect(link.getAttribute('rel')).toContain('noopener')
+        expect(billingApi.startCheckout).toHaveBeenCalledWith({ cpfCnpj: '52998224725', billingType: 'PIX' })
+
+        billingApi.getBilling.mockResolvedValue({ status: 'active', hasAccess: true })
+        await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS) })
+
+        await waitFor(() => expect(refreshProfile).toHaveBeenCalled())
+    })
+
+    it('mostra a cobrança que já está em aberto em vez de criar outra', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'past_due', hasAccess: false, invoiceUrl: 'https://asaas.test/i/old' })
+        renderSubscribe({ billing: { status: 'past_due', hasAccess: false } })
+
+        expect(screen.getByRole('heading', { name: 'Seu painel está bloqueado' })).toBeTruthy()
+        expect((await screen.findByRole('link', { name: 'Abrir pagamento' })).getAttribute('href')).toBe('https://asaas.test/i/old')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Trocar forma de pagamento' }))
+        expect(screen.getByLabelText('CPF ou CNPJ do responsável')).toBeTruthy()
+    })
+
+    it('quem tem acesso vai direto para o painel', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'active', hasAccess: true })
+        renderSubscribe({ billing: { status: 'active', hasAccess: true } })
+        expect(await screen.findByText('Painel liberado')).toBeTruthy()
+    })
+})
+
+describe('SubscriptionRoute', () => {
+    function renderRoute(billing) {
+        render(
+            <ProfileContext.Provider value={{ profile: {}, billing }}>
+                <MemoryRouter initialEntries={['/dashboard']}>
+                    <Routes>
+                        <Route path="/dashboard" element={<SubscriptionRoute><p>Painel</p></SubscriptionRoute>} />
+                        <Route path="/assinatura" element={<p>Tela de assinatura</p>} />
+                    </Routes>
+                </MemoryRouter>
+            </ProfileContext.Provider>
+        )
+    }
+
+    it('manda o dono bloqueado para a assinatura', () => {
+        renderRoute({ status: 'pending', hasAccess: false })
+        expect(screen.getByText('Tela de assinatura')).toBeTruthy()
+    })
+
+    it('deixa entrar quem tem acesso ou quando o status é desconhecido', () => {
+        renderRoute({ status: 'past_due', hasAccess: true })
+        expect(screen.getByText('Painel')).toBeTruthy()
+    })
+})
