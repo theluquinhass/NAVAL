@@ -890,6 +890,26 @@ select rls_test.expect_blocked(
         from rls_test.ctx c$$,
     null::uuid, '42501');
 
+-- The backend billing module (billingStore.js) uses the service_role key.
+-- Recent Supabase projects grant nothing to service_role by default, so the
+-- table privileges it needs must be explicit.
+set local role service_role;
+do $$
+declare v_count int;
+begin
+    select count(*) into v_count from public.billing_subscriptions;
+    update public.billing_subscriptions set billing_type = 'PIX'
+     where barbershop_id = '22222222-2222-4222-8222-222222222222';
+    insert into public.billing_events (id, event, asaas_subscription_id)
+    values ('evt_rls_test', 'PAYMENT_CONFIRMED', 'sub_rls_test')
+    on conflict (id) do nothing;
+    select count(*) into v_count from public.billing_events where id = 'evt_rls_test';
+    if v_count <> 1 then
+        raise exception 'FALHOU service_role billing_events: %', v_count;
+    end if;
+    raise notice 'OK service_role lê e grava as tabelas de cobrança';
+end $$;
+
 set local role postgres;
 -- Nothing is persisted: the whole suite is a transaction that is always
 -- rolled back, so it can be rerun against the same local database.
