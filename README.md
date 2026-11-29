@@ -50,6 +50,7 @@ O projeto tem foco inicial em barbearias de Parelhas/RN e região, buscando vali
 ### Ainda planejadas
 - [ ] Agenda semanal com visualização de calendário.
 - [ ] Seleção de múltiplos profissionais por unidade.
+- [ ] Aviso de retorno: chamar pelo WhatsApp clientes que estão demorando para voltar ([spec](docs/specs/aviso-de-retorno.md)).
 - [ ] Confirmação de agendamentos por e-mail/SMS.
 - [ ] Cobrança recorrente e planos de assinatura.
 - [ ] Deploy de produção e primeiros clientes.
