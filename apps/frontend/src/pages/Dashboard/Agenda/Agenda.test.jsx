@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { ProfileContext } from '../../../contexts/profileContext.js'
@@ -10,7 +10,8 @@ import { getWeekDays, getWeekRange } from './agendaDateTime.js'
 vi.mock('../../../services/schedulingApi.js', () => ({
     getAppointments: vi.fn(),
     createPrivateAppointment: vi.fn(),
-    getPublicAvailability: vi.fn()
+    getPublicAvailability: vi.fn(),
+    updateAppointmentStatus: vi.fn()
 }))
 vi.mock('../../../services/servicesApi.js', () => ({
     listServices: vi.fn()
@@ -122,5 +123,43 @@ describe('Agenda – visão semanal', () => {
         expect(await screen.findByText('Bruno')).toBeTruthy()
         expect(screen.getByText('Ana')).toBeTruthy()
         expect(screen.getAllByText('Livre')).toHaveLength(5)
+    })
+})
+
+describe('Agenda – faltas', () => {
+    const past = { id: 'p1', customer_name: 'Ana', status: 'confirmed', starts_at: '2020-01-10T13:00:00.000Z', ends_at: '2020-01-10T13:30:00.000Z' }
+    const future = { id: 'f1', customer_name: 'Bia', status: 'confirmed', starts_at: '2999-01-10T13:00:00.000Z', ends_at: '2999-01-10T13:30:00.000Z' }
+
+    it('marca falta só em horário que já começou, com confirmação, e permite desfazer', async () => {
+        scheduling.getAppointments.mockResolvedValue([past, future])
+        scheduling.updateAppointmentStatus
+            .mockResolvedValueOnce({ ...past, status: 'no_show' })
+            .mockResolvedValueOnce({ ...past, status: 'confirmed' })
+        renderAgenda()
+
+        const marks = await screen.findAllByRole('button', { name: 'Marcar falta' })
+        expect(marks).toHaveLength(1)
+
+        fireEvent.click(marks[0])
+        const confirmDialog = await screen.findByRole('alertdialog', { name: 'Marcar falta de Ana?' })
+        await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Marcar falta' })) })
+
+        expect(scheduling.updateAppointmentStatus).toHaveBeenCalledWith('p1', 'no_show')
+        expect(await screen.findByText('Faltou')).toBeTruthy()
+
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Desfazer falta' })) })
+        expect(scheduling.updateAppointmentStatus).toHaveBeenLastCalledWith('p1', 'confirmed')
+        expect(await screen.findByRole('button', { name: 'Marcar falta' })).toBeTruthy()
+    })
+
+    it('mostra o conflito quando o horário foi ocupado ao desfazer', async () => {
+        scheduling.getAppointments.mockResolvedValue([{ ...past, status: 'no_show' }])
+        scheduling.updateAppointmentStatus.mockRejectedValue({ response: { status: 409, data: { error: 'x', code: 'SLOT_TAKEN' } } })
+        renderAgenda()
+
+        const undo = await screen.findByRole('button', { name: 'Desfazer falta' })
+        await act(async () => { fireEvent.click(undo) })
+
+        expect(screen.getByRole('status').textContent).toContain('já foi ocupado')
     })
 })

@@ -157,10 +157,16 @@
 .ui-dialog p { margin: 0; color: var(--color-muted); }
 .ui-dialog__field { display: grid; gap: var(--space-2); color: var(--color-muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .ui-dialog__field input { min-height: var(--tap-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); }
+.ui-dialog--wide { width: min(100%, 36rem); max-height: calc(100dvh - 2 * var(--space-4)); overflow-y: auto; }
+.ui-dialog__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.ui-dialog__close { display: inline-grid; width: var(--tap-target); height: var(--tap-target); flex: 0 0 auto; place-items: center; margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-muted); font-size: var(--font-size-2xl); line-height: 1; cursor: pointer; }
+.ui-dialog__close:hover { background: var(--color-surface-secondary); color: var(--color-foreground); }
+.ui-dialog .ui-alert svg { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; margin-top: 0.1rem; }
 .ui-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
 
 @media (max-width: 40rem) {
   .ui-dialog-backdrop { align-items: end; padding: 0; }
+  .ui-dialog--wide { max-height: 92dvh; }
   .ui-dialog { width: 100%; border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
   .ui-dialog__actions { flex-direction: column-reverse; }
   .ui-dialog__actions .ui-button { width: 100%; }

@@ -1,7 +1,13 @@
 import api from './api.js'
 
-export async function listCustomers(search = '') {
-    return (await api.get('/customers', { params: search ? { search } : {} })).data.customers
+// Returns the page of customers (with their return status) and the size of
+// the "Para chamar" queue for the same search.
+export async function listCustomers(search = '', { returnStatus } = {}) {
+    const params = {}
+    if (search) params.search = search
+    if (returnStatus) params.returnStatus = returnStatus
+    const { data } = await api.get('/customers', { params })
+    return { customers: data.customers, dueCount: data.dueCount ?? 0 }
 }
 
 export async function createCustomer(payload) {
@@ -14,4 +20,12 @@ export async function updateCustomer(id, payload) {
 
 export async function getCustomerDetails(id) {
     return (await api.get(`/customers/${encodeURIComponent(id)}`)).data
+}
+
+export async function setCustomerOptOut(id, remindersOptOut) {
+    return (await api.patch(`/customers/${encodeURIComponent(id)}`, { remindersOptOut })).data.customer
+}
+
+export async function recordCustomerReminder(id, payload) {
+    return (await api.post(`/customers/${encodeURIComponent(id)}/reminders`, payload)).data.reminder
 }

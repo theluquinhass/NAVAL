@@ -32,6 +32,12 @@
 .agenda-status--confirmed .dashboard-agenda__appointment-body { border-left-color: var(--color-success); }
 .agenda-status--cancelled .dashboard-agenda__appointment-body { border-left-color: var(--color-danger); opacity: 0.75; }
 .agenda-status--cancelled .dashboard-agenda__appointment-main h3 { text-decoration: line-through; }
+.agenda-status--no-show .dashboard-agenda__appointment-body { border-left-color: var(--color-warning); }
+.dashboard-agenda__appointment-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
+.dashboard-agenda__appointment-footer .dashboard-agenda__duration { margin-top: 0 !important; }
+.dashboard-agenda__action { min-height: 2.25rem; padding-inline: var(--space-3); border-color: var(--color-border); font-size: var(--font-size-xs); }
+.agenda-week__item.agenda-status--no-show { border-left-color: var(--color-warning); }
+.agenda-week__item.agenda-status--no-show small { color: var(--color-warning); }
 
 /* Week grid */
 .agenda-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

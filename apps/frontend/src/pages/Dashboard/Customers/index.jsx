@@ -3,11 +3,18 @@ import {
     createCustomer,
     getCustomerDetails,
     listCustomers,
+    setCustomerOptOut,
     updateCustomer
 } from '../../../services/customersApi.js'
 import { formatDateTime, getErrorMessage } from '../../../utils/dashboard.js'
 import { useLatestRequest } from '../../../hooks/useLatestRequest.js'
 import Icon from '../../../components/ui/Icon.jsx'
+import EmptyState from '../../../components/ui/EmptyState.jsx'
+import { useConfirm, useToast } from '../../../components/ui/feedbackContext.js'
+import ReturnInfoBlock from './ReturnInfoBlock.jsx'
+import ReminderDialog from './ReminderDialog.jsx'
+import ReturnSettingsDialog from './ReturnSettingsDialog.jsx'
+import { returnBadge } from './returnReminder.js'
 import '../management.css'
 import './customers.css'
 
@@ -16,6 +23,7 @@ const emptyForm = { name: '', phone: '' }
 function getStatus(status) {
     if (status === 'confirmed') return { label: 'Confirmado', className: 'customers__status--confirmed' }
     if (status === 'cancelled') return { label: 'Cancelado', className: 'customers__status--cancelled' }
+    if (status === 'no_show') return { label: 'Faltou', className: 'customers__status--no-show' }
     return { label: status || 'Outro', className: 'customers__status--other' }
 }
 
@@ -23,8 +31,28 @@ function getInitials(name) {
     return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?'
 }
 
+function CustomerListEmpty({ filter, search, onCreate }) {
+    if (filter === 'due' && !search) {
+        return (
+            <EmptyState icon="check" title="Ninguém para chamar agora">
+                Quando um cliente passar do prazo de retorno sem voltar, ele aparece aqui.
+            </EmptyState>
+        )
+    }
+    return (
+        <div className="customers__empty">
+            <span className="customers__empty-icon" aria-hidden="true">+</span>
+            <h3>{search ? 'Nenhum resultado' : 'Sua lista começa aqui'}</h3>
+            <p>{search ? 'Tente buscar por outro nome ou telefone.' : 'Cadastre clientes ou aguarde novos agendamentos para formar sua carteira.'}</p>
+            {!search && <button className="dashboard-management__secondary" type="button" onClick={onCreate}>Cadastrar primeiro cliente</button>}
+        </div>
+    )
+}
+
 export default function Customers() {
     const [customers, setCustomers] = useState([])
+    const [dueCount, setDueCount] = useState(0)
+    const [filter, setFilter] = useState('all')
     const [search, setSearch] = useState('')
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
@@ -32,34 +60,40 @@ export default function Customers() {
     const [details, setDetails] = useState(null)
     const [detailsLoading, setDetailsLoading] = useState(false)
     const [detailsError, setDetailsError] = useState('')
+    const [detailsVersion, setDetailsVersion] = useState(0)
     const [formOpen, setFormOpen] = useState(false)
     const [editingId, setEditingId] = useState('')
     const [form, setForm] = useState(emptyForm)
     const [formError, setFormError] = useState('')
     const [message, setMessage] = useState('')
     const [saving, setSaving] = useState(false)
+    const [reminderTarget, setReminderTarget] = useState(null)
+    const [settingsOpen, setSettingsOpen] = useState(false)
+    const [optOutBusy, setOptOutBusy] = useState(false)
     const beginCustomersRequest = useLatestRequest()
+    const confirm = useConfirm()
+    const notify = useToast()
 
-    const loadCustomers = useCallback(async (term = search) => {
+    const loadCustomers = useCallback(async (term = search, activeFilter = filter) => {
         const isCurrent = beginCustomersRequest()
         setLoading(true)
         setLoadError('')
         try {
-            const result = await listCustomers(term.trim())
+            const result = await listCustomers(term.trim(), { returnStatus: activeFilter === 'due' ? 'due' : undefined })
             if (!isCurrent()) return
-            setCustomers(result)
-            setSelectedId((current) => result.some((customer) => customer.id === current) ? current : '')
+            setCustomers(result.customers)
+            setDueCount(result.dueCount)
         } catch (error) {
             if (isCurrent()) setLoadError(getErrorMessage(error, 'Não foi possível carregar os clientes.'))
         } finally {
             if (isCurrent()) setLoading(false)
         }
-    }, [search, beginCustomersRequest])
+    }, [search, filter, beginCustomersRequest])
 
     useEffect(() => {
-        const timeout = window.setTimeout(() => loadCustomers(search), 220)
+        const timeout = window.setTimeout(() => loadCustomers(search, filter), 220)
         return () => window.clearTimeout(timeout)
-    }, [search, loadCustomers])
+    }, [search, filter, loadCustomers])
 
     useEffect(() => {
         if (!selectedId) return undefined
@@ -73,7 +107,7 @@ export default function Customers() {
             .finally(() => { if (active) setDetailsLoading(false) })
 
         return () => { active = false }
-    }, [selectedId])
+    }, [selectedId, detailsVersion])
 
     const selectedCustomer = useMemo(
         () => customers.find((customer) => customer.id === selectedId)
@@ -87,6 +121,17 @@ export default function Customers() {
         setDetailsLoading(true)
         setDetailsError('')
         setSelectedId(id)
+    }
+
+    function refreshAfterChange() {
+        setDetailsVersion((current) => current + 1)
+        loadCustomers(search, filter)
+    }
+
+    function changeFilter(nextFilter) {
+        if (nextFilter === filter) return
+        setLoading(true)
+        setFilter(nextFilter)
     }
 
     function openCreateForm() {
@@ -140,13 +185,42 @@ export default function Customers() {
             setEditingId('')
             setForm(emptyForm)
             setMessage(editingId ? 'Cliente atualizado.' : 'Cliente cadastrado.')
-            await loadCustomers(search)
-            if (saved.id !== selectedId) selectCustomer(saved.id)
+            await loadCustomers(search, filter)
+            if (saved.id === selectedId) setDetailsVersion((current) => current + 1)
+            else selectCustomer(saved.id)
         } catch (error) {
             setFormError(getErrorMessage(error, 'Não foi possível salvar o cliente.'))
         } finally {
             setSaving(false)
         }
+    }
+
+    async function resendReminder(customer) {
+        const accepted = await confirm({
+            title: `Avisar ${customer.name} de novo?`,
+            message: 'Este cliente já foi avisado há menos de 7 dias. Mandar outra mensagem tão cedo pode incomodar.',
+            confirmLabel: 'Reenviar mesmo assim'
+        })
+        if (accepted) setReminderTarget({ id: customer.id, name: customer.name })
+    }
+
+    async function toggleOptOut(customer, remindersOptOut) {
+        setOptOutBusy(true)
+        try {
+            await setCustomerOptOut(customer.id, remindersOptOut)
+            notify(remindersOptOut ? 'Este cliente não receberá mais avisos.' : 'Avisos reativados para este cliente.')
+            refreshAfterChange()
+        } catch (error) {
+            notify(getErrorMessage(error, 'Não foi possível salvar a preferência.'), { tone: 'error' })
+        } finally {
+            setOptOutBusy(false)
+        }
+    }
+
+    function handleReminderRecorded() {
+        setReminderTarget(null)
+        notify('Aviso registrado. O cliente sai da fila por 7 dias.')
+        refreshAfterChange()
     }
 
     return (
@@ -157,9 +231,14 @@ export default function Customers() {
                     <h1>Clientes</h1>
                     <p>Seus clientes com telefone e histórico de atendimentos. Quem agenda pela sua página entra aqui automaticamente.</p>
                 </div>
-                <button className="dashboard-management__primary" type="button" onClick={openCreateForm}>
-                    <Icon name="plus" />Novo cliente
-                </button>
+                <div className="customers-page__actions">
+                    <button className="dashboard-management__secondary" type="button" onClick={() => setSettingsOpen(true)}>
+                        <Icon name="settings" />Aviso de retorno
+                    </button>
+                    <button className="dashboard-management__primary" type="button" onClick={openCreateForm}>
+                        <Icon name="plus" />Novo cliente
+                    </button>
+                </div>
             </header>
 
             {message && <p className="dashboard-management__notice" role="status">{message}</p>}
@@ -190,7 +269,15 @@ export default function Customers() {
                 <section className="dashboard-management__panel customers__list-panel" aria-labelledby="customers-list-title">
                     <div className="dashboard-management__panel-heading">
                         <h2 id="customers-list-title">Sua carteira</h2>
-                        <p>{customers.length} {customers.length === 1 ? 'cliente' : 'clientes'}</p>
+                        <p>{customers.length} {customers.length === 1 ? 'cliente' : 'clientes'}{filter === 'due' ? ' para chamar de volta' : ''}</p>
+                    </div>
+                    <div className="customers__filter" role="group" aria-label="Filtrar clientes">
+                        <button type="button" aria-pressed={filter === 'all'} className={`customers__filter-option${filter === 'all' ? ' customers__filter-option--active' : ''}`} onClick={() => changeFilter('all')}>
+                            Todos
+                        </button>
+                        <button type="button" aria-pressed={filter === 'due'} className={`customers__filter-option${filter === 'due' ? ' customers__filter-option--active' : ''}`} onClick={() => changeFilter('due')}>
+                            Para chamar ({dueCount})
+                        </button>
                     </div>
                     <label className="customers__search" htmlFor="customer-search">
                         <span>Buscar cliente</span>
@@ -202,31 +289,30 @@ export default function Customers() {
                     ) : loadError ? (
                         <div className="dashboard-management__empty">
                             <p role="alert">{loadError}</p>
-                            <button className="dashboard-management__secondary" type="button" onClick={() => loadCustomers(search)}>Tentar novamente</button>
+                            <button className="dashboard-management__secondary" type="button" onClick={() => loadCustomers(search, filter)}>Tentar novamente</button>
                         </div>
                     ) : customers.length === 0 ? (
-                        <div className="customers__empty">
-                            <span className="customers__empty-icon" aria-hidden="true">+</span>
-                            <h3>{search ? 'Nenhum resultado' : 'Sua lista começa aqui'}</h3>
-                            <p>{search ? 'Tente buscar por outro nome ou telefone.' : 'Cadastre clientes ou aguarde novos agendamentos para formar sua carteira.'}</p>
-                            {!search && <button className="dashboard-management__secondary" type="button" onClick={openCreateForm}>Cadastrar primeiro cliente</button>}
-                        </div>
+                        <CustomerListEmpty filter={filter} search={search} onCreate={openCreateForm} />
                     ) : (
                         <ul className="customers__items">
-                            {customers.map((customer) => (
-                                <li key={customer.id}>
-                                    <button
-                                        type="button"
-                                        className={`customers__item${selectedId === customer.id ? ' customers__item--selected' : ''}`}
-                                        onClick={() => selectCustomer(customer.id)}
-                                        aria-current={selectedId === customer.id ? 'true' : undefined}
-                                    >
-                                        <span className="customers__avatar" aria-hidden="true">{getInitials(customer.name)}</span>
-                                        <span className="customers__item-copy"><strong>{customer.name}</strong><span>{customer.phone}</span></span>
-                                        <span className="customers__chevron" aria-hidden="true">›</span>
-                                    </button>
-                                </li>
-                            ))}
+                            {customers.map((customer) => {
+                                const badge = returnBadge(customer)
+                                return (
+                                    <li key={customer.id}>
+                                        <button
+                                            type="button"
+                                            className={`customers__item${selectedId === customer.id ? ' customers__item--selected' : ''}`}
+                                            onClick={() => selectCustomer(customer.id)}
+                                            aria-current={selectedId === customer.id ? 'true' : undefined}
+                                        >
+                                            <span className="customers__avatar" aria-hidden="true">{getInitials(customer.name)}</span>
+                                            <span className="customers__item-copy"><strong>{customer.name}</strong><span>{customer.phone}</span></span>
+                                            {badge && <span className={`ui-badge ui-badge--${badge.tone}`}>{badge.label}</span>}
+                                            <span className="customers__chevron" aria-hidden="true">›</span>
+                                        </button>
+                                    </li>
+                                )
+                            })}
                         </ul>
                     )}
                 </section>
@@ -249,6 +335,15 @@ export default function Customers() {
                                 </div>
                                 <button className="dashboard-management__secondary" type="button" onClick={() => openEditForm(selectedCustomer)}>Editar</button>
                             </div>
+                            {selectedDetails && (
+                                <ReturnInfoBlock
+                                    info={selectedDetails.returnInfo}
+                                    optOutBusy={optOutBusy}
+                                    onCall={() => setReminderTarget({ id: selectedCustomer.id, name: selectedCustomer.name })}
+                                    onResend={() => resendReminder(selectedCustomer)}
+                                    onToggleOptOut={(value) => toggleOptOut(selectedCustomer, value)}
+                                />
+                            )}
                             <div className="customers__history-heading">
                                 <div><h3>Histórico de atendimentos</h3><p>Agendamentos associados a este cliente.</p></div>
                             </div>
@@ -268,7 +363,7 @@ export default function Customers() {
                                                 <div className="customers__history-main">
                                                     <strong>{appointment.service?.name || 'Atendimento'}</strong>
                                                     <span>{formatDateTime(appointment.starts_at)}</span>
-                                                    <small>Snapshot: {appointment.customer_name} · {appointment.customer_phone}</small>
+                                                    <small>Contato no agendamento: {appointment.customer_name} · {appointment.customer_phone}</small>
                                                 </div>
                                                 <span className={`customers__status ${status.className}`}>{status.label}</span>
                                             </li>
@@ -280,6 +375,26 @@ export default function Customers() {
                     )}
                 </section>
             </div>
+
+            {reminderTarget && (
+                <ReminderDialog
+                    customerId={reminderTarget.id}
+                    customerName={reminderTarget.name}
+                    onClose={() => setReminderTarget(null)}
+                    onRecorded={handleReminderRecorded}
+                />
+            )}
+
+            {settingsOpen && (
+                <ReturnSettingsDialog
+                    onClose={() => setSettingsOpen(false)}
+                    onSaved={() => {
+                        setSettingsOpen(false)
+                        notify('Aviso de retorno atualizado.')
+                        refreshAfterChange()
+                    }}
+                />
+            )}
         </main>
     )
 }

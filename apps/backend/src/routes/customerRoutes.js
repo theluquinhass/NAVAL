@@ -7,5 +7,7 @@ router.get('/customers', controller.getCustomersController)
 router.post('/customers', controller.postCustomerController)
 router.get('/customers/:id', controller.getCustomerDetailsController)
 router.put('/customers/:id', controller.putCustomerController)
+router.patch('/customers/:id', controller.patchCustomerController)
+router.post('/customers/:id/reminders', controller.postCustomerReminderController)
 
 export default router

@@ -25,3 +25,8 @@ export async function getPublicAvailability(slug, date, serviceId) {
 export async function createAppointment(slug, payload) {
     return (await api.post(`/booking/${encodeURIComponent(slug)}/appointments`, payload, { skipAuth: true })).data.appointment
 }
+
+// Marks a started appointment as a no-show ('no_show') or restores it ('confirmed').
+export async function updateAppointmentStatus(id, status) {
+    return (await api.patch(`/appointments/${encodeURIComponent(id)}/status`, { status })).data.appointment
+}

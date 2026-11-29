@@ -1,5 +1,6 @@
 .customers-page__header { display: flex; align-items: end; justify-content: space-between; gap: var(--space-4); }
 .customers-page__header .dashboard-management__primary { flex: 0 0 auto; }
+.customers-page__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .customers__grid { display: grid; grid-template-columns: minmax(18rem, 0.9fr) minmax(0, 1.4fr); align-items: start; gap: var(--space-4); }
 .customers__list-panel, .customers__details { min-width: 0; min-height: 24rem; }
 .customers__search { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); color: var(--color-muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
@@ -38,10 +39,35 @@
 .customers__status { flex: 0 0 auto; padding: 0.15rem 0.5rem; border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 .customers__status--confirmed { background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface)); color: var(--color-success-foreground); }
 .customers__status--cancelled { background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface)); color: var(--color-danger); }
+.customers__status--no-show { background: var(--color-warning-soft); color: var(--color-warning); }
 .customers__status--other { background: var(--color-surface-secondary); color: var(--color-muted); }
 .customers__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .customers__form .dashboard-management__panel-heading, .customers__form [role='alert'], .customers__form .dashboard-management__actions { grid-column: 1 / -1; }
 .customers__form .dashboard-management__panel-heading { margin-bottom: 0; }
+
+/* Return reminder: filter, badges, detail block and dialogs */
+.customers__filter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--space-3); padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-secondary); }
+.customers__filter-option { min-height: 2.5rem; padding: 0 var(--space-3); border: 0; border-radius: calc(var(--radius-md) - 3px); background: transparent; color: var(--color-muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+.customers__filter-option:hover { color: var(--color-foreground); }
+.customers__filter-option--active, .customers__filter-option--active:hover { background: var(--color-rail); color: var(--color-rail-foreground); box-shadow: var(--shadow-sm); }
+.customers__item .ui-badge { flex: 0 0 auto; }
+.customers__return { display: grid; gap: var(--space-3); margin-top: var(--space-5); padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-secondary); }
+.customers__return--due { border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border)); background: var(--color-primary-soft); }
+.customers__return p { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
+.customers__return .customers__return-summary { display: flex; align-items: center; gap: var(--space-2); color: var(--color-foreground); font-weight: var(--font-weight-semibold); }
+.customers__return-summary svg { width: 1.05rem; height: 1.05rem; color: var(--color-primary); }
+.customers__return-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.customers__return-action small { color: var(--color-danger); font-size: var(--font-size-xs); }
+.customers__opt-out { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-muted); font-size: var(--font-size-sm); cursor: pointer; }
+.customers__opt-out input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--color-primary); }
+.reminder-dialog__field { display: grid; gap: var(--space-2); color: var(--color-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.reminder-dialog__field textarea, .reminder-dialog__field input { width: 100%; min-height: var(--tap-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); font: inherit; font-weight: var(--font-weight-regular); line-height: var(--line-height-normal); resize: vertical; }
+.reminder-dialog__field small { color: var(--color-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); }
+.reminder-dialog__question { color: var(--color-foreground) !important; font-family: var(--font-family-display); font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
+.return-settings { display: grid; gap: var(--space-4); }
+.return-settings__preview { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-left: 3px solid var(--color-primary); border-radius: var(--radius-md); background: var(--color-surface-secondary); }
+.return-settings__preview span { color: var(--color-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.08em; text-transform: uppercase; }
+.return-settings__preview p { color: var(--color-foreground) !important; font-size: var(--font-size-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 56rem) {
   .customers__grid { grid-template-columns: minmax(0, 1fr); }
@@ -51,6 +77,12 @@
 
 @media (max-width: 40rem) {
   .customers-page__header { align-items: flex-start; flex-direction: column; }
+  .customers-page__actions { width: 100%; }
+  .customers-page__actions button { flex: 1 1 auto; }
+  .customers__item { flex-wrap: wrap; }
+  .customers__item .ui-badge { order: 3; margin-left: 3.4rem; }
+  .customers__item .customers__chevron { display: none; }
+  .customers__return-action .ui-button { width: 100%; }
   .customers__form { grid-template-columns: minmax(0, 1fr); }
   .customers__form .dashboard-management__panel-heading, .customers__form [role='alert'], .customers__form .dashboard-management__actions { grid-column: auto; }
   .customers__details { padding: var(--space-4); }

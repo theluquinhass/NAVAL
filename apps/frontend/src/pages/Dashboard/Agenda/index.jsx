@@ -4,9 +4,9 @@ import DatePicker from '../../../components/DatePicker.jsx'
 import Icon from '../../../components/ui/Icon.jsx'
 import PageHeader from '../../../components/ui/PageHeader.jsx'
 import EmptyState from '../../../components/ui/EmptyState.jsx'
-import { useToast } from '../../../components/ui/feedbackContext.js'
+import { useConfirm, useToast } from '../../../components/ui/feedbackContext.js'
 import { useProfile } from '../../../hooks/useProfile.js'
-import { getAppointments } from '../../../services/schedulingApi.js'
+import { getAppointments, updateAppointmentStatus } from '../../../services/schedulingApi.js'
 import { fortalezaToday, getErrorMessage } from '../../../utils/dashboard.js'
 import AppointmentDialog from './AppointmentDialog.jsx'
 import { AGENDA_ERROR_MESSAGES } from './agendaMessages.js'
@@ -30,10 +30,34 @@ const VIEWS = [
 function getStatus(status) {
     if (status === 'confirmed') return { label: 'Confirmado', className: 'agenda-status--confirmed', badge: 'success' }
     if (status === 'cancelled') return { label: 'Cancelado', className: 'agenda-status--cancelled', badge: 'danger' }
+    if (status === 'no_show') return { label: 'Faltou', className: 'agenda-status--no-show', badge: 'warning' }
     return { label: status, className: 'agenda-status--other', badge: 'neutral' }
 }
 
-function DayList({ appointments }) {
+// `now` is the moment the list was loaded, so rendering stays pure.
+function hasStarted(appointment, now) {
+    return new Date(appointment.starts_at).getTime() <= now
+}
+
+function AppointmentActions({ appointment, now, busy, onChangeStatus }) {
+    if (appointment.status === 'confirmed' && hasStarted(appointment, now)) {
+        return (
+            <button type="button" className="ui-button ui-button--ghost dashboard-agenda__action" disabled={busy} onClick={() => onChangeStatus(appointment, 'no_show')}>
+                Marcar falta
+            </button>
+        )
+    }
+    if (appointment.status === 'no_show') {
+        return (
+            <button type="button" className="ui-button ui-button--ghost dashboard-agenda__action" disabled={busy} onClick={() => onChangeStatus(appointment, 'confirmed')}>
+                Desfazer falta
+            </button>
+        )
+    }
+    return null
+}
+
+function DayList({ appointments, loadedAt, busyId, onChangeStatus }) {
     return (
         <ol className="dashboard-agenda__list">
             {appointments.map((appointment) => {
@@ -49,7 +73,10 @@ function DayList({ appointments }) {
                                 </div>
                                 <span className={`ui-badge ui-badge--${status.badge}`}>{status.label}</span>
                             </div>
-                            <p className="dashboard-agenda__duration"><Icon name="clock" />{formatTime(appointment.starts_at)} – {formatTime(appointment.ends_at)}</p>
+                            <div className="dashboard-agenda__appointment-footer">
+                                <p className="dashboard-agenda__duration"><Icon name="clock" />{formatTime(appointment.starts_at)} – {formatTime(appointment.ends_at)}</p>
+                                <AppointmentActions appointment={appointment} now={loadedAt} busy={busyId === appointment.id} onChangeStatus={onChangeStatus} />
+                            </div>
                         </article>
                     </li>
                 )
@@ -87,6 +114,7 @@ function WeekGrid({ selectedDate, today, appointments, onOpenDay }) {
                                             <time dateTime={appointment.starts_at}>{formatTime(appointment.starts_at)}</time>
                                             <span>{appointment.customer_name}</span>
                                             {appointment.status === 'cancelled' && <small>Cancelado</small>}
+                                            {appointment.status === 'no_show' && <small>Faltou</small>}
                                         </li>
                                     )
                                 })}
@@ -102,10 +130,13 @@ function WeekGrid({ selectedDate, today, appointments, onOpenDay }) {
 export default function Agenda() {
     const profile = useProfile()
     const notify = useToast()
+    const confirm = useConfirm()
+    const [busyId, setBusyId] = useState('')
     const [searchParams, setSearchParams] = useSearchParams()
     const [view, setView] = useState('day')
     const [selectedDate, setSelectedDate] = useState(fortalezaToday)
     const [appointments, setAppointments] = useState([])
+    const [loadedAt, setLoadedAt] = useState(0)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [refreshKey, setRefreshKey] = useState(0)
@@ -126,7 +157,11 @@ export default function Agenda() {
         let active = true
         const { from, to } = view === 'week' ? getWeekRange(selectedDate) : getDayRange(selectedDate)
         getAppointments(from, to)
-            .then((items) => { if (active) setAppointments(items) })
+            .then((items) => {
+                if (!active) return
+                setAppointments(items)
+                setLoadedAt(Date.now())
+            })
             .catch((requestError) => {
                 if (active) setError(getErrorMessage(requestError, 'Não foi possível carregar a agenda.', AGENDA_ERROR_MESSAGES))
             })
@@ -144,6 +179,29 @@ export default function Agenda() {
         setRefreshKey((current) => current + 1)
         notify('Agendamento criado com sucesso.')
     }, [notify])
+
+    async function changeStatus(appointment, status) {
+        if (status === 'no_show') {
+            const accepted = await confirm({
+                title: `Marcar falta de ${appointment.customer_name}?`,
+                message: 'Este horário deixa de contar como atendimento no histórico e no aviso de retorno. Você pode desfazer depois.',
+                confirmLabel: 'Marcar falta'
+            })
+            if (!accepted) return
+        }
+        setBusyId(appointment.id)
+        try {
+            const updated = await updateAppointmentStatus(appointment.id, status)
+            setAppointments((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
+            notify(status === 'no_show' ? 'Falta registrada.' : 'Falta desfeita.')
+        } catch (requestError) {
+            notify(getErrorMessage(requestError, 'Não foi possível atualizar o agendamento.', {
+                409: 'Esse horário já foi ocupado por outro agendamento.'
+            }), { tone: 'error' })
+        } finally {
+            setBusyId('')
+        }
+    }
 
     function openModal() {
         setDialogSession((current) => current + 1)
@@ -232,7 +290,7 @@ export default function Agenda() {
                             Não há atendimentos marcados para esta data.
                         </EmptyState>
                     ) : (
-                        <DayList appointments={appointments} />
+                        <DayList appointments={appointments} loadedAt={loadedAt} busyId={busyId} onChangeStatus={changeStatus} />
                     )}
                 </div>
             </section>

@@ -1,22 +1,48 @@
 // @vitest-environment jsdom
-import { act } from 'react'
-import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ProfileContext } from '../../../contexts/profileContext.js'
+import FeedbackProvider from '../../../components/ui/FeedbackProvider.jsx'
 
 vi.mock('../../../services/customersApi.js', () => ({
     listCustomers: vi.fn(),
     createCustomer: vi.fn(),
     updateCustomer: vi.fn(),
-    getCustomerDetails: vi.fn()
+    getCustomerDetails: vi.fn(),
+    setCustomerOptOut: vi.fn(),
+    recordCustomerReminder: vi.fn()
+}))
+vi.mock('../../../services/profileApi.js', () => ({
+    getReturnReminderSettings: vi.fn(),
+    updateReturnReminderSettings: vi.fn()
 }))
 
-const { listCustomers } = await import('../../../services/customersApi.js')
+const customersApi = await import('../../../services/customersApi.js')
+const profileApi = await import('../../../services/profileApi.js')
 const { default: Customers } = await import('./index.jsx')
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const PROFILE = { name: 'Barbearia do Zé', slug: 'barbearia-do-ze' }
+const ANA = {
+    id: '11111111-1111-4111-8111-111111111111', name: 'Ana Souza', phone: '(84) 99999-1234',
+    returnStatus: 'due', daysSinceVisit: 42, lastVisitAt: '2026-10-18T13:00:00.000Z', lastVisitService: 'Corte Tradicional',
+    nextAppointmentAt: null, lastReminderAt: null, returnIntervalDays: 30, remindersOptOut: false,
+    whatsappNumber: '5584999991234', phoneKind: 'mobile'
+}
 
-let root
-let container
+function details(customer, overrides = {}) {
+    const { id, name, phone, ...returnInfo } = customer
+    return { customer: { id, name, phone }, appointments: [], returnInfo: { ...returnInfo, ...overrides } }
+}
+
+function renderPage() {
+    return render(
+        <FeedbackProvider>
+            <ProfileContext.Provider value={{ profile: PROFILE }}>
+                <Customers />
+            </ProfileContext.Provider>
+        </FeedbackProvider>
+    )
+}
 
 function deferred() {
     let resolve
@@ -24,44 +50,131 @@ function deferred() {
     return { promise, resolve }
 }
 
-function typeInto(input, value) {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    setter.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-beforeEach(() => {
-    vi.useFakeTimers()
-    container = document.createElement('div')
-    document.body.appendChild(container)
-    root = createRoot(container)
-})
-
 afterEach(() => {
-    act(() => root?.unmount())
-    container?.remove()
     vi.useRealTimers()
     vi.clearAllMocks()
 })
 
-describe('Customers search', () => {
+describe('Customers – busca', () => {
     it('ignora a resposta de uma busca antiga que chega depois da mais recente', async () => {
+        vi.useFakeTimers()
         const first = deferred()
         const second = deferred()
-        listCustomers.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+        customersApi.listCustomers.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
 
-        act(() => root.render(<Customers />))
+        renderPage()
         await act(async () => { vi.advanceTimersByTime(220) })
-        expect(listCustomers).toHaveBeenLastCalledWith('')
+        expect(customersApi.listCustomers).toHaveBeenLastCalledWith('', { returnStatus: undefined })
 
-        act(() => typeInto(container.querySelector('#customer-search'), 'bru'))
+        fireEvent.change(screen.getByLabelText('Buscar cliente'), { target: { value: 'bru' } })
         await act(async () => { vi.advanceTimersByTime(220) })
-        expect(listCustomers).toHaveBeenLastCalledWith('bru')
+        expect(customersApi.listCustomers).toHaveBeenLastCalledWith('bru', { returnStatus: undefined })
 
-        await act(async () => { second.resolve([{ id: '2', name: 'Bruno', phone: '85 99999-0002' }]) })
-        await act(async () => { first.resolve([{ id: '1', name: 'Ana', phone: '85 99999-0001' }]) })
+        await act(async () => { second.resolve({ customers: [{ id: '2', name: 'Bruno', phone: '84 99999-0002' }], dueCount: 0 }) })
+        await act(async () => { first.resolve({ customers: [{ id: '1', name: 'Ana', phone: '84 99999-0001' }], dueCount: 0 }) })
 
-        expect(container.textContent).toContain('Bruno')
-        expect(container.textContent).not.toContain('Ana')
+        expect(screen.getByText('Bruno')).toBeTruthy()
+        expect(screen.queryByText('Ana')).toBeNull()
+    })
+})
+
+describe('Customers – aviso de retorno', () => {
+    it('filtra quem está para chamar, mostra o total e o selo dourado', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+
+        renderPage()
+
+        const dueFilter = await screen.findByRole('button', { name: 'Para chamar (1)' })
+        expect(await screen.findByText('Há 42 dias')).toBeTruthy()
+
+        fireEvent.click(dueFilter)
+
+        await waitFor(() => expect(customersApi.listCustomers).toHaveBeenLastCalledWith('', { returnStatus: 'due' }))
+        expect(dueFilter.getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('mostra a fila vazia quando ninguém precisa ser chamado', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [], dueCount: 0 })
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: 'Para chamar (0)' }))
+
+        expect(await screen.findByText('Ninguém para chamar agora')).toBeTruthy()
+    })
+
+    it('envia pelo WhatsApp e só registra depois do "sim", repetindo a mesma chave', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(ANA))
+        profileApi.getReturnReminderSettings.mockResolvedValue({
+            returnIntervalDays: 30, reminderTemplate: null, defaultTemplate: 'Oi, {nome}! Aqui é {negocio}. Faz {dias} dias. Agende: {link}'
+        })
+        customersApi.recordCustomerReminder
+            .mockRejectedValueOnce({ response: { status: 500, data: { error: 'falhou' } } })
+            .mockResolvedValueOnce({ id: 'r1' })
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        expect(await screen.findByText('Último atendimento há 42 dias · Corte Tradicional')).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'Chamar para agendar' }))
+
+        const dialog = await screen.findByRole('dialog', { name: 'Chamar Ana Souza para agendar' })
+        const message = await within(dialog).findByLabelText('Mensagem')
+        expect(message.value).toBe(`Oi, Ana! Aqui é Barbearia do Zé. Faz 42 dias. Agende: ${window.location.origin}/book/barbearia-do-ze`)
+
+        const whatsapp = within(dialog).getByRole('link', { name: 'Abrir WhatsApp' })
+        expect(whatsapp.getAttribute('href')).toBe(`https://wa.me/5584999991234?text=${encodeURIComponent(message.value)}`)
+        fireEvent.click(whatsapp)
+
+        expect(within(dialog).getByText('Você enviou a mensagem?')).toBeTruthy()
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Sim, enviei' }))
+        fireEvent.click(await within(dialog).findByRole('button', { name: 'Tentar novamente' }))
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        const [firstCall, retryCall] = customersApi.recordCustomerReminder.mock.calls
+        expect(firstCall[0]).toBe(ANA.id)
+        expect(firstCall[1].message).toBe(message.value)
+        expect(retryCall[1].idempotencyKey).toBe(firstCall[1].idempotencyKey)
+        expect(screen.getByRole('status').textContent).toContain('Aviso registrado')
+    })
+
+    it('não registra nada quando o barbeiro responde que não enviou', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(ANA))
+        profileApi.getReturnReminderSettings.mockResolvedValue({ returnIntervalDays: 30, reminderTemplate: 'Volte: {link}', defaultTemplate: 'x {link}' })
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Chamar para agendar' }))
+        const dialog = await screen.findByRole('dialog')
+        fireEvent.click(await within(dialog).findByRole('link', { name: 'Abrir WhatsApp' }))
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Não enviei' }))
+
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(customersApi.recordCustomerReminder).not.toHaveBeenCalled()
+    })
+
+    it('desabilita o envio para telefone inválido e explica o motivo', async () => {
+        const invalid = { ...ANA, whatsappNumber: null, phoneKind: 'invalid' }
+        customersApi.listCustomers.mockResolvedValue({ customers: [invalid], dueCount: 1 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(invalid))
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+
+        expect((await screen.findByRole('button', { name: 'Chamar para agendar' })).disabled).toBe(true)
+        expect(screen.getByRole('note').textContent).toContain('Telefone inválido')
+    })
+
+    it('cliente agendado não tem botão de aviso e mostra o próximo horário', async () => {
+        const scheduled = { ...ANA, returnStatus: 'scheduled', nextAppointmentAt: '2026-11-30T13:00:00.000Z' }
+        customersApi.listCustomers.mockResolvedValue({ customers: [scheduled], dueCount: 0 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(scheduled))
+
+        renderPage()
+        expect(await screen.findByText('Agendado 30/11')).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: /Ana Souza/ }))
+
+        expect(await screen.findByText('Próximo horário: 30/11 às 10:00.')).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Chamar para agendar' })).toBeNull()
     })
 })

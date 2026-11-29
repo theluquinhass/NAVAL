@@ -21,6 +21,13 @@ export default defineConfig({
   ],
   webServer: {
     command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,
+    // Placeholder Supabase settings (same as CI): tests never reach a real project
+    // and authenticated pages use a fake session stored under this URL's key.
+    env: {
+      VITE_API_URL: '/api',
+      VITE_SUPABASE_URL: 'https://example.supabase.co',
+      VITE_SUPABASE_PUBLISHABLE_KEY: 'placeholder-anon-key',
+    },
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: false,
     timeout: 60_000,

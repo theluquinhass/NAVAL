@@ -361,6 +361,32 @@ begin
     raise notice 'OK update próprio (1 linha)';
 end $$;
 
+-- no_show: own tenant can mark and restore; unknown statuses are rejected.
+do $$
+declare v_affected bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    update public.appointments set status = 'no_show'
+     where id = 'ffffffff-0000-4000-8000-000000000001';
+    get diagnostics v_affected = row_count;
+    if v_affected <> 1 then
+        raise exception 'FALHOU marcar falta própria: afetou % linha(s)', v_affected;
+    end if;
+    update public.appointments set status = 'confirmed'
+     where id = 'ffffffff-0000-4000-8000-000000000001';
+    raise notice 'OK falta própria marcada e desfeita';
+end $$;
+
+select rls_test.expect_untouched(
+    'appointments no_show / other tenant',
+    $$update public.appointments set status = 'no_show' where id = 'ffffffff-0000-4000-8000-000000000002'$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'appointments status inválido',
+    $$update public.appointments set status = 'faltou' where id = 'ffffffff-0000-4000-8000-000000000001'$$,
+    '11111111-1111-4111-8111-111111111111', '23514');
+
 -- Append-only finance tables: no UPDATE/DELETE grants even for own tenant.
 select rls_test.expect_blocked(
     'payments update / own tenant (append-only)',
@@ -461,6 +487,204 @@ begin
     end if;
     raise notice 'OK replay de idempotência (%)', v_first -> 'sale' ->> 'id';
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Return reminders ("aviso de retorno"): status rules, isolation, append-only.
+-- Fixed clock: p_now = 2026-11-29 12:00 in Fortaleza (15:00Z), interval 30.
+-- ---------------------------------------------------------------------------
+
+set local role postgres;
+
+insert into public.customers (id, profile_id, name, phone, reminders_opt_out) values
+    ('dddddddd-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret Due', '(84) 91111-0001', false),
+    ('dddddddd-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret OnTime', '(84) 91111-0002', false),
+    ('dddddddd-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret Scheduled', '(84) 91111-0003', false),
+    ('dddddddd-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret Cancelled', '(84) 91111-0004', false),
+    ('dddddddd-0000-4000-8000-000000000005', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret NoShow', '(84) 91111-0005', false),
+    ('dddddddd-0000-4000-8000-000000000006', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret Midnight', '(84) 91111-0006', false),
+    ('dddddddd-0000-4000-8000-000000000007', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret Notified', '(84) 91111-0007', false),
+    ('dddddddd-0000-4000-8000-000000000008', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret Renotify', '(84) 91111-0008', false),
+    ('dddddddd-0000-4000-8000-000000000009', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret OptOut', '(84) 91111-0009', true),
+    ('dddddddd-0000-4000-8000-000000000010', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret TodayPast', '(84) 91111-0010', false),
+    ('dddddddd-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ret Manual', '(84) 91111-0011', false);
+
+-- The attach trigger links each appointment to the customer by phone.
+insert into public.appointments
+    (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+values
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Due', '(84) 91111-0001', '2026-10-30T13:00:00Z', '2026-10-30T13:30:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret OnTime', '(84) 91111-0002', '2026-10-31T13:00:00Z', '2026-10-31T13:30:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Scheduled', '(84) 91111-0003', '2026-09-30T13:00:00Z', '2026-09-30T13:30:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Scheduled', '(84) 91111-0003', '2026-11-30T13:00:00Z', '2026-11-30T13:30:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Cancelled', '(84) 91111-0004', '2026-10-01T14:00:00Z', '2026-10-01T14:30:00Z', 'cancelled'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Cancelled', '(84) 91111-0004', '2026-12-01T14:00:00Z', '2026-12-01T14:30:00Z', 'cancelled'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret NoShow', '(84) 91111-0005', '2026-10-10T14:00:00Z', '2026-10-10T14:30:00Z', 'no_show'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Midnight', '(84) 91111-0006', '2026-10-31T02:30:00Z', '2026-10-31T03:00:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Notified', '(84) 91111-0007', '2026-09-01T13:00:00Z', '2026-09-01T13:30:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret Renotify', '(84) 91111-0008', '2026-09-01T14:00:00Z', '2026-09-01T14:30:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret OptOut', '(84) 91111-0009', '2026-09-01T15:00:00Z', '2026-09-01T15:30:00Z', 'confirmed'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Ret TodayPast', '(84) 91111-0010', '2026-11-29T11:00:00Z', '2026-11-29T11:30:00Z', 'confirmed');
+
+insert into public.customer_reminders
+    (profile_id, customer_id, sent_by, message, idempotency_key, created_at)
+values
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000007',
+     '11111111-1111-4111-8111-111111111111', 'Oi!', '77777777-0000-4000-8000-000000000001', '2026-11-23T15:00:00Z'),
+    ('aaaaaaaa-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000008',
+     '11111111-1111-4111-8111-111111111111', 'Oi!', '77777777-0000-4000-8000-000000000002', '2026-11-22T15:00:00Z');
+
+set local role authenticated;
+
+do $$
+declare
+    v_statuses text;
+    v_due text;
+    v_due_count bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+
+    select string_agg(name || '=' || return_status, ', ' order by name)
+      into v_statuses
+      from public.customer_return_statuses('Ret ', false, null, 500, 0, '2026-11-29T15:00:00Z');
+    if v_statuses is distinct from
+       'Ret Cancelled=no_history, Ret Due=due, Ret Manual=no_history, Ret Midnight=due, '
+       || 'Ret NoShow=no_history, Ret Notified=notified, Ret OnTime=on_time, Ret OptOut=opted_out, '
+       || 'Ret Renotify=due, Ret Scheduled=scheduled, Ret TodayPast=on_time' then
+        raise exception 'FALHOU estados de retorno: %', v_statuses;
+    end if;
+    raise notice 'OK estados de retorno (30/10 due, 31/10 on_time, virada 23:30, falta/cancelado, aviso 6 vs 7 dias)';
+
+    select string_agg(name || ':' || days_since_visit, ', ' order by ord), max(due_count)
+      into v_due, v_due_count
+      from (
+          select name, days_since_visit, due_count, row_number() over () as ord
+            from public.customer_return_statuses('Ret ', true, null, 500, 0, '2026-11-29T15:00:00Z')
+      ) s;
+    if v_due is distinct from 'Ret Renotify:89, Ret Due:30, Ret Midnight:30' or v_due_count <> 3 then
+        raise exception 'FALHOU fila para chamar: % (total %)', v_due, v_due_count;
+    end if;
+    raise notice 'OK fila ordenada por atraso (total %)', v_due_count;
+end $$;
+
+-- Changing the interval recalculates the queue (29 days -> "Ret OnTime" is due).
+do $$
+declare v_due_count bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    update public.barbershops set return_interval_days = 29
+     where id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    select max(due_count) into v_due_count
+      from public.customer_return_statuses('Ret ', true, null, 500, 0, '2026-11-29T15:00:00Z');
+    if v_due_count <> 4 then
+        raise exception 'FALHOU prazo 29 dias: esperava 4 na fila, vi %', v_due_count;
+    end if;
+    update public.barbershops set return_interval_days = 30
+     where id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    raise notice 'OK mudança de prazo recalcula a fila';
+end $$;
+
+do $$
+declare v_count bigint;
+begin
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    select count(*) into v_count
+      from public.customer_return_statuses('Ret ', false, null, 500, 0, '2026-11-29T15:00:00Z');
+    if v_count <> 0 then
+        raise exception 'FALHOU isolamento de estados: dono B viu % cliente(s) de A', v_count;
+    end if;
+    raise notice 'OK estados de retorno isolados por negócio';
+end $$;
+
+select rls_test.expect_visible('customer_reminders / owner A', 'public.customer_reminders',
+    '11111111-1111-4111-8111-111111111111', 2);
+select rls_test.expect_visible('customer_reminders / owner B', 'public.customer_reminders',
+    '22222222-2222-4222-8222-222222222222', 0);
+
+do $$
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    insert into public.customer_reminders (profile_id, customer_id, sent_by, message, idempotency_key)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000001',
+            '11111111-1111-4111-8111-111111111111', 'Oi, Ret!', '77777777-0000-4000-8000-000000000003');
+    raise notice 'OK dono registra aviso do próprio cliente';
+end $$;
+
+select rls_test.expect_blocked(
+    'customer_reminders insert / idempotency key repetida',
+    $$insert into public.customer_reminders (profile_id, customer_id, sent_by, message, idempotency_key)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000001',
+              '11111111-1111-4111-8111-111111111111', 'Oi de novo', '77777777-0000-4000-8000-000000000003')$$,
+    '11111111-1111-4111-8111-111111111111', '23505');
+
+select rls_test.expect_blocked(
+    'customer_reminders insert / other tenant profile',
+    $$insert into public.customer_reminders (profile_id, customer_id, sent_by, message, idempotency_key)
+      values ('bbbbbbbb-0000-4000-8000-000000000002', 'eeeeeeee-0000-4000-8000-000000000002',
+              '11111111-1111-4111-8111-111111111111', 'Oi', gen_random_uuid())$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'customer_reminders insert / other tenant customer',
+    $$insert into public.customer_reminders (profile_id, customer_id, sent_by, message, idempotency_key)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'eeeeeeee-0000-4000-8000-000000000002',
+              '11111111-1111-4111-8111-111111111111', 'Oi', gen_random_uuid())$$,
+    '11111111-1111-4111-8111-111111111111', '23503');
+
+select rls_test.expect_blocked(
+    'customer_reminders insert / sent_by forjado',
+    $$insert into public.customer_reminders (profile_id, customer_id, sent_by, message, idempotency_key)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000001',
+              '22222222-2222-4222-8222-222222222222', 'Oi', gen_random_uuid())$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'customer_reminders update / append-only',
+    $$update public.customer_reminders set message = 'editado'$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'customer_reminders delete / append-only',
+    $$delete from public.customer_reminders$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_untouched(
+    'customers reminders_opt_out / other tenant',
+    $$update public.customers set reminders_opt_out = true where id = 'eeeeeeee-0000-4000-8000-000000000002'$$,
+    '11111111-1111-4111-8111-111111111111');
+
+do $$
+declare v_affected bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    update public.customers set reminders_opt_out = true
+     where id = 'dddddddd-0000-4000-8000-000000000001';
+    get diagnostics v_affected = row_count;
+    if v_affected <> 1 then
+        raise exception 'FALHOU opt-out próprio: afetou % linha(s)', v_affected;
+    end if;
+    raise notice 'OK opt-out do próprio cliente';
+end $$;
+
+select rls_test.expect_blocked(
+    'barbershops return_interval_days fora de 1..365',
+    $$update public.barbershops set return_interval_days = 0 where id = 'aaaaaaaa-0000-4000-8000-000000000001'$$,
+    '11111111-1111-4111-8111-111111111111', '23514');
+
+select rls_test.expect_blocked(
+    'barbershops reminder_template acima de 600 caracteres',
+    $$update public.barbershops set reminder_template = repeat('a', 601) where id = 'aaaaaaaa-0000-4000-8000-000000000001'$$,
+    '11111111-1111-4111-8111-111111111111', '23514');
+
+set local role anon;
+select rls_test.expect_blocked(
+    'anon customer_return_statuses (sem EXECUTE)',
+    $$select * from public.customer_return_statuses()$$,
+    null::uuid);
+select rls_test.expect_blocked(
+    'anon customer_reminders (sem SELECT)',
+    $$select count(*) from public.customer_reminders$$,
+    null::uuid);
+set local role authenticated;
 
 -- ---------------------------------------------------------------------------
 -- anon: public reads and public booking only.
