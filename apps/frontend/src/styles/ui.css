@@ -161,7 +161,7 @@
 .ui-dialog__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .ui-dialog__close { display: inline-grid; width: var(--tap-target); height: var(--tap-target); flex: 0 0 auto; place-items: center; margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-muted); font-size: var(--font-size-2xl); line-height: 1; cursor: pointer; }
 .ui-dialog__close:hover { background: var(--color-surface-secondary); color: var(--color-foreground); }
-.ui-dialog .ui-alert svg { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; margin-top: 0.1rem; }
+.ui-alert svg { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; margin-top: 0.1rem; }
 .ui-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
 
 @media (max-width: 40rem) {
