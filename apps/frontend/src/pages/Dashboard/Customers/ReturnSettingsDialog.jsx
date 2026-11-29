@@ -4,15 +4,21 @@ import Icon from '../../../components/ui/Icon.jsx'
 import { useProfile } from '../../../hooks/useProfile.js'
 import { getReturnReminderSettings, updateReturnReminderSettings } from '../../../services/profileApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { bookingLink, renderReminderMessage } from './returnReminder.js'
+import ReminderTemplatePicker from './ReminderTemplatePicker.jsx'
+import { bookingLink } from './returnReminder.js'
+import { CUSTOM_TEMPLATE_ID, ensureLink, matchPreset, presetTemplates, unknownField } from './reminderTemplates.js'
 
 const MAX_TEMPLATE_LENGTH = 600
+const SAMPLE_CUSTOMER = 'João Silva'
 
-function validate(days, template) {
+function validate(days, template, isCustom) {
     const interval = Number(days)
     if (!Number.isInteger(interval) || interval < 1 || interval > 365) return 'O prazo deve ser um número inteiro de 1 a 365 dias.'
-    if (!template.trim()) return 'Escreva a mensagem padrão.'
-    if (!template.includes('{link}')) return 'A mensagem precisa conter {link} para o cliente conseguir agendar.'
+    if (!isCustom) return ''
+    if (!template.trim()) return 'Escreva a sua mensagem ou escolha um modelo pronto.'
+    const invalid = unknownField(template)
+    if (invalid) return `“${invalid}” não é preenchido automaticamente. Apague e use os botões de inserir.`
+    if (ensureLink(template).length > MAX_TEMPLATE_LENGTH) return `A mensagem deve ter no máximo ${MAX_TEMPLATE_LENGTH} caracteres, contando o link.`
     return ''
 }
 
@@ -21,17 +27,23 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
     const [state, setState] = useState('loading')
     const [defaultTemplate, setDefaultTemplate] = useState('')
     const [days, setDays] = useState('30')
-    const [template, setTemplate] = useState('')
+    const [selectedId, setSelectedId] = useState('amigavel')
+    const [customText, setCustomText] = useState('')
     const [error, setError] = useState('')
+
+    const presets = presetTemplates(defaultTemplate)
 
     useEffect(() => {
         let active = true
         getReturnReminderSettings()
             .then((settings) => {
                 if (!active) return
+                const current = settings.reminderTemplate ?? settings.defaultTemplate
+                const matched = matchPreset(current, presetTemplates(settings.defaultTemplate))
                 setDefaultTemplate(settings.defaultTemplate)
                 setDays(String(settings.returnIntervalDays))
-                setTemplate(settings.reminderTemplate ?? settings.defaultTemplate)
+                setSelectedId(matched)
+                setCustomText(matched === CUSTOM_TEMPLATE_ID ? current : '')
                 setState('ready')
             })
             .catch((requestError) => {
@@ -42,9 +54,21 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
         return () => { active = false }
     }, [])
 
+    function handleSelect(id) {
+        if (id === CUSTOM_TEMPLATE_ID && !customText.trim()) {
+            // Start the custom message from the model the owner was looking at.
+            const base = presets.find((preset) => preset.id === selectedId) ?? presets[0]
+            setCustomText(base.template)
+        }
+        setSelectedId(id)
+        setError('')
+    }
+
     async function handleSubmit(event) {
         event.preventDefault()
-        const validationError = validate(days, template)
+        const isCustom = selectedId === CUSTOM_TEMPLATE_ID
+        const chosen = isCustom ? customText : presets.find((preset) => preset.id === selectedId).template
+        const validationError = validate(days, chosen, isCustom)
         if (validationError) {
             setError(validationError)
             return
@@ -52,10 +76,10 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
         setState('saving')
         setError('')
         try {
-            const trimmed = template.trim()
+            const template = ensureLink(chosen)
             const saved = await updateReturnReminderSettings({
                 returnIntervalDays: Number(days),
-                reminderTemplate: trimmed === defaultTemplate ? null : trimmed
+                reminderTemplate: template === defaultTemplate.trim() ? null : template
             })
             onSaved(saved)
         } catch (requestError) {
@@ -64,12 +88,12 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
         }
     }
 
-    const preview = renderReminderMessage(template, {
-        name: 'Ana Souza',
+    const sample = {
+        name: SAMPLE_CUSTOMER,
         barbershop: profile?.name,
         days: Number(days) || 30,
         link: bookingLink(profile?.slug)
-    })
+    }
 
     return (
         <Dialog title="Aviso de retorno" titleId="return-settings-title" onClose={onClose} wide>
@@ -78,43 +102,33 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
             {(state === 'ready' || state === 'saving') && (
                 <form className="return-settings" onSubmit={handleSubmit}>
                     <div className="reminder-dialog__field">
-                        <label htmlFor="return-interval">Prazo de retorno (dias)</label>
-                        <input
-                            id="return-interval"
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            max={365}
-                            step={1}
-                            value={days}
-                            onChange={(event) => { setDays(event.target.value); setError('') }}
-                            aria-describedby="return-interval-hint"
-                        />
-                        <small id="return-interval-hint">Depois desse prazo sem voltar, o cliente aparece em “Para chamar”.</small>
+                        <label htmlFor="return-interval">Chamar o cliente depois de quantos dias sem voltar?</label>
+                        <div className="return-settings__days">
+                            <input
+                                id="return-interval"
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                max={365}
+                                step={1}
+                                value={days}
+                                onChange={(event) => { setDays(event.target.value); setError('') }}
+                                aria-describedby="return-interval-hint"
+                            />
+                            <span aria-hidden="true">dias</span>
+                        </div>
+                        <small id="return-interval-hint">Passado esse prazo, o cliente aparece em “Para chamar”.</small>
                     </div>
-                    <div className="reminder-dialog__field">
-                        <label htmlFor="return-template">Mensagem padrão</label>
-                        <textarea
-                            id="return-template"
-                            rows={5}
-                            maxLength={MAX_TEMPLATE_LENGTH}
-                            value={template}
-                            onChange={(event) => { setTemplate(event.target.value); setError('') }}
-                            aria-describedby="return-template-hint"
-                        />
-                        <small id="return-template-hint">
-                            Use {'{nome}'}, {'{negocio}'}, {'{dias}'} e {'{link}'} (obrigatório). {template.length}/{MAX_TEMPLATE_LENGTH}
-                        </small>
-                    </div>
-                    <div className="return-settings__preview" aria-live="polite">
-                        <span>Prévia</span>
-                        <p>{preview}</p>
-                    </div>
+                    <ReminderTemplatePicker
+                        presets={presets}
+                        selectedId={selectedId}
+                        customText={customText}
+                        sample={sample}
+                        onSelect={handleSelect}
+                        onCustomChange={(text) => { setCustomText(text); setError('') }}
+                    />
                     {error && <p className="ui-alert" role="alert"><Icon name="alert" />{error}</p>}
                     <div className="ui-dialog__actions">
-                        <button type="button" className="ui-button ui-button--ghost" onClick={() => { setTemplate(defaultTemplate); setError('') }}>
-                            Restaurar mensagem padrão
-                        </button>
                         <button type="button" className="ui-button ui-button--secondary" onClick={onClose}>Cancelar</button>
                         <button type="submit" className="ui-button ui-button--primary" disabled={state === 'saving'}>
                             {state === 'saving' ? 'Salvando...' : 'Salvar'}

@@ -178,3 +178,78 @@ describe('Customers – aviso de retorno', () => {
         expect(screen.queryByRole('button', { name: 'Chamar para agendar' })).toBeNull()
     })
 })
+
+describe('Customers – configurar aviso de retorno', () => {
+    const DEFAULT = 'Oi, {nome}! Aqui é {negocio}. Já faz {dias} dias. Agende: {link}.'
+
+    async function openSettings(settings) {
+        customersApi.listCustomers.mockResolvedValue({ customers: [], dueCount: 0 })
+        profileApi.getReturnReminderSettings.mockResolvedValue({ returnIntervalDays: 30, reminderTemplate: null, defaultTemplate: DEFAULT, ...settings })
+        profileApi.updateReturnReminderSettings.mockResolvedValue({})
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: 'Aviso de retorno' }))
+        return screen.findByRole('dialog', { name: 'Aviso de retorno' })
+    }
+
+    it('mostra os modelos já preenchidos, sem chaves, e salva o escolhido', async () => {
+        const dialog = await openSettings()
+
+        const friendly = await within(dialog).findByRole('radio', { name: /Amigável/ })
+        expect(friendly.checked).toBe(true)
+        expect(friendly.closest('label').textContent).toContain('Oi, João! Aqui é Barbearia do Zé. Já faz 30 dias.')
+        expect(within(dialog).queryByRole('textbox')).toBeNull()
+
+        fireEvent.click(within(dialog).getByRole('radio', { name: /Curta/ }))
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }))
+
+        await waitFor(() => expect(profileApi.updateReturnReminderSettings).toHaveBeenCalled())
+        const [payload] = profileApi.updateReturnReminderSettings.mock.calls[0]
+        expect(payload.returnIntervalDays).toBe(30)
+        expect(payload.reminderTemplate).toContain('Bora dar aquele trato no visual?')
+    })
+
+    it('salva null quando o modelo escolhido é a mensagem padrão', async () => {
+        const dialog = await openSettings({ reminderTemplate: 'Volte: {link}' })
+
+        fireEvent.click(await within(dialog).findByRole('radio', { name: /Amigável/ }))
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }))
+
+        await waitFor(() => expect(profileApi.updateReturnReminderSettings).toHaveBeenCalledWith({ returnIntervalDays: 30, reminderTemplate: null }))
+    })
+
+    it('abre a mensagem própria salva, insere campos por botão e coloca o link se faltar', async () => {
+        const dialog = await openSettings({ reminderTemplate: 'Volte: {link}' })
+
+        expect((await within(dialog).findByRole('radio', { name: /Escrever a minha/ })).checked).toBe(true)
+        const textarea = within(dialog).getByLabelText('Sua mensagem')
+        expect(textarea.value).toBe('Volte: {link}')
+
+        fireEvent.change(textarea, { target: { value: 'Oi, ! Volte logo.' } })
+        textarea.setSelectionRange(4, 4)
+        fireEvent.click(within(dialog).getByRole('button', { name: '+ Nome do cliente' }))
+        expect(textarea.value).toBe('Oi, {nome}! Volte logo.')
+        expect(within(dialog).getByText('Oi, João! Volte logo. Agende aqui: ' + `${window.location.origin}/book/barbearia-do-ze`)).toBeTruthy()
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }))
+        await waitFor(() => expect(profileApi.updateReturnReminderSettings).toHaveBeenCalledWith({
+            returnIntervalDays: 30, reminderTemplate: 'Oi, {nome}! Volte logo. Agende aqui: {link}'
+        }))
+    })
+
+    it('começa a mensagem própria a partir do modelo escolhido', async () => {
+        const dialog = await openSettings()
+
+        fireEvent.click(await within(dialog).findByRole('radio', { name: /Escrever a minha/ }))
+
+        expect(within(dialog).getByLabelText('Sua mensagem').value).toBe(DEFAULT)
+    })
+
+    it('explica e não salva quando sobra um campo que não existe', async () => {
+        const dialog = await openSettings({ reminderTemplate: 'Oi, {cliente}! {link}' })
+
+        fireEvent.click(await within(dialog).findByRole('button', { name: 'Salvar' }))
+
+        expect((await within(dialog).findByRole('alert')).textContent).toContain('“{cliente}” não é preenchido automaticamente')
+        expect(profileApi.updateReturnReminderSettings).not.toHaveBeenCalled()
+    })
+})
