@@ -69,7 +69,7 @@ O `./naval dev` e o `./naval prod` conferem se as variáveis obrigatórias estã
 | `./naval dev -d` | Mesmo que o anterior, mas em segundo plano. |
 | `./naval prod` | Faz o build de produção e sobe em segundo plano. Espera os health checks antes de liberar o terminal. |
 | `./naval stop [dev\|prod\|all]` | Para e remove os containers (padrão: `dev`). Não apaga nada do Supabase. |
-| `./naval restart [dev\|prod] [api\|web]` | Reinicia um ou todos os serviços. |
+| `./naval restart [dev\|prod] [api\|web]` | Recria um ou todos os serviços, relendo os `.env` (use depois de editar variáveis). |
 | `./naval logs [dev\|prod] [api\|web]` | Acompanha os logs (últimas 100 linhas e as novas). |
 | `./naval status` | Mostra os containers dos dois ambientes. |
 | `./naval shell [api\|web]` | Abre um terminal `bash` dentro do container (padrão: `api`). |

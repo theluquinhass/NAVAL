@@ -106,7 +106,8 @@ cmd_restart() {
     local env="dev"
     if [[ "${1:-}" == "dev" || "${1:-}" == "prod" ]]; then env="$1"; shift; fi
     pick_env "$env"
-    "${COMPOSE[@]}" restart "$@"
+    # up --force-recreate (not "restart") so edited .env files are reloaded.
+    "${COMPOSE[@]}" up -d --no-deps --force-recreate "$@"
 }
 
 cmd_logs() {
