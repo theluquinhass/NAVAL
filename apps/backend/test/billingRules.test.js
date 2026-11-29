@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOneMonth, nextStateForEvent } from '../src/services/billingRules.js'
+import { addOneMonth, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
 import { isValidCnpj, isValidCpf, validateCheckoutPayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
 
 test('addOneMonth respeita o fim do mês', () => {
@@ -96,4 +96,50 @@ test('webhook sem pagamento (outros eventos) é aceito para ser ignorado', () =>
     assert.deepEqual(validateWebhookEvent({ id: 'evt_2', event: 'SUBSCRIPTION_CREATED' }), {
         event: { id: 'evt_2', event: 'SUBSCRIPTION_CREATED', paymentId: null, subscriptionId: null, dueDate: null, billingType: null }
     })
+})
+
+const pendingRow = { status: 'pending', current_period_end: null }
+
+test('conciliação acha o pagamento pago que o webhook não entregou', () => {
+    const payments = [
+        { id: 'pay_1', status: 'CONFIRMED', dueDate: '2026-11-29', billingType: 'CREDIT_CARD' }
+    ]
+    assert.deepEqual(missedPaymentEvent(pendingRow, 'sub_1', payments), {
+        id: 'reconcile:pay_1:PAYMENT_CONFIRMED',
+        event: 'PAYMENT_CONFIRMED',
+        paymentId: 'pay_1',
+        subscriptionId: 'sub_1',
+        dueDate: '2026-11-29',
+        billingType: 'CREDIT_CARD'
+    })
+})
+
+test('conciliação trata Pix recebido e dinheiro como recebido e pega o mais recente', () => {
+    const payments = [
+        { id: 'pay_old', status: 'RECEIVED_IN_CASH', dueDate: '2026-10-29', billingType: 'PIX' },
+        { id: 'pay_new', status: 'RECEIVED', dueDate: '2026-11-29', billingType: 'PIX' }
+    ]
+    const event = missedPaymentEvent(pendingRow, 'sub_1', payments)
+    assert.equal(event.paymentId, 'pay_new')
+    assert.equal(event.event, 'PAYMENT_RECEIVED')
+})
+
+test('conciliação ignora cobrança em aberto, sem vencimento ou que não estende o período pago', () => {
+    assert.equal(missedPaymentEvent(pendingRow, 'sub_1', [
+        { id: 'pay_1', status: 'PENDING', dueDate: '2026-11-29' },
+        { id: 'pay_2', status: 'OVERDUE', dueDate: '2026-10-29' },
+        { id: 'pay_3', status: 'CONFIRMED' }
+    ]), null)
+
+    // past_due paid until 2026-12-29: the old paid month must not reactivate it.
+    const pastDue = { status: 'past_due', current_period_end: '2026-12-29' }
+    assert.equal(missedPaymentEvent(pastDue, 'sub_1', [
+        { id: 'pay_nov', status: 'CONFIRMED', dueDate: '2026-11-29' },
+        { id: 'pay_dec', status: 'OVERDUE', dueDate: '2026-12-29' }
+    ]), null)
+    assert.equal(missedPaymentEvent(pastDue, 'sub_1', [
+        { id: 'pay_dec', status: 'RECEIVED', dueDate: '2026-12-29' }
+    ]).paymentId, 'pay_dec')
+
+    assert.equal(missedPaymentEvent(pendingRow, 'sub_1', null), null)
 })

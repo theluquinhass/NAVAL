@@ -3,10 +3,11 @@ import { getAsaasConfig, isBillingConfigured } from '../config/billing.js'
 import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
 import { findSubscriptionByAsaasId, hasProcessedEvent, recordEvent, updateSubscription } from './billingStore.js'
-import { SUBSCRIPTION_PRICE, nextStateForEvent } from './billingRules.js'
+import { SUBSCRIPTION_PRICE, missedPaymentEvent, nextStateForEvent } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
+const RECONCILABLE_STATUSES = ['pending', 'past_due']
 const CANCELABLE_STATUSES = ['active', 'past_due']
 
 export function fortalezaToday(now = new Date()) {
@@ -35,9 +36,12 @@ async function readAsaasIds(supabase, barbershopId) {
     return data ?? {}
 }
 
+function findOpenInvoiceUrl(payments) {
+    return payments?.find((payment) => OPEN_PAYMENT_STATUSES.includes(payment.status))?.invoiceUrl ?? null
+}
+
 async function openInvoiceUrl(asaas, subscriptionId) {
-    const payments = await asaas.listSubscriptionPayments(subscriptionId)
-    return payments?.data?.find((payment) => OPEN_PAYMENT_STATUSES.includes(payment.status))?.invoiceUrl ?? null
+    return findOpenInvoiceUrl((await asaas.listSubscriptionPayments(subscriptionId))?.data)
 }
 
 function isNotFound(error) {
@@ -68,17 +72,22 @@ function toBilling(row, invoiceUrl = null) {
 export async function getBilling(token) {
     const supabase = createUserClient(token)
     const row = await requireOwnerRow(supabase)
-    let invoiceUrl = null
-    if (['pending', 'past_due'].includes(row.status) && row.has_asaas_subscription && isBillingConfigured()) {
-        try {
-            const ids = await readAsaasIds(supabase, row.barbershop_id)
-            invoiceUrl = await openInvoiceUrl(createAsaasClient(getAsaasConfig()), ids.asaas_subscription_id)
-        } catch (error) {
-            // The status page still works without the invoice link.
-            console.error('[billing] invoice lookup failed', error.message, error.cause?.status ?? '')
-        }
+    if (!RECONCILABLE_STATUSES.includes(row.status) || !row.has_asaas_subscription || !isBillingConfigured()) {
+        return toBilling(row)
     }
-    return toBilling(row, invoiceUrl)
+    try {
+        const ids = await readAsaasIds(supabase, row.barbershop_id)
+        const payments = (await createAsaasClient(getAsaasConfig()).listSubscriptionPayments(ids.asaas_subscription_id))?.data ?? []
+        // The checkout page polls this while the owner pays, so a paid charge
+        // whose webhook was lost (tunnel down, wrong URL) still unlocks NAVAL.
+        const missed = missedPaymentEvent(row, ids.asaas_subscription_id, payments)
+        const current = missed && (await handleWebhookEvent(missed)).applied ? await requireOwnerRow(supabase) : row
+        return toBilling(current, findOpenInvoiceUrl(payments))
+    } catch (error) {
+        // The status page still works without the invoice link or reconciliation.
+        console.error('[billing] payment lookup failed', error.message, error.cause?.status ?? '')
+        return toBilling(row)
+    }
 }
 
 async function readBarbershopName(supabase, barbershopId) {
@@ -120,13 +129,22 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
         externalReference: barbershopId
     })
 
-    await updateSubscription(barbershopId, {
-        status: stillPaid ? 'active' : 'pending',
-        asaas_customer_id: customerId,
-        asaas_subscription_id: subscription.id,
-        billing_type: billingType,
-        canceled_at: null
-    })
+    try {
+        await updateSubscription(barbershopId, {
+            status: stillPaid ? 'active' : 'pending',
+            asaas_customer_id: customerId,
+            asaas_subscription_id: subscription.id,
+            billing_type: billingType,
+            canceled_at: null
+        })
+    } catch (error) {
+        // Not saved here means NAVAL would never cancel it: undo it in Asaas
+        // so a retry cannot leave extra subscriptions charging the owner.
+        await deleteRemoteSubscription(asaas, subscription.id).catch((undoError) => {
+            console.error('[billing] orphan Asaas subscription', subscription.id, undoError.message)
+        })
+        throw error
+    }
     clearBillingAccessCache(user.id)
 
     return { checkoutUrl: stillPaid ? null : await openInvoiceUrl(asaas, subscription.id) }

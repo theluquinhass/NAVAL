@@ -281,9 +281,11 @@ O NAVAL é vendido como SaaS com assinatura mensal de **R$ 35,00**, cobrada pelo
 ### Configurar a cobrança (Asaas)
 
 1. Crie uma conta no [sandbox do Asaas](https://sandbox.asaas.com) e gere a chave da API.
-2. Preencha em `apps/backend/.env`: `ASAAS_API_KEY`, `ASAAS_BASE_URL` (sandbox por padrão), `ASAAS_WEBHOOK_TOKEN` e `SUPABASE_SERVICE_ROLE_KEY` (usada só pelo módulo de cobrança; ver `AGENTS.md`).
-3. No painel do Asaas, crie um webhook para `https://<seu-backend>/webhooks/asaas` com o mesmo token e os eventos de cobrança (`PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`). Em desenvolvimento, exponha o backend com um túnel (`cloudflared` ou `ngrok`).
-4. Aplique a migration `202611290004_billing_subscriptions.sql` no Supabase.
+2. Preencha em `apps/backend/.env`: `ASAAS_API_KEY`, `ASAAS_BASE_URL` (sandbox por padrão), `ASAAS_WEBHOOK_TOKEN` e `SUPABASE_SERVICE_ROLE_KEY` (usada só pelo módulo de cobrança; ver `AGENTS.md`). A chave do Asaas começa com `$`: escreva-a entre aspas simples (`ASAAS_API_KEY='$aact_...'`), senão o Docker Compose apaga o valor. Depois de editar o `.env`, rode `./naval restart`.
+3. No painel do Asaas, crie um webhook para `https://<seu-backend>/webhooks/asaas` (com o caminho `/webhooks/asaas`, não só o domínio) com o mesmo token e os eventos de cobrança (`PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`). Em desenvolvimento, exponha o backend com um túnel (`cloudflared` ou `ngrok`).
+4. Aplique no Supabase as migrations `202611290004_billing_subscriptions.sql` e `202611290005_grant_billing_to_service_role.sql`.
+
+Se um webhook se perder (túnel fora do ar, URL errada), o pagamento não fica preso: enquanto a assinatura está pendente ou em atraso, a consulta de status (`GET /billing`, usada pela tela de assinatura a cada 5 s) confere os pagamentos no Asaas e aplica o que já foi pago.
 
 Sem `ASAAS_API_KEY`, a tela de assinatura responde que a cobrança ainda não está configurada.
 

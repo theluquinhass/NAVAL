@@ -45,3 +45,41 @@ export function nextStateForEvent(row, event) {
 
     return null
 }
+
+// Asaas payment status -> the webhook event that would have announced it.
+const PAID_PAYMENT_EVENTS = {
+    CONFIRMED: 'PAYMENT_CONFIRMED',
+    RECEIVED: 'PAYMENT_RECEIVED',
+    RECEIVED_IN_CASH: 'PAYMENT_RECEIVED'
+}
+
+/**
+ * Webhook-shaped event for the newest paid payment that still extends the paid
+ * period, or null. Lets the status check recover a webhook that never arrived;
+ * payments already counted (period end >= due date + 1 month) are ignored so an
+ * old paid month cannot turn a past_due subscription back into active.
+ * @param {{ current_period_end: string|null }} row
+ * @param {string} subscriptionId
+ * @param {Array<{ id: string, status: string, dueDate?: string, billingType?: string }>|null} payments
+ */
+export function missedPaymentEvent(row, subscriptionId, payments) {
+    const paidUntil = row.current_period_end ?? ''
+    const missed = (payments ?? []).filter((payment) =>
+        PAID_PAYMENT_EVENTS[payment.status]
+        && typeof payment.id === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(payment.dueDate ?? '')
+        && addOneMonth(payment.dueDate) > paidUntil
+    )
+    if (missed.length === 0) return null
+
+    const latest = missed.reduce((newest, payment) => (payment.dueDate > newest.dueDate ? payment : newest))
+    const event = PAID_PAYMENT_EVENTS[latest.status]
+    return {
+        id: `reconcile:${latest.id}:${event}`,
+        event,
+        paymentId: latest.id,
+        subscriptionId,
+        dueDate: latest.dueDate,
+        billingType: latest.billingType ?? null
+    }
+}

@@ -54,7 +54,7 @@ mock.module('../src/services/asaasClient.js', {
         createAsaasClient: () => ({
             createCustomer: asaasCall('createCustomer', { id: 'cus_new' }),
             createSubscription: asaasCall('createSubscription', { id: 'sub_new' }),
-            listSubscriptionPayments: asaasCall('listSubscriptionPayments', () => ({
+            listSubscriptionPayments: asaasCall('listSubscriptionPayments', () => state.payments ?? ({
                 data: [
                     { id: 'pay_old', status: 'RECEIVED', invoiceUrl: 'https://asaas.test/i/old' },
                     { id: 'pay_1', status: 'PENDING', invoiceUrl: 'https://asaas.test/i/pay_1' }
@@ -68,7 +68,11 @@ mock.module('../src/services/asaasClient.js', {
 mock.module('../src/services/billingStore.js', {
     namedExports: {
         findSubscriptionByAsaasId: async (id) => { calls.push(['store.find', id]); return state.storedRow },
-        updateSubscription: async (id, patch) => { calls.push(['store.update', id, patch]) },
+        updateSubscription: async (id, patch) => {
+            calls.push(['store.update', id, patch])
+            if (state.storeError) throw state.storeError
+            if (state.applyUpdates) state.row = { ...state.row, ...patch, has_access: patch.status === 'active' }
+        },
         hasProcessedEvent: async (id) => { calls.push(['store.hasEvent', id]); return state.processed },
         recordEvent: async (event) => { calls.push(['store.record', event.id]) }
     }
@@ -82,7 +86,7 @@ after(() => mock.restoreAll())
 
 beforeEach(() => {
     calls.length = 0
-    state = { row: ownerRow(), ids: {}, configured: true, asaasErrors: {}, storedRow: null, processed: false }
+    state = { row: ownerRow(), ids: {}, configured: true, asaasErrors: {}, storedRow: null, processed: false, storeError: null, payments: null, applyUpdates: false }
 })
 
 function called(name) {
@@ -105,6 +109,26 @@ test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o
         status: 'pending', asaas_customer_id: 'cus_new', asaas_subscription_id: 'sub_new', billing_type: 'PIX', canceled_at: null
     }])
     assert.equal(called('asaas.deleteSubscription').length, 0)
+})
+
+test('se o banco não salvar o checkout, apaga a assinatura recém-criada no Asaas e repassa o erro', async () => {
+    state.storeError = new Error('BILLING_WRITE_FAILED')
+
+    await assert.rejects(
+        service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' }),
+        { message: 'BILLING_WRITE_FAILED' }
+    )
+    assert.deepEqual(called('asaas.deleteSubscription').map(([, id]) => id), ['sub_new'])
+})
+
+test('falha ao desfazer no Asaas não esconde o erro original do banco', async () => {
+    state.storeError = new Error('BILLING_WRITE_FAILED')
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_UNAVAILABLE')
+
+    await assert.rejects(
+        service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' }),
+        { message: 'BILLING_WRITE_FAILED' }
+    )
 })
 
 test('refazer checkout pendente apaga a assinatura antiga e reaproveita o cliente', async () => {
@@ -175,6 +199,35 @@ test('status mostra o link da fatura em aberto quando está pendente', async () 
     assert.equal(billing.invoiceUrl, 'https://asaas.test/i/pay_1')
     assert.equal(billing.price, '35.00')
     assert.equal(billing.hasAccess, false)
+})
+
+test('status concilia pagamento cujo webhook se perdeu e já devolve o acesso liberado', async () => {
+    state.row = ownerRow({ status: 'pending', has_asaas_subscription: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.storedRow = { barbershop_id: SHOP, status: 'pending', current_period_end: null, billing_type: 'CREDIT_CARD' }
+    state.applyUpdates = true
+    state.payments = { data: [{ id: 'pay_1', status: 'CONFIRMED', dueDate: '2026-11-29', billingType: 'CREDIT_CARD', invoiceUrl: 'https://asaas.test/i/pay_1' }] }
+
+    const billing = await service.getBilling('token')
+
+    assert.equal(billing.status, 'active')
+    assert.equal(billing.hasAccess, true)
+    assert.equal(billing.currentPeriodEnd, '2026-12-29')
+    assert.equal(billing.invoiceUrl, null)
+    assert.deepEqual(called('store.find').map(([, id]) => id), ['sub_1'])
+    assert.deepEqual(called('store.record').map(([, id]) => id), ['reconcile:pay_1:PAYMENT_CONFIRMED'])
+})
+
+test('status não regrava quando a conciliação já foi aplicada', async () => {
+    state.row = ownerRow({ status: 'pending', has_asaas_subscription: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.processed = true
+    state.payments = { data: [{ id: 'pay_1', status: 'CONFIRMED', dueDate: '2026-11-29' }] }
+
+    await service.getBilling('token')
+
+    assert.equal(called('store.update').length, 0)
+    assert.equal(called('store.record').length, 0)
 })
 
 test('status continua funcionando se o Asaas falhar', async () => {
