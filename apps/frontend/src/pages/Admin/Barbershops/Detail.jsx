@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getBarbershop, updateBillingStatus } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { formatDateOnly } from '../../../utils/billing.js'
+import { formatDateOnly, formatTimestampDate } from '../../../utils/billing.js'
 import '../admin.css'
 
 const ACTIONS = [
@@ -120,7 +120,7 @@ export default function AdminBarbershopDetail() {
                     <dl className="admin-info">
                         <InfoRow label="ID">{barbershop.id}</InfoRow>
                         <InfoRow label="Slug">{barbershop.slug}</InfoRow>
-                        <InfoRow label="Cadastro">{formatDateOnly(barbershop.created_at)}</InfoRow>
+                        <InfoRow label="Cadastro">{formatTimestampDate(barbershop.created_at)}</InfoRow>
                         <InfoRow label="Vende produtos">{barbershop.sells_products ? 'Sim' : 'Não'}</InfoRow>
                     </dl>
                 </section>
@@ -141,7 +141,7 @@ export default function AdminBarbershopDetail() {
                                 </InfoRow>
                                 <InfoRow label="Tipo">{sub.billing_type ?? '—'}</InfoRow>
                                 <InfoRow label="Fim do período">{formatDateOnly(sub.current_period_end)}</InfoRow>
-                                <InfoRow label="Cancelamento">{formatDateOnly(sub.canceled_at)}</InfoRow>
+                                <InfoRow label="Cancelamento">{formatTimestampDate(sub.canceled_at)}</InfoRow>
                                 <InfoRow label="ID Asaas cliente">{sub.asaas_customer_id ?? '—'}</InfoRow>
                                 <InfoRow label="ID Asaas assinatura">{sub.asaas_subscription_id ?? '—'}</InfoRow>
                             </dl>
@@ -186,7 +186,7 @@ export default function AdminBarbershopDetail() {
                                 <tr key={evt.id}>
                                     <td>{evt.event}</td>
                                     <td className="admin-table__slug">{evt.asaas_payment_id ?? '—'}</td>
-                                    <td className="admin-table__date">{formatDateOnly(evt.created_at)}</td>
+                                    <td className="admin-table__date">{formatTimestampDate(evt.created_at)}</td>
                                 </tr>
                             ))}
                         </tbody>

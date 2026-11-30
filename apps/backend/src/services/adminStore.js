@@ -44,9 +44,10 @@ export async function patchBillingStatus(barbershopId, status) {
 export async function listBillingEvents(asaasSubscriptionId) {
     const { data, error } = await getAdminClient()
         .from('billing_events')
-        .select('id, event, asaas_payment_id, created_at')
+        // The column is received_at; the panel reads it as created_at.
+        .select('id, event, asaas_payment_id, created_at:received_at')
         .eq('asaas_subscription_id', asaasSubscriptionId)
-        .order('created_at', { ascending: false })
+        .order('received_at', { ascending: false })
         .limit(50)
     if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })
     return data ?? []

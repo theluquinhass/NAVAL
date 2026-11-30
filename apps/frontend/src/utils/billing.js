@@ -1,3 +1,5 @@
+import { fortalezaToday } from './dashboard.js'
+
 // Display rules for the NAVAL subscription. Access is decided by the API.
 
 export const SUBSCRIPTION_PRICE_LABEL = 'R$ 35,00/mês'
@@ -30,6 +32,12 @@ export function formatDateOnly(value) {
     if (!value) return ''
     const [year, month, day] = value.split('-')
     return `${day}/${month}/${year}`
+}
+
+/** Timestamp (e.g. created_at) -> 'DD/MM/YYYY' of that instant in Fortaleza. */
+export function formatTimestampDate(value) {
+    if (!value) return ''
+    return formatDateOnly(fortalezaToday(value))
 }
 
 /** @returns {{ label: string, tone: 'success'|'warning'|'danger'|'neutral', detail: string }} */

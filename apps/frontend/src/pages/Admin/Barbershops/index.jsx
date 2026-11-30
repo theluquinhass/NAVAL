@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listBarbershops } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { formatDateOnly } from '../../../utils/billing.js'
+import { formatTimestampDate } from '../../../utils/billing.js'
 import '../admin.css'
 
 const STATUS_LABEL = {
@@ -77,7 +77,7 @@ export default function AdminBarbershops() {
                                         <td className="admin-table__name">{shop.name}</td>
                                         <td className="admin-table__slug">{shop.slug}</td>
                                         <td><StatusBadge status={sub?.status} /></td>
-                                        <td className="admin-table__date">{formatDateOnly(shop.created_at)}</td>
+                                        <td className="admin-table__date">{formatTimestampDate(shop.created_at)}</td>
                                         <td>
                                             <Link
                                                 to={`/admin/barbershops/${shop.id}`}

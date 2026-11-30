@@ -911,6 +911,13 @@ begin
     if v_count <> 1 then
         raise exception 'FALHOU service_role billing_events: %', v_count;
     end if;
+    -- Admin panel (adminStore.js) lists barbershops with their subscription.
+    select count(*) into v_count
+      from public.barbershops b
+      join public.billing_subscriptions s on s.barbershop_id = b.id;
+    if v_count < 1 then
+        raise exception 'FALHOU service_role lista barbearias: %', v_count;
+    end if;
     raise notice 'OK service_role lê e grava as tabelas de cobrança';
 end $$;
 

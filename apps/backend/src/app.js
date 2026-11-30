@@ -95,7 +95,9 @@ app.use(authMiddleware, requireSubscription, financeRoutes)
 app.use(authMiddleware, requireSubscription, productRoutes)
 app.use(authMiddleware, requireSubscription, dashboardRoutes)
 
-app.use(authMiddleware, adminAuthMiddleware, adminRoutes)
+// Mounted on /admin only: unknown routes must still answer 404, not run the
+// admin check (403 + an extra Supabase call) for every user.
+app.use('/admin', authMiddleware, adminAuthMiddleware, adminRoutes)
 
 app.use((req, res) => {
     return res.status(404).json({ error: 'Rota não encontrada.', code: 'NOT_FOUND' })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { billingSummary, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, isPlausibleDocument } from './billing.js'
+import { billingSummary, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument } from './billing.js'
 
 describe('formatDateOnly', () => {
     it('formata datas sem depender do fuso da máquina', () => {
@@ -69,5 +69,18 @@ describe('CPF/CNPJ', () => {
         expect(isPlausibleDocument('529.982.247-25')).toBe(true)
         expect(isPlausibleDocument('11.222.333/0001-81')).toBe(true)
         expect(isPlausibleDocument('529.982')).toBe(false)
+    })
+})
+
+describe('formatTimestampDate', () => {
+    it('mostra o dia de um timestamp no fuso de Fortaleza', () => {
+        expect(formatTimestampDate('2026-11-15T10:00:00Z')).toBe('15/11/2026')
+        // 01:30 UTC on the 16th is still the 15th in Fortaleza (UTC-3).
+        expect(formatTimestampDate('2026-11-16T01:30:00+00:00')).toBe('15/11/2026')
+    })
+
+    it('fica vazio sem valor em vez de mostrar 1969', () => {
+        expect(formatTimestampDate(null)).toBe('')
+        expect(formatTimestampDate(undefined)).toBe('')
     })
 })

@@ -7,6 +7,7 @@ const SHOP_2 = 'bbbbbbbb-0000-4000-8000-000000000002'
 let adminDbState
 let supabaseGetUserResult = { data: { user: null }, error: new Error('not set') }
 const dbWrites = []
+const dbReads = []
 
 // Must be mocked before any import that transitively requires @supabase/supabase-js
 mock.module('../src/config/supabase.js', {
@@ -27,9 +28,9 @@ function makeAdminClient() {
             const builder = {
                 _filters: {},
                 _patch: null,
-                select() { return this },
+                select(columns) { dbReads.push({ table, select: columns }); return this },
                 eq(col, val) { this._filters[col] = val; return this },
-                order() { return this },
+                order(column) { dbReads.push({ table, order: column }); return this },
                 limit() { return this },
                 update(patch) { this._patch = patch; return this },
                 insert(row) {
@@ -136,6 +137,17 @@ test('listBillingEvents returns events for a subscription', async () => {
     const result = await listBillingEvents('sub_1')
     assert.equal(result.length, 1)
     assert.equal(result[0].event, 'PAYMENT_RECEIVED')
+})
+
+test('listBillingEvents reads received_at (billing_events has no created_at) and keeps the created_at key', async () => {
+    adminDbState = { billing_events: billingEventRows }
+    dbReads.length = 0
+    await listBillingEvents('sub_1')
+    const reads = dbReads.filter((read) => read.table === 'billing_events')
+    const columns = reads.find((read) => read.select).select
+    assert.match(columns, /created_at:received_at/)
+    assert.doesNotMatch(columns.replace('created_at:received_at', ''), /created_at/)
+    assert.equal(reads.find((read) => read.order).order, 'received_at')
 })
 
 test('listBillingEvents returns empty array when no events found', async () => {
