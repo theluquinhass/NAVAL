@@ -17,7 +17,7 @@ api.interceptors.request.use(async (config) =>{
         const token = session?.access_token
         
         if(!token){
-            return Promise.reject(new Error("Usuario nao autenticado"))
+            return Promise.reject(new Error('Usuário não autenticado.'))
         }
         
         config.headers.Authorization = `Bearer ${token}`

@@ -10,8 +10,8 @@ export const BILLING_POLL_INTERVAL_MS = 5_000
 const PAYMENT_SERVICE_DOWN = 'O serviço de pagamento não respondeu. Tente novamente em instantes.'
 
 // Status-specific messages for getErrorMessage (5xx would otherwise be generic).
+// 409 is left out: the API explains it (already active / checkout in progress).
 export const CHECKOUT_ERROR_MESSAGES = {
-    409: 'Sua assinatura já está ativa.',
     502: PAYMENT_SERVICE_DOWN,
     503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
 }
@@ -99,4 +99,24 @@ export function formatCpfCnpj(value) {
 export function isPlausibleDocument(value) {
     const length = documentDigits(value).length
     return length === 11 || length === 14
+}
+
+/** Payment links from the API are only rendered over HTTPS; anything else is treated as missing. */
+export function safePaymentUrl(value) {
+    if (typeof value !== 'string' || !value) return null
+    try {
+        return new URL(value).protocol === 'https:' ? value : null
+    } catch {
+        return null
+    }
+}
+
+/**
+ * billing_subscriptions.barbershop_id is the primary key, so PostgREST embeds
+ * it as an object (one-to-one). Older responses used an array; accept both.
+ */
+export function subscriptionOf(barbershop) {
+    const embedded = barbershop?.billing_subscriptions
+    if (Array.isArray(embedded)) return embedded[0] ?? null
+    return embedded ?? null
 }

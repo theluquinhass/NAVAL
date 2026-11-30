@@ -4,6 +4,7 @@ import {
     fortalezaInputValue,
     formatDateTime,
     getErrorMessage,
+    newIdempotencyKey,
     toFortalezaIso
 } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
@@ -15,6 +16,9 @@ export default function PaymentForm({ appointments, appointmentsError, onCancel,
     })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
+    // One key per record: retries after a failure resend it, so a request that
+    // reached the server but lost its response is not recorded twice.
+    const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey())
 
     function change(event) {
         const { name, value } = event.target
@@ -41,8 +45,10 @@ export default function PaymentForm({ appointments, appointmentsError, onCancel,
                 amount: form.amount,
                 paidAt: toFortalezaIso(form.paidAt),
                 method: form.method.trim(),
-                note: form.note.trim() || null
+                note: form.note.trim() || null,
+                idempotencyKey
             })
+            setIdempotencyKey(newIdempotencyKey())
             onSaved('Pagamento registrado.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível registrar o pagamento.'))

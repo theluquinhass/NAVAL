@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { supabase } from '../../../lib/supabase.js'
-import { getErrorMessage } from '../../../utils/dashboard.js'
+import { getAuthErrorMessage } from '../../../utils/authErrors.js'
 import Feedback from './SettingsFeedback.jsx'
 
 export default function AccountPanel({ activeTab }) {
@@ -23,7 +23,7 @@ export default function AccountPanel({ activeTab }) {
             if (error) throw error
             setFeedback({ type: 'success', text: 'Enviamos um link de redefinição para o e-mail da conta.' })
         } catch (error) {
-            setFeedback({ type: 'error', text: getErrorMessage(error, 'Não foi possível enviar o link de redefinição.') })
+            setFeedback({ type: 'error', text: getAuthErrorMessage(error, 'Não foi possível enviar o link de redefinição.') })
         } finally {
             setSending(false)
         }
@@ -37,7 +37,7 @@ export default function AccountPanel({ activeTab }) {
             if (error) throw error
             navigate('/login', { replace: true })
         } catch (error) {
-            setFeedback({ type: 'error', text: getErrorMessage(error, 'Não foi possível encerrar a sessão.') })
+            setFeedback({ type: 'error', text: getAuthErrorMessage(error, 'Não foi possível encerrar a sessão.') })
             setSigningOut(false)
         }
     }

@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../../services/financeApi.js', () => ({
+    getFinanceOverview: vi.fn(),
+    createPayment: vi.fn(),
+    createRefund: vi.fn(),
+    createExpense: vi.fn(),
+    updateExpense: vi.fn(),
+    createCategory: vi.fn(),
+    updateCategory: vi.fn(),
+    deleteCategory: vi.fn()
+}))
+vi.mock('../../../services/schedulingApi.js', () => ({
+    getAppointments: vi.fn()
+}))
+
+const financeApi = await import('../../../services/financeApi.js')
+const schedulingApi = await import('../../../services/schedulingApi.js')
+const { default: Finance } = await import('./index.jsx')
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const PAYMENT = {
+    id: '33333333-3333-4333-8333-333333333333',
+    paid_at: '2026-11-25T13:00:00.000Z',
+    amount: '40.00',
+    method: 'Pix',
+    source_type: 'manual'
+}
+const OVERVIEW = {
+    summary: { revenue: '40.00', netRevenue: '40.00', refunds: '0.00', refundsCount: 0, expenses: '0.00', expensesCount: 0, balance: '40.00', paymentsCount: 1 },
+    payments: [PAYMENT],
+    expenses: [],
+    categories: []
+}
+
+async function renderFinance() {
+    financeApi.getFinanceOverview.mockResolvedValue(OVERVIEW)
+    schedulingApi.getAppointments.mockResolvedValue([])
+    render(<Finance />)
+    await screen.findByRole('heading', { name: 'Pagamentos' })
+}
+
+afterEach(() => {
+    vi.clearAllMocks()
+})
+
+describe('Financeiro', () => {
+    it('mantém o formulário aberto e preenchido quando os dados recarregam', async () => {
+        await renderFinance()
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+        fireEvent.change(screen.getByLabelText('Valor recebido (R$)'), { target: { value: '25.50' } })
+
+        financeApi.createCategory.mockResolvedValue({ id: 'c1', name: 'Aluguel' })
+        financeApi.getFinanceOverview.mockReturnValue(new Promise(() => {}))
+        fireEvent.change(screen.getByLabelText('Nova categoria'), { target: { value: 'Aluguel' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+        await waitFor(() => expect(financeApi.getFinanceOverview).toHaveBeenCalledTimes(2))
+        expect(screen.getByLabelText('Valor recebido (R$)').value).toBe('25.50')
+        expect(screen.getByText('Atualizando dados financeiros...')).toBeTruthy()
+        expect(screen.queryByText('Carregando dados financeiros...')).toBeNull()
+    })
+
+    it('reenvia a mesma chave de idempotência ao tentar de novo o pagamento', async () => {
+        await renderFinance()
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+        fireEvent.change(screen.getByLabelText('Valor recebido (R$)'), { target: { value: '25.50' } })
+
+        financeApi.createPayment.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+        fireEvent.click(screen.getAllByRole('button', { name: 'Registrar pagamento' }).at(-1))
+        await screen.findByText('Não foi possível concluir a solicitação agora. Tente novamente.')
+
+        financeApi.createPayment.mockResolvedValueOnce({ id: 'p2' })
+        fireEvent.click(screen.getAllByRole('button', { name: 'Registrar pagamento' }).at(-1))
+        await screen.findByText('Pagamento registrado.')
+
+        const [first, retry] = financeApi.createPayment.mock.calls.map(([payload]) => payload)
+        expect(first.idempotencyKey).toMatch(UUID)
+        expect(retry.idempotencyKey).toBe(first.idempotencyKey)
+    })
+
+    it('"Registrar estorno" abre o formulário com o primeiro pagamento e envia chave de idempotência', async () => {
+        await renderFinance()
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar estorno' }))
+
+        expect(screen.getByLabelText('Pagamento').value).toBe(PAYMENT.id)
+        fireEvent.change(screen.getByLabelText('Valor estornado (R$)'), { target: { value: '10.00' } })
+        financeApi.createRefund.mockResolvedValue({ id: 'r1' })
+        fireEvent.click(screen.getAllByRole('button', { name: 'Registrar estorno' }).at(-1))
+
+        await waitFor(() => expect(financeApi.createRefund).toHaveBeenCalledTimes(1))
+        const [payload] = financeApi.createRefund.mock.calls[0]
+        expect(payload.paymentId).toBe(PAYMENT.id)
+        expect(payload.idempotencyKey).toMatch(UUID)
+    })
+})

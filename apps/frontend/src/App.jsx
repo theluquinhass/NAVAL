@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import LandingPage from './pages/LandingPage'
@@ -29,6 +29,16 @@ const ProductsMovements = lazy(() => import('./pages/Dashboard/Products/Movement
 const ProductsFinance = lazy(() => import('./pages/Dashboard/Products/Finance'))
 const Settings = lazy(() => import('./pages/Dashboard/Settings'))
 
+function AdminPage({ children }) {
+    return (
+        <AdminRoute>
+            <Suspense fallback={<p className="dashboard-loading" role="status">Carregando página...</p>}>
+                {children}
+            </Suspense>
+        </AdminRoute>
+    )
+}
+
 function App() {
     return (
         <Routes>
@@ -51,8 +61,8 @@ function App() {
                 <Route path='business' element={<Settings />} />
                 <Route path='settings' element={<Settings />} />
             </Route>
-            <Route path='/admin/barbershops' element={<AdminRoute><AdminBarbershops /></AdminRoute>} />
-            <Route path='/admin/barbershops/:id' element={<AdminRoute><AdminBarbershopDetail /></AdminRoute>} />
+            <Route path='/admin/barbershops' element={<AdminPage><AdminBarbershops /></AdminPage>} />
+            <Route path='/admin/barbershops/:id' element={<AdminPage><AdminBarbershopDetail /></AdminPage>} />
         </Routes>
     )
 }

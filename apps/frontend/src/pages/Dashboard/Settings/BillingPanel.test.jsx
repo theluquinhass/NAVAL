@@ -102,6 +102,14 @@ describe('Configurações – Assinatura', () => {
         expect(screen.getByText('Pague até 05/01/2027 para o painel não ser bloqueado.')).toBeTruthy()
     })
 
+    it('não mostra link de fatura que não seja HTTPS', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, status: 'past_due', invoiceUrl: 'javascript:alert(1)' })
+        renderPanel()
+
+        expect(await screen.findByText('Pague até 05/01/2027 para o painel não ser bloqueado.')).toBeTruthy()
+        expect(screen.queryByRole('link', { name: 'Pagar mensalidade em aberto' })).toBeNull()
+    })
+
     it('reativar com cartão no período pago abre o cadastro do cartão sem cobrar agora', async () => {
         billingApi.getBilling.mockResolvedValue(CANCELED)
         billingApi.startCheckout.mockResolvedValue({ checkoutUrl: 'https://asaas.test/checkout/chk_1', firstChargeOn: '2026-12-29' })

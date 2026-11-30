@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listBarbershops } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { formatTimestampDate } from '../../../utils/billing.js'
+import { formatTimestampDate, subscriptionOf } from '../../../utils/billing.js'
 import '../admin.css'
 
 const STATUS_LABEL = {
@@ -71,7 +71,7 @@ export default function AdminBarbershops() {
                                 </tr>
                             )}
                             {barbershops.map((shop) => {
-                                const sub = shop.billing_subscriptions?.[0]
+                                const sub = subscriptionOf(shop)
                                 return (
                                     <tr key={shop.id}>
                                         <td className="admin-table__name">{shop.name}</td>

@@ -10,10 +10,21 @@ import {
 } from './dashboard.js'
 
 describe('getErrorMessage', () => {
-    it('usa mensagens amigáveis para sessão, busca e conflito', () => {
+    it('usa mensagens amigáveis para sessão, busca e conflito sem explicação do servidor', () => {
         expect(getErrorMessage({ response: { status: 401 } }, 'Fallback')).toMatch(/sessão expirou/i)
-        expect(getErrorMessage({ response: { status: 404, data: { error: 'not_found' } } }, 'Fallback')).toMatch(/não encontramos/i)
-        expect(getErrorMessage({ response: { status: 409, data: { error: 'duplicate' } } }, 'Fallback')).toMatch(/conflito/i)
+        expect(getErrorMessage({ response: { status: 404, data: {} } }, 'Fallback')).toMatch(/não encontramos/i)
+        expect(getErrorMessage({ response: { status: 409 } }, 'Fallback')).toMatch(/conflito/i)
+    })
+
+    it('em 404 e 409 prefere a mensagem do servidor', () => {
+        const slugConflict = { response: { status: 409, data: { error: 'Este endereço de perfil já está em uso.', code: 'PROFILE_SLUG_CONFLICT' } } }
+        expect(getErrorMessage(slugConflict, 'Fallback')).toBe('Este endereço de perfil já está em uso.')
+        expect(getErrorMessage({ response: { status: 404, data: { error: 'Cliente não encontrado.' } } }, 'Fallback')).toBe('Cliente não encontrado.')
+    })
+
+    it('mostra mensagem de conexão quando a requisição não chega ao servidor', () => {
+        const networkError = Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+        expect(getErrorMessage(networkError, 'Fallback')).toBe('Sem conexão com o servidor. Verifique a internet e tente novamente.')
     })
 
     it('respeita mensagens específicas por status e o fallback', () => {

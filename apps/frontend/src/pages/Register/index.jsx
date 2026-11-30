@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import PasswordField from '../../components/PasswordField.jsx'
 import { supabase } from '../../lib/supabase.js'
-import { getErrorMessage } from '../../utils/dashboard.js'
+import { getAuthErrorMessage } from '../../utils/authErrors.js'
 import '../../styles/auth.css'
 
 export default function Register() {
@@ -28,7 +28,7 @@ export default function Register() {
             if (signUpError) throw signUpError
             setMessage('Cadastro realizado! Verifique seu e-mail para confirmar sua conta.')
         } catch (requestError) {
-            setError(getErrorMessage(requestError, 'Não foi possível criar a conta. Tente novamente.'))
+            setError(getAuthErrorMessage(requestError, 'Não foi possível criar a conta. Tente novamente.'))
         } finally {
             setSubmitting(false)
         }

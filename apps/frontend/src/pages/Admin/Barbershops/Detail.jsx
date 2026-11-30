@@ -1,15 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import Dialog from '../../../components/ui/Dialog.jsx'
 import { getBarbershop, updateBillingStatus } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { formatDateOnly, formatTimestampDate } from '../../../utils/billing.js'
+import { formatDateOnly, formatTimestampDate, subscriptionOf } from '../../../utils/billing.js'
 import '../admin.css'
 
 const ACTIONS = [
     { status: 'active',   label: 'Marcar ativa',        variant: 'success' },
     { status: 'exempt',   label: 'Marcar isenta',        variant: 'neutral' },
-    { status: 'past_due', label: 'Marcar inadimplente',  variant: 'warning' },
-    { status: 'canceled', label: 'Cancelar assinatura',  variant: 'danger' },
+    {
+        status: 'past_due',
+        label: 'Marcar inadimplente',
+        variant: 'warning',
+        confirm: 'Marcar a assinatura como inadimplente? Depois da carência, o painel e a página de agendamento da barbearia são bloqueados.',
+    },
+    {
+        status: 'canceled',
+        label: 'Cancelar assinatura',
+        variant: 'danger',
+        confirm: 'Cancelar a assinatura desta barbearia? O acesso ao painel e à página de agendamento será encerrado.',
+    },
 ]
 
 const STATUS_LABEL = {
@@ -45,8 +56,25 @@ function InfoRow({ label, children }) {
     )
 }
 
+function ConfirmStatusDialog({ action, onConfirm, onClose }) {
+    return (
+        <Dialog title={`${action.label}?`} titleId="admin-confirm-status-title" onClose={onClose}>
+            <p>{action.confirm}</p>
+            <div className="ui-dialog__actions">
+                <button className="ui-button ui-button--secondary" type="button" onClick={onClose}>Voltar</button>
+                <button className="ui-button ui-button--danger" type="button" onClick={onConfirm}>{action.label}</button>
+            </div>
+        </Dialog>
+    )
+}
+
+// Keyed by id: navigating to another barbershop resets loading, error and data.
 export default function AdminBarbershopDetail() {
     const { id } = useParams()
+    return <BarbershopDetail key={id} id={id} />
+}
+
+function BarbershopDetail({ id }) {
     const [barbershop, setBarbershop] = useState(null)
     const [events, setEvents] = useState([])
     const [loading, setLoading] = useState(true)
@@ -54,6 +82,7 @@ export default function AdminBarbershopDetail() {
     const [actionError, setActionError] = useState('')
     const [actionSuccess, setActionSuccess] = useState('')
     const [pending, setPending] = useState(null)
+    const [confirming, setConfirming] = useState(null)
 
     useEffect(() => {
         let active = true
@@ -69,6 +98,20 @@ export default function AdminBarbershopDetail() {
             .finally(() => { if (active) setLoading(false) })
         return () => { active = false }
     }, [id])
+
+    function requestStatusChange(action) {
+        if (action.confirm) {
+            setConfirming(action)
+            return
+        }
+        handleStatusChange(action.status)
+    }
+
+    function confirmStatusChange() {
+        const status = confirming.status
+        setConfirming(null)
+        handleStatusChange(status)
+    }
 
     async function handleStatusChange(status) {
         setPending(status)
@@ -103,7 +146,7 @@ export default function AdminBarbershopDetail() {
         )
     }
 
-    const sub = barbershop?.billing_subscriptions
+    const sub = subscriptionOf(barbershop)
 
     return (
         <div className="admin-page">
@@ -152,7 +195,7 @@ export default function AdminBarbershopDetail() {
                                         type="button"
                                         className={`admin-action-btn admin-action-btn--${action.variant}`}
                                         disabled={pending !== null}
-                                        onClick={() => handleStatusChange(action.status)}
+                                        onClick={() => requestStatusChange(action)}
                                     >
                                         {pending === action.status ? 'Aguarde…' : action.label}
                                     </button>
@@ -193,6 +236,10 @@ export default function AdminBarbershopDetail() {
                     </table>
                 )}
             </section>
+
+            {confirming && (
+                <ConfirmStatusDialog action={confirming} onConfirm={confirmStatusChange} onClose={() => setConfirming(null)} />
+            )}
         </div>
     )
 }

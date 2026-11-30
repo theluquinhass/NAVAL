@@ -87,6 +87,52 @@ describe('Página de assinatura', () => {
         expect(screen.getByLabelText('CPF ou CNPJ do responsável')).toBeTruthy()
     })
 
+    it('ignora link de pagamento que não seja HTTPS', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'past_due', hasAccess: false, invoiceUrl: 'http://asaas.test/i/old' })
+        renderSubscribe({ billing: { status: 'past_due', hasAccess: false } })
+
+        await waitFor(() => expect(billingApi.getBilling).toHaveBeenCalled())
+        expect(await screen.findByLabelText('CPF ou CNPJ do responsável')).toBeTruthy()
+        expect(screen.queryByRole('link', { name: 'Abrir pagamento' })).toBeNull()
+    })
+
+    it('não sobrepõe consultas de status quando a API demora', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        billingApi.getBilling.mockResolvedValueOnce({ status: 'past_due', hasAccess: false, invoiceUrl: 'https://asaas.test/i/old' })
+        renderSubscribe({ billing: { status: 'past_due', hasAccess: false } })
+        await screen.findByRole('link', { name: 'Abrir pagamento' })
+
+        let finishSlowCheck
+        billingApi.getBilling.mockReturnValueOnce(new Promise((resolve) => { finishSlowCheck = resolve }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS) })
+        expect(billingApi.getBilling).toHaveBeenCalledTimes(2)
+
+        // The slow check is still pending: several intervals pass without new requests.
+        await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3) })
+        expect(billingApi.getBilling).toHaveBeenCalledTimes(2)
+
+        billingApi.getBilling.mockResolvedValue({ status: 'past_due', hasAccess: false })
+        await act(async () => { finishSlowCheck({ status: 'past_due', hasAccess: false }) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS) })
+        expect(billingApi.getBilling).toHaveBeenCalledTimes(3)
+    })
+
+    it('sem link de cobrança recarrega o perfil e não quebra se isso falhar', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'pending', hasAccess: false, invoiceUrl: null })
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: null })
+        const refreshProfile = vi.fn().mockRejectedValue(new Error('offline'))
+        renderSubscribe({ refreshProfile })
+
+        fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '529.982.247-25' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }))
+
+        // A rejected refreshProfile without .catch would surface as an unhandled
+        // rejection, which fails the Vitest run.
+        await waitFor(() => expect(refreshProfile).toHaveBeenCalled())
+        await act(async () => { await Promise.resolve() })
+        expect(screen.getByLabelText('CPF ou CNPJ do responsável')).toBeTruthy()
+    })
+
     it('quem tem acesso vai direto para o painel', async () => {
         billingApi.getBilling.mockResolvedValue({ status: 'active', hasAccess: true })
         renderSubscribe({ billing: { status: 'active', hasAccess: true } })

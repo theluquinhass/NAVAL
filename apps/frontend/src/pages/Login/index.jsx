@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import PasswordField from '../../components/PasswordField.jsx'
 import { supabase } from '../../lib/supabase.js'
-import { getErrorMessage } from '../../utils/dashboard.js'
+import { getAuthErrorMessage } from '../../utils/authErrors.js'
 import '../../styles/auth.css'
 
 export default function Login() {
@@ -20,7 +20,7 @@ export default function Login() {
             const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
             if (signInError) throw signInError
         } catch (requestError) {
-            setError(getErrorMessage(requestError, 'Não foi possível entrar. Tente novamente.'))
+            setError(getAuthErrorMessage(requestError, 'Não foi possível entrar. Tente novamente.'))
         } finally {
             setSubmitting(false)
         }

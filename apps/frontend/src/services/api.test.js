@@ -49,3 +49,10 @@ describe('api 401 handling', () => {
         expect(supabase.auth.signOut).not.toHaveBeenCalled()
     })
 })
+
+describe('api sem sessão', () => {
+    it('rejeita com mensagem em pt-BR quando não há token', async () => {
+        supabase.auth.getSession.mockResolvedValue({ data: { session: null }, error: null })
+        await expect(api.get('/profile')).rejects.toThrow('Usuário não autenticado.')
+    })
+})

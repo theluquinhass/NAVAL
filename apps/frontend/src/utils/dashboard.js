@@ -1,11 +1,23 @@
 export const TIME_ZONE = 'America/Fortaleza'
 
+export const NETWORK_ERROR_MESSAGE = 'Sem conexão com o servidor. Verifique a internet e tente novamente.'
+
+// Axios rejects with code ERR_NETWORK (message 'Network Error') and no response
+// when the request never reached the server.
+export function isNetworkError(error) {
+    if (!error || error.response) return false
+    return error.code === 'ERR_NETWORK' || error.message === 'Network Error'
+}
+
 export function getErrorMessage(error, fallback, statusMessages = {}) {
     const status = error?.response?.status
     if (status && Object.hasOwn(statusMessages, status)) return statusMessages[status]
+    if (isNetworkError(error)) return NETWORK_ERROR_MESSAGE
+    const serverMessage = error?.response?.data?.error
     if (status === 401) return 'Sua sessão expirou. Entre novamente para continuar.'
-    if (status === 404) return 'Não encontramos as informações solicitadas. Confira os dados e tente novamente.'
-    if (status === 409) return 'Houve um conflito com uma alteração recente. Atualize os dados e tente novamente.'
+    // The API explains 404/409 in pt-BR (e.g. slug already taken); prefer it.
+    if (status === 404) return serverMessage || 'Não encontramos as informações solicitadas. Confira os dados e tente novamente.'
+    if (status === 409) return serverMessage || 'Houve um conflito com uma alteração recente. Atualize os dados e tente novamente.'
     if (status >= 500) return 'Não foi possível concluir a solicitação agora. Tente novamente.'
     if (status === 400) return error?.response?.data?.error || 'Confira os dados informados e tente novamente.'
 

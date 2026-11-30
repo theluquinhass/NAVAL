@@ -5,6 +5,7 @@ import {
     formatDateTime,
     formatMoney,
     getErrorMessage,
+    newIdempotencyKey,
     toFortalezaIso
 } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
@@ -19,6 +20,9 @@ export default function RefundForm({ payments, initialPaymentId, onCancel, onSav
     })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
+    // One key per record: retries after a failure resend it, so a request that
+    // reached the server but lost its response is not recorded twice.
+    const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey())
 
     function change(event) {
         const { name, value } = event.target
@@ -44,8 +48,10 @@ export default function RefundForm({ payments, initialPaymentId, onCancel, onSav
                 paymentId: form.paymentId,
                 amount: form.amount,
                 refundedAt: toFortalezaIso(form.refundedAt),
-                reason: form.reason.trim() || null
+                reason: form.reason.trim() || null,
+                idempotencyKey
             })
+            setIdempotencyKey(newIdempotencyKey())
             onSaved('Estorno registrado. O pagamento original foi mantido.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível registrar o estorno.'))

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { billingSummary, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument } from './billing.js'
+import { CHECKOUT_ERROR_MESSAGES, billingSummary, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument, safePaymentUrl, subscriptionOf } from './billing.js'
+import { getErrorMessage } from './dashboard.js'
 
 describe('formatDateOnly', () => {
     it('formata datas sem depender do fuso da máquina', () => {
@@ -82,5 +83,36 @@ describe('formatTimestampDate', () => {
     it('fica vazio sem valor em vez de mostrar 1969', () => {
         expect(formatTimestampDate(null)).toBe('')
         expect(formatTimestampDate(undefined)).toBe('')
+    })
+})
+
+describe('safePaymentUrl', () => {
+    it('aceita apenas links HTTPS', () => {
+        expect(safePaymentUrl('https://www.asaas.com/i/pay_1')).toBe('https://www.asaas.com/i/pay_1')
+        expect(safePaymentUrl('http://www.asaas.com/i/pay_1')).toBeNull()
+        expect(safePaymentUrl('javascript:alert(1)')).toBeNull()
+        expect(safePaymentUrl('data:text/html,<script>alert(1)</script>')).toBeNull()
+        expect(safePaymentUrl('/relativo')).toBeNull()
+        expect(safePaymentUrl('')).toBeNull()
+        expect(safePaymentUrl(null)).toBeNull()
+        expect(safePaymentUrl({ href: 'https://x' })).toBeNull()
+    })
+})
+
+describe('subscriptionOf', () => {
+    it('aceita a assinatura embutida como objeto (PK) ou lista', () => {
+        expect(subscriptionOf({ billing_subscriptions: { status: 'active' } })).toEqual({ status: 'active' })
+        expect(subscriptionOf({ billing_subscriptions: [{ status: 'past_due' }] })).toEqual({ status: 'past_due' })
+        expect(subscriptionOf({ billing_subscriptions: [] })).toBeNull()
+        expect(subscriptionOf({ billing_subscriptions: null })).toBeNull()
+        expect(subscriptionOf(null)).toBeNull()
+    })
+})
+
+describe('mensagens do checkout', () => {
+    it('409 mostra o motivo enviado pelo servidor (assinatura ativa ou cobrança sendo gerada)', () => {
+        const inProgress = { response: { status: 409, data: { error: 'Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.' } } }
+        expect(getErrorMessage(inProgress, 'fallback', CHECKOUT_ERROR_MESSAGES))
+            .toBe('Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.')
     })
 })

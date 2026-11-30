@@ -5,7 +5,7 @@ import Icon from '../../components/ui/Icon.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useBilling, useRefreshProfile } from '../../hooks/useProfile.js'
 import { getBilling } from '../../services/billingApi.js'
-import { billingSummary } from '../../utils/billing.js'
+import { billingSummary, safePaymentUrl } from '../../utils/billing.js'
 import './subscribe.css'
 
 export const POLL_INTERVAL_MS = 5_000
@@ -29,7 +29,7 @@ export default function Subscribe() {
             .then((loaded) => {
                 if (!active) return
                 setDetails(loaded)
-                setPaymentUrl(loaded.invoiceUrl)
+                setPaymentUrl(safePaymentUrl(loaded.invoiceUrl))
             })
             .catch(() => { /* The form still works without the details. */ })
         return () => { active = false }
@@ -44,28 +44,41 @@ export default function Subscribe() {
         if (target === 'form') document.getElementById('subscribe-document')?.focus()
     }, [waiting])
 
+    // Chained timeouts: the next check is only scheduled after the previous one
+    // finishes, so a slow API never gets overlapping requests.
     useEffect(() => {
         if (!waiting) return undefined
-        const timer = setInterval(async () => {
+        let active = true
+        let timer = null
+        async function check() {
             try {
                 const latest = await getBilling()
-                if (latest.hasAccess) await refreshProfile()
+                if (active && latest.hasAccess) await refreshProfile()
             } catch {
                 // Keep polling; a temporary failure must not stop the check.
             }
-        }, POLL_INTERVAL_MS)
-        return () => clearInterval(timer)
+            if (active) timer = setTimeout(check, POLL_INTERVAL_MS)
+        }
+        timer = setTimeout(check, POLL_INTERVAL_MS)
+        return () => {
+            active = false
+            clearTimeout(timer)
+        }
     }, [waiting, refreshProfile])
 
     if (billing?.hasAccess) return <Navigate to="/dashboard" replace />
 
     function handleCheckout(result) {
-        if (!result.checkoutUrl) {
-            refreshProfile()
+        const checkoutUrl = safePaymentUrl(result.checkoutUrl)
+        if (!checkoutUrl) {
+            // No payment needed (e.g. exempt): reload the profile to unlock the panel.
+            Promise.resolve()
+                .then(() => refreshProfile())
+                .catch(() => { /* Keep the current screen; the owner can try again. */ })
             return
         }
         focusTarget.current = 'waiting'
-        setPaymentUrl(result.checkoutUrl)
+        setPaymentUrl(checkoutUrl)
         setChangingMethod(false)
     }
 

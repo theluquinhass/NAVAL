@@ -1,0 +1,30 @@
+.error-boundary {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--color-background);
+  color: var(--color-foreground);
+}
+
+.error-boundary__card {
+  display: grid;
+  width: min(100%, 28rem);
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.error-boundary__card h1 {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-2xl);
+}
+
+.error-boundary__card p {
+  margin: 0;
+  color: var(--color-muted);
+}

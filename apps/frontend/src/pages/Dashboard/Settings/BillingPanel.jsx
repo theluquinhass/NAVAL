@@ -5,7 +5,7 @@ import Icon from '../../../components/ui/Icon.jsx'
 import { useSetBilling } from '../../../hooks/useProfile.js'
 import { cancelSubscription, getBilling } from '../../../services/billingApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, billingSummary, canCancel, formatDateOnly } from '../../../utils/billing.js'
+import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, billingSummary, canCancel, formatDateOnly, safePaymentUrl } from '../../../utils/billing.js'
 import Feedback from './SettingsFeedback.jsx'
 
 function CancelDialog({ details, canceling, onConfirm, onClose }) {
@@ -104,11 +104,12 @@ export default function BillingPanel({ activeTab }) {
     function handleResubscribe(result) {
         if (result.firstChargeOn) {
             focusTarget.current = 'card'
-            setCardCheckout({ url: result.checkoutUrl, firstChargeOn: result.firstChargeOn })
+            setCardCheckout({ url: safePaymentUrl(result.checkoutUrl), firstChargeOn: result.firstChargeOn })
             return
         }
-        setPaymentUrl(result.checkoutUrl)
-        if (!result.checkoutUrl) setFeedback({ type: 'success', text: 'Assinatura reativada.' })
+        const checkoutUrl = safePaymentUrl(result.checkoutUrl)
+        setPaymentUrl(checkoutUrl)
+        if (!checkoutUrl) setFeedback({ type: 'success', text: 'Assinatura reativada.' })
         setReloadKey((key) => key + 1)
     }
 
@@ -118,7 +119,7 @@ export default function BillingPanel({ activeTab }) {
     }
 
     const summary = details ? billingSummary(details) : null
-    const openInvoice = paymentUrl ?? details?.invoiceUrl
+    const openInvoice = paymentUrl ?? safePaymentUrl(details?.invoiceUrl)
 
     return (
         <section className="dashboard-management__panel settings__panel" role="tabpanel" id="settings-panel-billing" aria-labelledby="settings-tab-billing" hidden={!isActiveTab}>
@@ -170,9 +171,11 @@ export default function BillingPanel({ activeTab }) {
                             <h3 className="billing-waiting__title" ref={cardTitleRef} tabIndex={-1}>Último passo: cadastrar o cartão</h3>
                             <p>Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de R$ 35,00 será em {formatDateOnly(cardCheckout.firstChargeOn)}.</p>
                             <div className="billing-waiting__actions">
-                                <a className="ui-button ui-button--primary" href={cardCheckout.url} target="_blank" rel="noopener noreferrer">
-                                    Cadastrar cartão<Icon name="external" />
-                                </a>
+                                {cardCheckout.url && (
+                                    <a className="ui-button ui-button--primary" href={cardCheckout.url} target="_blank" rel="noopener noreferrer">
+                                        Cadastrar cartão<Icon name="external" />
+                                    </a>
+                                )}
                                 <button className="ui-button ui-button--secondary" type="button" onClick={handleChangeMethod}>Trocar forma de pagamento</button>
                             </div>
                             <p className="billing-waiting__status" role="status">Esperando a confirmação do cartão...</p>

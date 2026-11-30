@@ -1,4 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useProfile } from '../../hooks/useProfile.js'
 import Icon from '../ui/Icon.jsx'
 
@@ -28,6 +29,9 @@ function linkClass(isActive) {
 
 export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLinkRef }) {
     const profile = useProfile()
+    const { user } = useAuth() ?? {}
+    // UX only: the API answers 403 to non-admins on every /admin route.
+    const isAdmin = user?.app_metadata?.role === 'admin'
     const { pathname } = useLocation()
     const visibleGroups = groups.filter((group) => !group.requiresProducts || profile?.sellsProducts)
     const settingsActive = SETTINGS_PATHS.includes(pathname)
@@ -97,6 +101,11 @@ export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLi
                 >
                     <Icon name="settings" className="dashboard-sidebar__icon" /><span>Configurações</span>
                 </NavLink>
+                {isAdmin && (
+                    <NavLink to="/admin/barbershops" className={({ isActive }) => linkClass(isActive)} onClick={onClose}>
+                        <Icon name="users" className="dashboard-sidebar__icon" /><span>Admin</span>
+                    </NavLink>
+                )}
             </div>
         </aside>
     )

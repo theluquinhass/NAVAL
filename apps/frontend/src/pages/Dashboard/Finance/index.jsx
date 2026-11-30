@@ -37,6 +37,9 @@ export default function Finance() {
     const { from, to, invalid: periodInvalid } = periodBounds(fromDate, toDate)
     const requestKey = `${from}|${to}|${refreshKey}`
     const loading = !periodInvalid && loadedKey !== requestKey
+    // Only the first load (nothing shown yet) replaces the page with a placeholder;
+    // reloads keep open forms mounted so nothing being typed is lost.
+    const initialLoading = loading && !loadedKey
     const categoryName = (id) => categories.find((category) => category.id === id)?.name
     const manualPayments = useMemo(
         () => payments.filter((payment) => payment.source_type !== 'product_sale' && !payment.sale_id),
@@ -111,7 +114,7 @@ export default function Finance() {
     }
 
     return (
-        <main className="dashboard-management finance-page">
+        <main className="dashboard-management finance-page" aria-busy={loading}>
             <header className="dashboard-management__header finance-page__header">
                 <div>
                     <p className="dashboard-eyebrow">Barbearia</p>
@@ -133,18 +136,21 @@ export default function Finance() {
                         <input id="finance-to" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
                     </label>
                     <p className="finance-period__note">O último dia é incluído integralmente. Pagamentos contam pela data do recebimento; despesas, pela data do pagamento.</p>
+                    {loading && !initialLoading && <p className="finance-period__note" role="status">Atualizando dados financeiros...</p>}
                 </div>
             </section>
 
             {periodInvalid && <p className="finance-error" role="alert">A data inicial deve ser anterior ou igual à final.</p>}
             {message && <p className="dashboard-management__notice" role="status">{message}</p>}
 
-            {periodInvalid ? null : loading ? (
+            {periodInvalid ? null : initialLoading ? (
                 <p className="dashboard-management__empty" role="status">Carregando dados financeiros...</p>
             ) : error ? (
                 <div className="dashboard-management__empty">
                     <p role="alert">{error}</p>
-                    <button className="dashboard-management__secondary" type="button" onClick={refresh}>Tentar novamente</button>
+                    <button className="dashboard-management__secondary" type="button" onClick={refresh} disabled={loading}>
+                        {loading ? 'Carregando...' : 'Tentar novamente'}
+                    </button>
                 </div>
             ) : (
                 <>
@@ -161,7 +167,7 @@ export default function Finance() {
 
                     <div className="finance-actions">
                         <button className="dashboard-management__primary" type="button" onClick={() => { setEditingExpense(null); setRefundTarget(''); setForm('payment') }}>Registrar pagamento</button>
-                        <button className="dashboard-management__secondary" type="button" onClick={openRefund} disabled={manualPayments.length === 0}>Registrar estorno</button>
+                        <button className="dashboard-management__secondary" type="button" onClick={() => openRefund('')} disabled={manualPayments.length === 0}>Registrar estorno</button>
                         <button className="dashboard-management__secondary" type="button" onClick={() => { setEditingExpense(null); setForm('expense') }}>Registrar despesa</button>
                     </div>
 
