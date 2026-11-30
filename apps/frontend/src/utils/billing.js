@@ -2,6 +2,9 @@
 
 export const SUBSCRIPTION_PRICE_LABEL = 'R$ 35,00/mês'
 
+// How often a screen waiting for Asaas (payment or card) asks for the status.
+export const BILLING_POLL_INTERVAL_MS = 5_000
+
 const PAYMENT_SERVICE_DOWN = 'O serviço de pagamento não respondeu. Tente novamente em instantes.'
 
 // Status-specific messages for getErrorMessage (5xx would otherwise be generic).
@@ -45,6 +48,13 @@ export function billingSummary(billing) {
     }
     if (status === 'past_due') {
         return { label: 'Bloqueada', tone: 'danger', detail: 'A mensalidade não foi paga e o painel foi bloqueado.' }
+    }
+    if (status === 'canceled' && billing.cardPending && billing.hasAccess) {
+        return {
+            label: 'Cartão em confirmação',
+            tone: 'warning',
+            detail: `Estamos confirmando seu cartão com o Asaas. Nada é cobrado agora: a primeira cobrança será em ${formatDateOnly(billing.currentPeriodEnd)}.`
+        }
     }
     if (status === 'canceled') {
         return billing.hasAccess

@@ -26,6 +26,15 @@ describe('billingSummary', () => {
             .toBe('O plano foi cancelado e o acesso terminou.')
     })
 
+    it('cancelada com cartão em confirmação avisa a data da primeira cobrança', () => {
+        const summary = billingSummary({ status: 'canceled', hasAccess: true, currentPeriodEnd: '2026-12-29', cardPending: true })
+        expect(summary.label).toBe('Cartão em confirmação')
+        expect(summary.detail).toBe('Estamos confirmando seu cartão com o Asaas. Nada é cobrado agora: a primeira cobrança será em 29/12/2026.')
+        // Paid period over: an abandoned checkout must not promise a past date.
+        expect(billingSummary({ status: 'canceled', hasAccess: false, currentPeriodEnd: '2026-11-01', cardPending: true }).detail)
+            .toBe('O plano foi cancelado e o acesso terminou.')
+    })
+
     it('pendente e isenta têm textos próprios', () => {
         expect(billingSummary({ status: 'pending', hasAccess: false }).label).toBe('Aguardando pagamento')
         expect(billingSummary({ status: 'exempt', hasAccess: true }).detail).toBe('Sua conta não paga mensalidade.')

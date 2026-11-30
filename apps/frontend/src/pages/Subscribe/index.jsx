@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import SubscribeForm from '../../components/billing/SubscribeForm.jsx'
+import Icon from '../../components/ui/Icon.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useBilling, useRefreshProfile } from '../../hooks/useProfile.js'
 import { getBilling } from '../../services/billingApi.js'
@@ -18,6 +19,9 @@ export default function Subscribe() {
     const [details, setDetails] = useState(null)
     const [paymentUrl, setPaymentUrl] = useState(null)
     const [changingMethod, setChangingMethod] = useState(false)
+    // Focus follows the owner's action: the button they pressed unmounts.
+    const focusTarget = useRef(null)
+    const waitingTitleRef = useRef(null)
 
     useEffect(() => {
         let active = true
@@ -32,6 +36,13 @@ export default function Subscribe() {
     }, [])
 
     const waiting = Boolean(paymentUrl) && !changingMethod
+
+    useEffect(() => {
+        const target = focusTarget.current
+        focusTarget.current = null
+        if (target === 'waiting') waitingTitleRef.current?.focus()
+        if (target === 'form') document.getElementById('subscribe-document')?.focus()
+    }, [waiting])
 
     useEffect(() => {
         if (!waiting) return undefined
@@ -53,8 +64,14 @@ export default function Subscribe() {
             refreshProfile()
             return
         }
+        focusTarget.current = 'waiting'
         setPaymentUrl(result.checkoutUrl)
         setChangingMethod(false)
+    }
+
+    function handleChangeMethod() {
+        focusTarget.current = 'form'
+        setChangingMethod(true)
     }
 
     const isFirstPayment = (details ?? billing)?.status === 'pending'
@@ -64,21 +81,26 @@ export default function Subscribe() {
         <main className="subscribe-page">
             <section className="subscribe-card" aria-labelledby="subscribe-title">
                 <span className="subscribe-card__brand"><span aria-hidden="true">N</span>NAVAL</span>
-                <h1 id="subscribe-title">{isFirstPayment ? 'Assine o NAVAL para começar' : 'Seu painel está bloqueado'}</h1>
-                <p className="subscribe-card__intro">
-                    {isFirstPayment
-                        ? 'Agenda online, clientes, aviso de retorno e financeiro por R$ 35,00 por mês. Sem fidelidade: cancele quando quiser.'
-                        : `${summary.detail} Enquanto isso, sua página de agendamento também não recebe horários. Assine de novo para liberar tudo.`}
-                </p>
+                <div className="subscribe-card__heading">
+                    <h1 id="subscribe-title">{isFirstPayment ? 'Assine o NAVAL para começar' : 'Seu painel está bloqueado'}</h1>
+                    <p className="subscribe-card__intro">
+                        {isFirstPayment
+                            ? 'Agenda online, clientes, aviso de retorno e financeiro por R$ 35,00 por mês. Sem fidelidade: cancele quando quiser.'
+                            : `${summary.detail} Enquanto isso, sua página de agendamento também não recebe horários. ${waiting ? 'Pague a cobrança em aberto' : 'Assine de novo'} para liberar tudo.`}
+                    </p>
+                </div>
 
                 {waiting ? (
                     <div className="billing-waiting">
-                        <p>Falta só pagar. Abra a cobrança, conclua o pagamento e volte para esta tela: o painel é liberado assim que o pagamento for confirmado.</p>
+                        <h2 className="billing-waiting__title" ref={waitingTitleRef} tabIndex={-1}>Falta só pagar</h2>
+                        <p>Abra a cobrança, conclua o pagamento e volte para esta tela: o painel é liberado assim que o pagamento for confirmado.</p>
                         <div className="billing-waiting__actions">
-                            <a className="ui-button ui-button--primary" href={paymentUrl} target="_blank" rel="noopener noreferrer">Abrir pagamento</a>
-                            <button className="ui-button ui-button--secondary" type="button" onClick={() => setChangingMethod(true)}>Trocar forma de pagamento</button>
+                            <a className="ui-button ui-button--primary" href={paymentUrl} target="_blank" rel="noopener noreferrer">
+                                Abrir pagamento<Icon name="external" />
+                            </a>
+                            <button className="ui-button ui-button--secondary" type="button" onClick={handleChangeMethod}>Trocar forma de pagamento</button>
                         </div>
-                        <p role="status">Esperando a confirmação do pagamento...</p>
+                        <p className="billing-waiting__status" role="status">Esperando a confirmação do pagamento...</p>
                     </div>
                 ) : (
                     <SubscribeForm onCheckout={handleCheckout} />

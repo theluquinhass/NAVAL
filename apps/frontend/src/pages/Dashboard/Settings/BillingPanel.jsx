@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import SubscribeForm from '../../../components/billing/SubscribeForm.jsx'
 import Dialog from '../../../components/ui/Dialog.jsx'
+import Icon from '../../../components/ui/Icon.jsx'
 import { useSetBilling } from '../../../hooks/useProfile.js'
 import { cancelSubscription, getBilling } from '../../../services/billingApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, billingSummary, canCancel, formatDateOnly } from '../../../utils/billing.js'
+import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, billingSummary, canCancel, formatDateOnly } from '../../../utils/billing.js'
 import Feedback from './SettingsFeedback.jsx'
 
 function CancelDialog({ details, canceling, onConfirm, onClose }) {
@@ -34,7 +35,12 @@ export default function BillingPanel({ activeTab }) {
     const [canceling, setCanceling] = useState(false)
     const [feedback, setFeedback] = useState(null)
     const [paymentUrl, setPaymentUrl] = useState(null)
+    const [cardCheckout, setCardCheckout] = useState(null)
+    // The submit button unmounts when the card step opens; move focus with it.
+    const focusTarget = useRef(null)
+    const cardTitleRef = useRef(null)
     const isActiveTab = activeTab === 'billing'
+    const waitingCard = Boolean(cardCheckout) || Boolean(details?.status === 'canceled' && details.cardPending)
 
     useEffect(() => {
         if (!isActiveTab) return undefined
@@ -45,10 +51,41 @@ export default function BillingPanel({ activeTab }) {
         return () => { active = false }
     }, [isActiveTab, reloadKey])
 
+    useEffect(() => {
+        const target = focusTarget.current
+        focusTarget.current = null
+        if (target === 'card') cardTitleRef.current?.focus()
+        if (target === 'form') document.getElementById('subscribe-document')?.focus()
+    }, [cardCheckout])
+
     function applyBilling(updated) {
         setDetails(updated)
         setBilling?.({ status: updated.status, hasAccess: updated.hasAccess })
     }
+
+    // Card reactivation: Asaas creates the subscription after the owner
+    // registers the card in another tab; keep asking until it shows up.
+    useEffect(() => {
+        if (!isActiveTab || !waitingCard) return undefined
+        let active = true
+        const timer = setInterval(async () => {
+            try {
+                const latest = await getBilling()
+                if (!active) return
+                setDetails(latest)
+                if (latest.status !== 'active') return
+                setBilling?.({ status: latest.status, hasAccess: latest.hasAccess })
+                setCardCheckout(null)
+                setFeedback({ type: 'success', text: `Assinatura reativada. A primeira cobrança no cartão será em ${formatDateOnly(latest.currentPeriodEnd)}.` })
+            } catch {
+                // Keep polling; a temporary failure must not stop the check.
+            }
+        }, BILLING_POLL_INTERVAL_MS)
+        return () => {
+            active = false
+            clearInterval(timer)
+        }
+    }, [isActiveTab, waitingCard, setBilling])
 
     async function handleCancel() {
         setCanceling(true)
@@ -65,9 +102,19 @@ export default function BillingPanel({ activeTab }) {
     }
 
     function handleResubscribe(result) {
+        if (result.firstChargeOn) {
+            focusTarget.current = 'card'
+            setCardCheckout({ url: result.checkoutUrl, firstChargeOn: result.firstChargeOn })
+            return
+        }
         setPaymentUrl(result.checkoutUrl)
         if (!result.checkoutUrl) setFeedback({ type: 'success', text: 'Assinatura reativada.' })
         setReloadKey((key) => key + 1)
+    }
+
+    function handleChangeMethod() {
+        focusTarget.current = 'form'
+        setCardCheckout(null)
     }
 
     const summary = details ? billingSummary(details) : null
@@ -91,7 +138,7 @@ export default function BillingPanel({ activeTab }) {
             {!details && !loadError && <p role="status">Carregando assinatura...</p>}
 
             {details && (
-                <>
+                <div className="billing-panel">
                     <div className="billing-summary">
                         <div className="billing-summary__plan">
                             <strong>Plano NAVAL · {SUBSCRIPTION_PRICE_LABEL}</strong>
@@ -105,25 +152,43 @@ export default function BillingPanel({ activeTab }) {
                         )}
                     </div>
 
-                    {openInvoice && (
-                        <a className="ui-button ui-button--primary" href={openInvoice} target="_blank" rel="noopener noreferrer">
-                            Pagar mensalidade em aberto
-                        </a>
-                    )}
-
-                    {canCancel(details) && (
-                        <div className="dashboard-management__actions">
-                            <button className="dashboard-management__danger" type="button" onClick={() => setConfirming(true)}>Cancelar plano</button>
+                    {(openInvoice || canCancel(details)) && (
+                        <div className="dashboard-management__actions billing-panel__actions">
+                            {openInvoice && (
+                                <a className="ui-button ui-button--primary" href={openInvoice} target="_blank" rel="noopener noreferrer">
+                                    Pagar mensalidade em aberto<Icon name="external" />
+                                </a>
+                            )}
+                            {canCancel(details) && (
+                                <button className="dashboard-management__danger" type="button" onClick={() => setConfirming(true)}>Cancelar plano</button>
+                            )}
                         </div>
                     )}
 
-                    {details.status === 'canceled' && !paymentUrl && (
-                        <div className="settings__resubscribe">
+                    {cardCheckout && (
+                        <div className="billing-waiting">
+                            <h3 className="billing-waiting__title" ref={cardTitleRef} tabIndex={-1}>Último passo: cadastrar o cartão</h3>
+                            <p>Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de R$ 35,00 será em {formatDateOnly(cardCheckout.firstChargeOn)}.</p>
+                            <div className="billing-waiting__actions">
+                                <a className="ui-button ui-button--primary" href={cardCheckout.url} target="_blank" rel="noopener noreferrer">
+                                    Cadastrar cartão<Icon name="external" />
+                                </a>
+                                <button className="ui-button ui-button--secondary" type="button" onClick={handleChangeMethod}>Trocar forma de pagamento</button>
+                            </div>
+                            <p className="billing-waiting__status" role="status">Esperando a confirmação do cartão...</p>
+                        </div>
+                    )}
+
+                    {details.status === 'canceled' && !paymentUrl && !cardCheckout && (
+                        <div className="billing-panel__resubscribe">
                             <h3>Reativar assinatura</h3>
+                            {details.cardPending && (
+                                <p>Não concluiu o cadastro do cartão? Gere um novo link abaixo; o anterior deixa de valer.</p>
+                            )}
                             <SubscribeForm onCheckout={handleResubscribe} submitLabel={`Reativar por ${SUBSCRIPTION_PRICE_LABEL}`} />
                         </div>
                     )}
-                </>
+                </div>
             )}
 
             {confirming && details && (

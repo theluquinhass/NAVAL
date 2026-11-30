@@ -47,6 +47,9 @@ describe('Página de assinatura', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }))
 
         expect((await screen.findByRole('alert')).textContent).toContain('CPF (11 dígitos) ou CNPJ (14 dígitos)')
+        const documentInput = screen.getByLabelText('CPF ou CNPJ do responsável')
+        expect(documentInput.getAttribute('aria-invalid')).toBe('true')
+        expect(document.activeElement).toBe(documentInput)
         expect(billingApi.startCheckout).not.toHaveBeenCalled()
     })
 
@@ -64,6 +67,8 @@ describe('Página de assinatura', () => {
         expect(link.getAttribute('href')).toBe('https://asaas.test/i/pay_1')
         expect(link.getAttribute('rel')).toContain('noopener')
         expect(billingApi.startCheckout).toHaveBeenCalledWith({ cpfCnpj: '52998224725', billingType: 'PIX' })
+        // The submit button is gone; focus lands on the next step instead of the page body.
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Falta só pagar' })))
 
         billingApi.getBilling.mockResolvedValue({ status: 'active', hasAccess: true })
         await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS) })

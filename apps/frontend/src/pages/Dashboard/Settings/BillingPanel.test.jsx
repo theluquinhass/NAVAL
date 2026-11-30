@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProfileContext } from '../../../contexts/profileContext.js'
 
@@ -13,6 +13,12 @@ const billingApi = await import('../../../services/billingApi.js')
 const { default: BillingPanel } = await import('./BillingPanel.jsx')
 
 const ACTIVE = { status: 'active', hasAccess: true, billingType: 'CREDIT_CARD', currentPeriodEnd: '2026-12-29', graceEndsOn: '2027-01-05', price: '35.00', invoiceUrl: null }
+const CANCELED = { ...ACTIVE, status: 'canceled', graceEndsOn: null, cardPending: false }
+
+async function submitReactivation() {
+    fireEvent.change(await screen.findByLabelText('CPF ou CNPJ do responsável'), { target: { value: '52998224725' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Reativar por R$ 35,00/mês' }))
+}
 
 function renderPanel(activeTab = 'billing') {
     const setBilling = vi.fn()
@@ -24,7 +30,10 @@ function renderPanel(activeTab = 'billing') {
     return { setBilling }
 }
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+})
 
 describe('Configurações – Assinatura', () => {
     it('só carrega a assinatura quando a aba é aberta', () => {
@@ -91,6 +100,60 @@ describe('Configurações – Assinatura', () => {
 
         expect((await screen.findByRole('link', { name: 'Pagar mensalidade em aberto' })).getAttribute('href')).toBe('https://asaas.test/i/late')
         expect(screen.getByText('Pague até 05/01/2027 para o painel não ser bloqueado.')).toBeTruthy()
+    })
+
+    it('reativar com cartão no período pago abre o cadastro do cartão sem cobrar agora', async () => {
+        billingApi.getBilling.mockResolvedValue(CANCELED)
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: 'https://asaas.test/checkout/chk_1', firstChargeOn: '2026-12-29' })
+        renderPanel()
+
+        await submitReactivation()
+
+        const link = await screen.findByRole('link', { name: 'Cadastrar cartão' })
+        expect(link.getAttribute('href')).toBe('https://asaas.test/checkout/chk_1')
+        expect(screen.getByText('Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de R$ 35,00 será em 29/12/2026.')).toBeTruthy()
+        expect(screen.queryByRole('link', { name: 'Pagar mensalidade em aberto' })).toBeNull()
+        expect(screen.queryByRole('heading', { name: 'Reativar assinatura' })).toBeNull()
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Último passo: cadastrar o cartão' }))
+    })
+
+    it('permite trocar a forma de pagamento durante o cadastro do cartão', async () => {
+        billingApi.getBilling.mockResolvedValue(CANCELED)
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: 'https://asaas.test/checkout/chk_1', firstChargeOn: '2026-12-29' })
+        renderPanel()
+        await submitReactivation()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Trocar forma de pagamento' }))
+
+        expect(screen.queryByRole('link', { name: 'Cadastrar cartão' })).toBeNull()
+        expect(screen.getByRole('heading', { name: 'Reativar assinatura' })).toBeTruthy()
+        expect(document.activeElement).toBe(screen.getByLabelText('CPF ou CNPJ do responsável'))
+    })
+
+    it('libera a assinatura assim que o Asaas confirma o cartão', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        billingApi.getBilling.mockResolvedValue(CANCELED)
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: 'https://asaas.test/checkout/chk_1', firstChargeOn: '2026-12-29' })
+        const { setBilling } = renderPanel()
+        await submitReactivation()
+        await screen.findByRole('link', { name: 'Cadastrar cartão' })
+
+        billingApi.getBilling.mockResolvedValue(ACTIVE)
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+
+        expect((await screen.findByRole('status')).textContent).toContain('Assinatura reativada')
+        expect(setBilling).toHaveBeenCalledWith({ status: 'active', hasAccess: true })
+        expect(screen.getByText('Ativa')).toBeTruthy()
+        expect(screen.queryByRole('link', { name: 'Cadastrar cartão' })).toBeNull()
+    })
+
+    it('ao voltar para a tela com o cartão em confirmação mostra o aviso e permite tentar de novo', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...CANCELED, cardPending: true })
+        renderPanel()
+
+        expect(await screen.findByText('Cartão em confirmação')).toBeTruthy()
+        expect(screen.getByRole('heading', { name: 'Reativar assinatura' })).toBeTruthy()
+        expect(screen.getByText(/Gere um novo link abaixo; o anterior deixa de valer/)).toBeTruthy()
     })
 
     it('conta isenta não tem cobrança nem cancelamento', async () => {

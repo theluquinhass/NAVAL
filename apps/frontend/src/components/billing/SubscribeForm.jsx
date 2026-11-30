@@ -17,11 +17,14 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
     const [billingType, setBillingType] = useState('CREDIT_CARD')
     const [submitting, setSubmitting] = useState(false)
     const [error, setError] = useState('')
+    const [documentInvalid, setDocumentInvalid] = useState(false)
 
     async function handleSubmit(event) {
         event.preventDefault()
         if (!isPlausibleDocument(document)) {
             setError('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).')
+            setDocumentInvalid(true)
+            event.currentTarget.elements.namedItem('subscribe-document')?.focus()
             return
         }
         setSubmitting(true)
@@ -46,8 +49,9 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
                     autoComplete="off"
                     placeholder="000.000.000-00"
                     value={document}
-                    onChange={(event) => { setDocument(formatCpfCnpj(event.target.value)); setError('') }}
-                    aria-describedby="subscribe-document-hint"
+                    onChange={(event) => { setDocument(formatCpfCnpj(event.target.value)); setError(''); setDocumentInvalid(false) }}
+                    aria-invalid={documentInvalid || undefined}
+                    aria-describedby={documentInvalid ? 'subscribe-document-hint subscribe-error' : 'subscribe-document-hint'}
                 />
                 <small id="subscribe-document-hint">Usado só para emitir a cobrança.</small>
             </div>
@@ -71,7 +75,7 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
                 ))}
             </fieldset>
 
-            {error && <p className="ui-alert" role="alert"><Icon name="alert" />{error}</p>}
+            {error && <p className="ui-alert" id="subscribe-error" role="alert"><Icon name="alert" />{error}</p>}
 
             <button className="ui-button ui-button--primary ui-button--block" type="submit" disabled={submitting}>
                 {submitting ? 'Gerando cobrança...' : submitLabel}
