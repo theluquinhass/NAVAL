@@ -158,7 +158,7 @@ Para abrir pelo celular na mesma rede, por exemplo, informe a origem real:
 NAVAL_PUBLIC_ORIGIN=http://192.168.0.10:8080 ./naval prod
 ```
 
-> Este ambiente é um ponto de partida para o deploy, não o deploy em si. Num servidor de verdade ainda faltam HTTPS (um proxy como Caddy ou Traefik, ou o load balancer do provedor), o domínio em `NAVAL_PUBLIC_ORIGIN` e o domínio liberado nas URLs de redirecionamento do Supabase Auth.
+> Este ambiente é um ponto de partida para o deploy, não o deploy em si. Num servidor de verdade ainda faltam HTTPS (um proxy como Caddy ou Traefik, ou o load balancer do provedor), o domínio em `NAVAL_PUBLIC_ORIGIN` e o domínio liberado nas URLs de redirecionamento do Supabase Auth. O passo a passo completo está em [deploy.md](deploy.md).
 
 ## ✅ Testes
 

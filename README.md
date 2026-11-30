@@ -47,13 +47,16 @@ O projeto tem foco inicial em barbearias de Parelhas/RN e região, buscando vali
 - [x] Validação das operações no backend (`apps/backend/src/validation/`).
 - [x] Testes automatizados de validações, serviços, rotas e regras de negócio.
 
+#### Retorno de clientes e assinatura
+- [x] Aviso de retorno: chamar pelo WhatsApp clientes que estão demorando para voltar ([spec](docs/specs/aviso-de-retorno.md)).
+- [x] Assinatura mensal pelo Asaas (cartão ou Pix), com bloqueio de quem não paga na API e no banco (RLS).
+- [x] Painel admin para acompanhar as barbearias e ajustar o status da assinatura.
+
 ### Ainda planejadas
 - [ ] Agenda semanal com visualização de calendário.
 - [ ] Seleção de múltiplos profissionais por unidade.
-- [ ] Aviso de retorno: chamar pelo WhatsApp clientes que estão demorando para voltar ([spec](docs/specs/aviso-de-retorno.md)).
 - [ ] Confirmação de agendamentos por e-mail/SMS.
-- [ ] Cobrança recorrente e planos de assinatura.
-- [ ] Deploy de produção e primeiros clientes.
+- [ ] Deploy de produção e primeiros clientes ([guia de deploy](docs/deploy.md)).
 
 ## 🛠️ Tecnologias
 
@@ -132,7 +135,7 @@ NAVAL/
 │   └── verify_migrations.sql      # compara versões por impressão do schema (read-only)
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                 # backend: testes; frontend: lint, testes e build
+│       └── ci.yml                 # backend: testes; frontend: lint, testes, build e e2e
 ├── AGENTS.md                      # guia para agentes de IA
 ├── compose.yaml                   # Docker: ambiente de desenvolvimento (app :5173, API :3000)
 ├── compose.prod.yaml              # Docker: build de produção local (nginx :8080)
@@ -173,7 +176,7 @@ Instale o Node.js e rode a API e o app direto na sua máquina.
 cd apps/backend
 npm install
 
-cd ../apps/frontend
+cd ../frontend
 npm install
 ```
 
@@ -192,6 +195,12 @@ cp apps/frontend/.env.example apps/frontend/.env
 | `apps/backend/.env` | `CORS_ORIGIN` | Origens do frontend permitidas pelo CORS (dev: `http://localhost:5173`; múltiplas separadas por vírgula; obrigatório em produção). |
 | `apps/backend/.env` | `SUPABASE_URL` | Project URL do Supabase. |
 | `apps/backend/.env` | `SUPABASE_PUBLISHABLE_KEY` | Chave publicável/anon do Supabase. |
+| `apps/backend/.env` | `SUPABASE_SERVICE_ROLE_KEY` | Chave secreta do Supabase. Usada **só** pela cobrança e pelo painel admin (ver `AGENTS.md`). |
+| `apps/backend/.env` | `ASAAS_API_KEY` | Chave da API do Asaas, entre aspas simples (começa com `$`). |
+| `apps/backend/.env` | `ASAAS_BASE_URL` | `https://api-sandbox.asaas.com/v3` (padrão) ou `https://api.asaas.com/v3` em produção. |
+| `apps/backend/.env` | `ASAAS_WEBHOOK_TOKEN` | Token do webhook do Asaas (32 a 255 caracteres). |
+| `apps/backend/.env` | `API_PUBLIC_URL` | Endereço público https da API. Atrás do nginx de produção é `https://<domínio>/api`. |
+| `apps/backend/.env` | `TRUST_PROXY` | Opcional. De quem aceitar `X-Forwarded-For` (padrão: redes privadas, como o nginx do Docker). |
 | `apps/frontend/.env` | `VITE_API_URL` | Base URL da API REST. Em dev, `/api` usa o proxy do Vite; `http://localhost:3000` acessa o backend diretamente. |
 | `apps/frontend/.env` | `VITE_SUPABASE_URL` | Project URL do Supabase (cliente do navegador). |
 | `apps/frontend/.env` | `VITE_SUPABASE_PUBLISHABLE_KEY` | Chave publicável/anon do Supabase (cliente do navegador). |
@@ -230,7 +239,7 @@ supabase db push
 
 Para conferir o que já está aplicado, execute o arquivo somente leitura `supabase/verify_migrations.sql` no SQL Editor do Supabase (ou por um MCP de banco em modo somente leitura). Ele lista cada arquivo esperado e o status (`APLICADA`/`PENDENTE`) comparando colunas, constraints, funções, triggers, policies e índices. Não depende de `supabase_migrations.schema_migrations`, que não existe em todos os projetos; as consultas baseadas nessa tabela ficam comentadas no fim do arquivo para quem as tiver.
 
-> ⚠️ **Atenção:** as migrations `010` a `013` (produtos/estoque/vendas, funções de venda, entradas de estoque/despesas e a flag `sells_products`) e as migrations `014`/`015` (idempotência e segurança financeira/de produtos, além dos RPCs de totais usados pelo backend) precisam estar aplicadas para o backend funcionar. No projeto conectado durante a validação deste trabalho, o schema já continha todas as 18 versões, inclusive `007`, `014` e `015`; a conferência foi feita por impressão do schema porque o projeto não registra histórico de migrations. Em outro projeto, rode o script acima antes de usar o módulo de produtos/financeiro. Nenhuma migration foi aplicada a um projeto remoto por este trabalho.
+> ⚠️ **Atenção:** todas as migrations de `supabase/migrations/` precisam estar aplicadas, em ordem, para o backend funcionar, inclusive as de produtos/financeiro (`202611250010` a `202611250015`), as de aviso de retorno (`202611290001`/`0002`), as de assinatura (`202611290004` a `0007`) e a que bloqueia no banco quem não tem assinatura (`202611300001`). Rode `supabase/verify_migrations.sql` antes e depois de aplicar: ele aponta o que está `PENDENTE`. O passo a passo de produção está em [docs/deploy.md](docs/deploy.md).
 
 ### Testes de RLS (local, sem tocar no remoto)
 
@@ -283,12 +292,23 @@ O NAVAL é vendido como SaaS com assinatura mensal de **R$ 35,00**, cobrada pelo
 
 1. Crie uma conta no [sandbox do Asaas](https://sandbox.asaas.com) e gere a chave da API.
 2. Preencha em `apps/backend/.env`: `ASAAS_API_KEY`, `ASAAS_BASE_URL` (sandbox por padrão), `ASAAS_WEBHOOK_TOKEN` e `SUPABASE_SERVICE_ROLE_KEY` (usada só pelo módulo de cobrança; ver `AGENTS.md`). A chave do Asaas começa com `$`: escreva-a entre aspas simples (`ASAAS_API_KEY='$aact_...'`), senão o Docker Compose apaga o valor. Depois de editar o `.env`, rode `./naval restart`.
-3. No painel do Asaas, crie um webhook para `https://<seu-backend>/webhooks/asaas` (com o caminho `/webhooks/asaas`, não só o domínio) com o mesmo token e os eventos de cobrança (`PAYMENT_CREATED`, `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`). `PAYMENT_CREATED` liga na hora a assinatura criada pelo Checkout de reativação com cartão. Preencha também `API_PUBLIC_URL` com o mesmo endereço público do backend. Em desenvolvimento, exponha o backend com um túnel (`cloudflared` ou `ngrok`).
-4. Aplique no Supabase as migrations `202611290004_billing_subscriptions.sql`, `202611290005_grant_billing_to_service_role.sql` e `202611290006_billing_checkout_reactivation.sql`.
+3. No painel do Asaas, crie um webhook para `https://<sua-api>/webhooks/asaas` (com o caminho `/webhooks/asaas`, não só o domínio; atrás do nginx de produção a API fica em `/api`, então o endereço é `https://<domínio>/api/webhooks/asaas`) com o mesmo token e os eventos de cobrança (`PAYMENT_CREATED`, `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`). `PAYMENT_CREATED` liga na hora a assinatura criada pelo Checkout de reativação com cartão. Preencha também `API_PUBLIC_URL` com o mesmo endereço público da API, sem `/webhooks/asaas` (em produção: `https://<domínio>/api`). Em desenvolvimento, exponha o backend com um túnel (`cloudflared` ou `ngrok`).
+4. Aplique no Supabase, em ordem, as migrations `202611290004` a `202611290007` e `202611300001` (esta última faz o banco recusar dados do painel a quem não tem assinatura).
 
 Se um webhook se perder (túnel fora do ar, URL errada), o pagamento não fica preso: enquanto a assinatura está pendente ou em atraso, a consulta de status (`GET /billing`, usada pela tela de assinatura a cada 5 s) confere os pagamentos no Asaas e aplica o que já foi pago.
 
-Sem `ASAAS_API_KEY`, a tela de assinatura responde que a cobrança ainda não está configurada.
+Sem `ASAAS_API_KEY`, a tela de assinatura responde que a cobrança ainda não está configurada, e a API avisa na subida quais variáveis de cobrança faltam.
+
+### Painel admin
+
+O painel (`/admin/barbershops`) lista as barbearias e permite ajustar o status da assinatura (ativa, inadimplente, cancelada, isenta). Só abre para usuários com `app_metadata.role = 'admin'` no Supabase Auth. Para promover uma conta, no SQL Editor do Supabase:
+
+```sql
+update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}'
+ where email = 'seu-email@exemplo.com';
+```
+
+A pessoa precisa sair e entrar de novo para o token trazer o papel. O link "Admin" aparece no menu lateral só para admins.
 
 ## 🎨 Identidade visual
 

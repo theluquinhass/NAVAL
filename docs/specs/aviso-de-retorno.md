@@ -1,6 +1,6 @@
 # Clientes: aviso de retorno para novo agendamento
 
-> **Status:** pronta para implementar · **Versão:** v1 · **Atualizada em:** 29/11/2026
+> **Status:** implementada (commit `e8315ae`) · **Versão:** v1 · **Atualizada em:** 29/11/2026
 > Reescrita a partir da spec original de 29/11/2026, revisada por PM, Arquitetura, Desenvolvimento e QA e adaptada ao schema e às rotas reais do NAVAL.
 
 ## 1. Objetivo

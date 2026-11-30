@@ -91,7 +91,8 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 - Serviços lançam `Error('CODIGO')` (ex.: `BARBERSHOP_NOT_FOUND`); o controller traduz em um `handle*Error` para status + `{ error: 'mensagem pt-BR', code: 'CODIGO' }`. Respostas de sucesso embrulham o recurso: `{ service }`, `{ services }`, `{ profile }`; `204` em deleções.
 - Serviços recebem `req.accessToken` e `req.user.id` e usam `createUserClient(token)`. Nunca use o cliente global `supabase` para ler/escrever dados de tenant (ele só serve para `auth.getUser`).
 - Dinheiro: entra como string/número com até 2 casas (`validateMoney`), cálculos em centavos (`toCents`/`fromCents`/`sumCents` em `services/money.js`).
-- Novas rotas autenticadas: registre em `app.js` com `authMiddleware` antes do handler 404. Rotas do painel também passam por `requireSubscription` (402 `SUBSCRIPTION_REQUIRED` sem assinatura); `/profile` e `/billing*` ficam fora para o dono bloqueado conseguir pagar.
+- Novas rotas autenticadas: registre em `app.js` com `authMiddleware` antes do handler 404. Rotas do painel também passam por `requireSubscription` (402 `SUBSCRIPTION_REQUIRED` sem assinatura); `/profile` e `/billing*` ficam fora para o dono bloqueado conseguir pagar. O banco aplica a mesma regra (migration `202611300001`): RPCs sem assinatura lançam SQLSTATE `PT402`, que os controllers traduzem com `isSubscriptionRequiredError`/`respondSubscriptionRequired` de `middlewares/requireSubscription.js`. O `/admin` é montado antes dos routers com assinatura.
+- Rotas públicas e de pagamento têm limite de requisições por IP (`middlewares/rateLimit.js`, montado em `app.js`; 429 `RATE_LIMITED`).
 
 **Frontend**
 - React 19 com componentes de função e hooks; react-router-dom 7; CSS próprio por página (sem Tailwind, sem biblioteca de UI).
@@ -118,7 +119,7 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 - **Nunca** use `service_role` nem chaves administrativas, nem as adicione ao código ou `.env.example`.
   - **Exceções documentadas (decisão do dono do projeto):** `SUPABASE_SERVICE_ROLE_KEY` é lida só por `apps/backend/src/config/supabaseAdmin.js` e esse cliente só pode ser importado pelos dois módulos abaixo. Não importe `supabaseAdmin.js` em nenhum outro lugar nem o use para dados de tenant.
     1. `src/services/billingStore.js` — grava apenas `billing_subscriptions` e `billing_events` (webhook do Asaas, checkout e cancelamento).
-    2. `src/services/adminStore.js` — lê `barbershops`, `billing_subscriptions` e `billing_events` para o painel admin; nunca grava dados de tenant.
+    2. `src/services/adminStore.js` — lê `barbershops`, `billing_subscriptions` e `billing_events` para o painel admin; só grava o status da assinatura (override do admin) e o evento de auditoria em `billing_events`; nunca grava dados de tenant.
   - Segredos do Asaas (`ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`) ficam só no `.env` do backend.
 - **Nunca** aplique migrations em um projeto Supabase remoto (`supabase db push`, SQL Editor etc.). Crie a migration em `supabase/migrations/` com o próximo prefixo e valide localmente com `run_rls_tests.sh`; a aplicação remota é decisão humana. `verify_migrations.sql` é somente leitura.
 - Migrations já existentes não devem ser editadas; corrija com uma nova migration.
