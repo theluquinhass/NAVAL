@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 import 'dotenv/config'
 
-// SECURITY: the service_role key bypasses RLS for every tenant. It is the one
-// documented exception in AGENTS.md and may ONLY be imported by
-// services/billingStore.js, which writes billing tables and nothing else.
+// SECURITY: the service_role key bypasses RLS for every tenant. Only two
+// modules may import this file, as documented in AGENTS.md:
+//   - services/billingStore.js  — writes billing tables only
+//   - services/adminStore.js    — reads barbershop/billing data for the admin panel
 let adminClient = null
 
 export function getAdminClient() {

@@ -13,7 +13,11 @@ import ProfileRoute from './routes/ProfileRoute'
 import SetupRoute from './routes/SetupRoute'
 import ProductsRoute from './routes/ProductsRoute'
 import SubscriptionRoute from './routes/SubscriptionRoute.jsx'
+import AdminRoute from './routes/AdminRoute.jsx'
 import DashboardLayout from './components/layout/DashboardLayout.jsx'
+
+const AdminBarbershops = lazy(() => import('./pages/Admin/Barbershops'))
+const AdminBarbershopDetail = lazy(() => import('./pages/Admin/Barbershops/Detail.jsx'))
 
 const Services = lazy(() => import('./pages/Dashboard/Services'))
 const WorkingHours = lazy(() => import('./pages/Dashboard/WorkingHours'))
@@ -47,6 +51,8 @@ function App() {
                 <Route path='business' element={<Settings />} />
                 <Route path='settings' element={<Settings />} />
             </Route>
+            <Route path='/admin/barbershops' element={<AdminRoute><AdminBarbershops /></AdminRoute>} />
+            <Route path='/admin/barbershops/:id' element={<AdminRoute><AdminBarbershopDetail /></AdminRoute>} />
         </Routes>
     )
 }

@@ -14,7 +14,9 @@ import financeRoutes from './routes/financeRoutes.js'
 import productRoutes from './routes/productRoutes.js'
 import dashboardRoutes from './routes/dashboardRoutes.js'
 import billingRoutes, { webhookRouter } from './routes/billingRoutes.js'
+import adminRoutes from './routes/adminRoutes.js'
 import requireSubscription from './middlewares/requireSubscription.js'
+import adminAuthMiddleware from './middlewares/adminAuthMiddleware.js'
 import { getBillingAccess } from './services/billingAccessService.js'
 
 const app = express()
@@ -92,6 +94,8 @@ app.use(authMiddleware, requireSubscription, customerRoutes)
 app.use(authMiddleware, requireSubscription, financeRoutes)
 app.use(authMiddleware, requireSubscription, productRoutes)
 app.use(authMiddleware, requireSubscription, dashboardRoutes)
+
+app.use(authMiddleware, adminAuthMiddleware, adminRoutes)
 
 app.use((req, res) => {
     return res.status(404).json({ error: 'Rota não encontrada.', code: 'NOT_FOUND' })

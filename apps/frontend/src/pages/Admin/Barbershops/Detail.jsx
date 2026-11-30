@@ -1,0 +1,151 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { getBarbershop } from '../../../services/adminApi.js'
+import { getErrorMessage } from '../../../utils/dashboard.js'
+import { formatDateOnly } from '../../../utils/billing.js'
+import '../admin.css'
+
+const STATUS_LABEL = {
+    active: 'Ativa',
+    pending: 'Pendente',
+    past_due: 'Inadimplente',
+    canceled: 'Cancelada',
+    exempt: 'Isenta',
+}
+
+const STATUS_CLASS = {
+    active: 'admin-badge--active',
+    pending: 'admin-badge--pending',
+    past_due: 'admin-badge--past-due',
+    canceled: 'admin-badge--canceled',
+    exempt: 'admin-badge--exempt',
+}
+
+function StatusBadge({ status }) {
+    return (
+        <span className={`admin-badge ${STATUS_CLASS[status] ?? ''}`}>
+            {STATUS_LABEL[status] ?? status ?? '—'}
+        </span>
+    )
+}
+
+function InfoRow({ label, children }) {
+    return (
+        <div className="admin-info-row">
+            <dt>{label}</dt>
+            <dd>{children ?? '—'}</dd>
+        </div>
+    )
+}
+
+export default function AdminBarbershopDetail() {
+    const { id } = useParams()
+    const [barbershop, setBarbershop] = useState(null)
+    const [events, setEvents] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState('')
+
+    useEffect(() => {
+        let active = true
+        getBarbershop(id)
+            .then(({ barbershop: shop, events: evts }) => {
+                if (active) {
+                    setBarbershop(shop)
+                    setEvents(evts ?? [])
+                    setError('')
+                }
+            })
+            .catch((err) => { if (active) setError(getErrorMessage(err, 'Não foi possível carregar a barbearia.')) })
+            .finally(() => { if (active) setLoading(false) })
+        return () => { active = false }
+    }, [id])
+
+    if (loading) {
+        return (
+            <div className="admin-page">
+                <p className="admin-page__loading" role="status">Carregando…</p>
+            </div>
+        )
+    }
+
+    if (error) {
+        return (
+            <div className="admin-page">
+                <Link to="/admin/barbershops" className="admin-back">← Barbearias</Link>
+                <p className="admin-feedback admin-feedback--error" role="alert">{error}</p>
+            </div>
+        )
+    }
+
+    const sub = barbershop?.billing_subscriptions
+
+    return (
+        <div className="admin-page">
+            <Link to="/admin/barbershops" className="admin-back">← Barbearias</Link>
+
+            <header className="admin-page__header">
+                <h1>{barbershop.name}</h1>
+                <p className="admin-page__slug">/{barbershop.slug}</p>
+            </header>
+
+            <div className="admin-grid">
+                <section className="admin-panel" aria-labelledby="shop-info-heading">
+                    <h2 id="shop-info-heading" className="admin-panel__heading">Dados da barbearia</h2>
+                    <dl className="admin-info">
+                        <InfoRow label="ID">{barbershop.id}</InfoRow>
+                        <InfoRow label="Slug">{barbershop.slug}</InfoRow>
+                        <InfoRow label="Cadastro">{formatDateOnly(barbershop.created_at)}</InfoRow>
+                        <InfoRow label="Vende produtos">{barbershop.sells_products ? 'Sim' : 'Não'}</InfoRow>
+                    </dl>
+                </section>
+
+                <section className="admin-panel" aria-labelledby="billing-info-heading">
+                    <h2 id="billing-info-heading" className="admin-panel__heading">Assinatura</h2>
+                    {sub ? (
+                        <dl className="admin-info">
+                            <InfoRow label="Status">
+                                <StatusBadge status={sub.status} />
+                            </InfoRow>
+                            <InfoRow label="Tipo">{sub.billing_type ?? '—'}</InfoRow>
+                            <InfoRow label="Fim do período">{formatDateOnly(sub.current_period_end)}</InfoRow>
+                            <InfoRow label="Cancelamento">{formatDateOnly(sub.canceled_at)}</InfoRow>
+                            <InfoRow label="ID Asaas cliente">{sub.asaas_customer_id ?? '—'}</InfoRow>
+                            <InfoRow label="ID Asaas assinatura">{sub.asaas_subscription_id ?? '—'}</InfoRow>
+                        </dl>
+                    ) : (
+                        <p className="admin-muted">Sem assinatura cadastrada.</p>
+                    )}
+                </section>
+            </div>
+
+            <section className="admin-panel" aria-labelledby="events-heading">
+                <h2 id="events-heading" className="admin-panel__heading">
+                    Histórico de eventos de cobrança
+                    <span className="admin-panel__count">{events.length}</span>
+                </h2>
+                {events.length === 0 ? (
+                    <p className="admin-muted">Nenhum evento registrado.</p>
+                ) : (
+                    <table className="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Evento</th>
+                                <th>Pagamento Asaas</th>
+                                <th>Data</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {events.map((evt) => (
+                                <tr key={evt.id}>
+                                    <td>{evt.event}</td>
+                                    <td className="admin-table__slug">{evt.asaas_payment_id ?? '—'}</td>
+                                    <td className="admin-table__date">{formatDateOnly(evt.created_at)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </section>
+        </div>
+    )
+}
