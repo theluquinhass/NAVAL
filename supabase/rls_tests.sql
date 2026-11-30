@@ -194,6 +194,12 @@ update public.billing_subscriptions
    set status = 'active', asaas_subscription_id = 'sub_a', current_period_end = current_date + 20
  where barbershop_id = 'aaaaaaaa-0000-4000-8000-000000000001';
 
+-- Tenant data is behind the subscription (RESTRICTIVE policies), so B starts
+-- exempt for the isolation tests below; the billing section blocks it again.
+update public.billing_subscriptions
+   set status = 'exempt'
+ where barbershop_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+
 -- ---------------------------------------------------------------------------
 -- SELECT policies: each tenant sees only its own rows; anon sees none except
 -- the explicit public policies (services and working hours).
@@ -889,6 +895,214 @@ select rls_test.expect_blocked(
              'confirmed'
         from rls_test.ctx c$$,
     null::uuid, '42501');
+
+-- ---------------------------------------------------------------------------
+-- Paywall in the database (202611300001): B is 'pending' here, A is 'active'.
+-- A blocked owner calling PostgREST directly gets nothing from tenant tables
+-- and SECURITY DEFINER RPCs fail with SQLSTATE PT402 (SUBSCRIPTION_REQUIRED).
+-- ---------------------------------------------------------------------------
+
+set local role authenticated;
+
+-- (a) Owner without access: reads return nothing...
+select rls_test.expect_visible('sem assinatura: services / B', 'public.services', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: working hours / B', 'public.barbershop_working_hours', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: customers / B', 'public.customers', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: appointments / B', 'public.appointments', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: customer_reminders / B', 'public.customer_reminders', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: payments / B', 'public.payments', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: refunds / B', 'public.payment_refunds', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: expenses / B', 'public.expenses', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: expense categories / B', 'public.expense_categories', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: products / B', 'public.products', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: movements / B', 'public.inventory_movements', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: sales / B', 'public.sales', '22222222-2222-4222-8222-222222222222', 0);
+select rls_test.expect_visible('sem assinatura: sale items / B', 'public.sale_items', '22222222-2222-4222-8222-222222222222', 0);
+
+-- ...writes are rejected or affect nothing...
+select rls_test.expect_blocked('sem assinatura: insert services / B',
+    $$insert into public.services (profile_id, name, price, duration)
+      values ('bbbbbbbb-0000-4000-8000-000000000002', 'Grátis', 10, 30)$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+select rls_test.expect_blocked('sem assinatura: insert expense category / B',
+    $$insert into public.expense_categories (profile_id, name)
+      values ('bbbbbbbb-0000-4000-8000-000000000002', 'Grátis')$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+select rls_test.expect_blocked('sem assinatura: insert appointment (dono) / B',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'bbbbbbbb-0000-4000-8000-000000000002',
+             'cccccccc-0000-4000-8000-000000000002', 'Grátis', '+55 85 92222-1234',
+             (c.test_date + interval '3 day' + time '13:00') at time zone 'America/Fortaleza',
+             (c.test_date + interval '3 day' + time '13:30') at time zone 'America/Fortaleza',
+             'confirmed'
+        from rls_test.ctx c$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+select rls_test.expect_untouched('sem assinatura: update services / B',
+    $$update public.services set price = 1 where profile_id = 'bbbbbbbb-0000-4000-8000-000000000002'$$,
+    '22222222-2222-4222-8222-222222222222');
+select rls_test.expect_untouched('sem assinatura: delete expense categories / B',
+    $$delete from public.expense_categories where profile_id = 'bbbbbbbb-0000-4000-8000-000000000002'$$,
+    '22222222-2222-4222-8222-222222222222');
+select rls_test.expect_blocked('sem assinatura: replace_barbershop_working_hours / B',
+    $$select * from public.replace_barbershop_working_hours(
+        'bbbbbbbb-0000-4000-8000-000000000002',
+        '[{"day_of_week": 1, "period_index": 0, "opens_at": "08:00", "closes_at": "12:00"}]'::jsonb)$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+
+-- ...and SECURITY DEFINER RPCs refuse with PT402.
+select rls_test.expect_blocked('sem assinatura: products_list_catalog / B',
+    $$select * from public.products_list_catalog()$$,
+    '22222222-2222-4222-8222-222222222222', 'PT402');
+select rls_test.expect_blocked('sem assinatura: products_create_product / B',
+    $$select public.products_create_product('Grátis', null, 10, 5, null, 0)$$,
+    '22222222-2222-4222-8222-222222222222', 'PT402');
+select rls_test.expect_blocked('sem assinatura: products_record_movement / B',
+    $$select public.products_record_movement(
+        'dddddddd-0000-4000-8000-000000000002', 'entry', 1, 1::smallint, 'compra', null::text)$$,
+    '22222222-2222-4222-8222-222222222222', 'PT402');
+select rls_test.expect_blocked('sem assinatura: products_create_sale / B',
+    $$select public.products_create_sale(
+        jsonb_build_array(jsonb_build_object(
+          'productId', 'dddddddd-0000-4000-8000-000000000002', 'quantity', 1)),
+        'pix', now(), null, null)$$,
+    '22222222-2222-4222-8222-222222222222', 'PT402');
+select rls_test.expect_blocked('sem assinatura: finance_period_totals / B',
+    $$select public.finance_period_totals(
+        'bbbbbbbb-0000-4000-8000-000000000002', now() - interval '1 day', now() + interval '1 day')$$,
+    '22222222-2222-4222-8222-222222222222', 'PT402');
+select rls_test.expect_blocked('sem assinatura: products_finance_period_totals / B',
+    $$select public.products_finance_period_totals(
+        'bbbbbbbb-0000-4000-8000-000000000002', now() - interval '1 day', now() + interval '1 day')$$,
+    '22222222-2222-4222-8222-222222222222', 'PT402');
+-- Another tenant's id still answers "not found", never leaks access state.
+select rls_test.expect_blocked('sem assinatura: finance_period_totals / outro tenant',
+    $$select public.finance_period_totals(
+        'aaaaaaaa-0000-4000-8000-000000000001', now() - interval '1 day', now() + interval '1 day')$$,
+    '22222222-2222-4222-8222-222222222222', 'P0002');
+select rls_test.expect_blocked('billing_require_access não é RPC',
+    $$select public.billing_require_access('bbbbbbbb-0000-4000-8000-000000000002')$$,
+    '22222222-2222-4222-8222-222222222222', '42501');
+
+-- (c) A blocked owner keeps the profile and the billing status.
+select rls_test.expect_visible('sem assinatura: barbershops / B', 'public.barbershops', '22222222-2222-4222-8222-222222222222', 1);
+select rls_test.expect_visible('sem assinatura: billing_subscriptions / B', 'public.billing_subscriptions', '22222222-2222-4222-8222-222222222222', 1);
+do $$
+declare v_row record; v_updated bigint;
+begin
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    select * into v_row from public.billing_owner_status();
+    if v_row.status <> 'pending' or v_row.has_access then
+        raise exception 'FALHOU billing_owner_status sem assinatura: %', row_to_json(v_row);
+    end if;
+    if public.billing_caller_has_access() then
+        raise exception 'FALHOU billing_caller_has_access deveria ser false para B';
+    end if;
+    update public.barbershops set name = 'Naval B (bloqueada)'
+     where id = 'bbbbbbbb-0000-4000-8000-000000000002';
+    get diagnostics v_updated = row_count;
+    if v_updated <> 1 then
+        raise exception 'FALHOU dono bloqueado atualiza o perfil: %', v_updated;
+    end if;
+    raise notice 'OK dono sem assinatura lê/atualiza perfil e vê o status da assinatura';
+end $$;
+
+-- (b) Owners with access keep working: A is 'active'.
+do $$
+declare v_count bigint; v_totals jsonb;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    if not public.billing_caller_has_access() then
+        raise exception 'FALHOU billing_caller_has_access deveria ser true para A';
+    end if;
+    select count(*) into v_count from public.services;
+    if v_count < 2 then raise exception 'FALHOU services A com assinatura ativa: %', v_count; end if;
+    select count(*) into v_count from public.appointments;
+    if v_count < 1 then raise exception 'FALHOU appointments A com assinatura ativa: %', v_count; end if;
+    select count(*) into v_count from public.products_list_catalog();
+    if v_count < 1 then raise exception 'FALHOU products_list_catalog A: %', v_count; end if;
+    select public.finance_period_totals('aaaaaaaa-0000-4000-8000-000000000001',
+        now() - interval '1 day', now() + interval '1 day') into v_totals;
+    if v_totals is null then raise exception 'FALHOU finance_period_totals A'; end if;
+    insert into public.expense_categories (profile_id, name)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'Categoria paga A');
+    raise notice 'OK dono com assinatura ativa usa tabelas e RPCs';
+end $$;
+
+-- ...and 'exempt' unlocks B again.
+set local role postgres;
+update public.billing_subscriptions set status = 'exempt' where barbershop_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set local role authenticated;
+select rls_test.expect_visible('isenta: services / B', 'public.services', '22222222-2222-4222-8222-222222222222', 1);
+do $$
+declare v_count bigint;
+begin
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    select count(*) into v_count from public.products_list_catalog();
+    if v_count <> 1 then raise exception 'FALHOU products_list_catalog B isenta: %', v_count; end if;
+    perform public.products_finance_period_totals('bbbbbbbb-0000-4000-8000-000000000002',
+        now() - interval '1 day', now() + interval '1 day');
+    raise notice 'OK barbearia isenta volta a usar o painel';
+end $$;
+set local role postgres;
+update public.billing_subscriptions set status = 'pending' where barbershop_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+
+-- (d) anon public booking is unchanged by the authenticated-only paywall.
+set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
+select rls_test.expect_visible('anon services (paywall não afeta)', 'public.services', null::uuid, 3);
+select rls_test.expect_visible('anon working hours (paywall não afeta)', 'public.barbershop_working_hours', null::uuid, 14);
+do $$
+declare v_count bigint; v_date text;
+begin
+    select test_date::text into v_date from rls_test.ctx;
+    select count(*) into v_count from public.get_public_busy_times('naval-a', v_date);
+    if v_count < 1 then raise exception 'FALHOU anon get_public_busy_times A: %', v_count; end if;
+    raise notice 'OK anon get_public_busy_times segue funcionando (%)', v_count;
+end $$;
+insert into public.appointments
+    (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+select 'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
+       'cccccccc-0000-4000-8000-000000000001'::uuid,
+       'Público 2', '+55 85 96666-1234',
+       (c.test_date + interval '4 day' + time '13:00') at time zone 'America/Fortaleza',
+       (c.test_date + interval '4 day' + time '13:30') at time zone 'America/Fortaleza',
+       'confirmed'
+  from rls_test.ctx c;
+select 'OK anon segue agendando em barbearia com assinatura' as resultado;
+select rls_test.expect_blocked('anon billing_caller_has_access',
+    $$select public.billing_caller_has_access()$$, null::uuid, '42501');
+
+-- Length limits on public booking fields (same as the API: 100 / 25).
+select rls_test.expect_blocked('anon appointment insert / nome > 100',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'aaaaaaaa-0000-4000-8000-000000000001',
+             'cccccccc-0000-4000-8000-000000000001', repeat('N', 101), '+55 85 97777-1234',
+             (c.test_date + interval '5 day' + time '13:00') at time zone 'America/Fortaleza',
+             (c.test_date + interval '5 day' + time '13:30') at time zone 'America/Fortaleza',
+             'confirmed'
+        from rls_test.ctx c$$,
+    null::uuid, '23514');
+select rls_test.expect_blocked('anon appointment insert / telefone > 25',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'aaaaaaaa-0000-4000-8000-000000000001',
+             'cccccccc-0000-4000-8000-000000000001', 'Público 3', '+55 85 97777-1234 ramal 12345',
+             (c.test_date + interval '5 day' + time '14:00') at time zone 'America/Fortaleza',
+             (c.test_date + interval '5 day' + time '14:30') at time zone 'America/Fortaleza',
+             'confirmed'
+        from rls_test.ctx c$$,
+    null::uuid, '23514');
+
+set local role postgres;
+do $$
+begin
+    if to_regprocedure('public.get_public_busy_times(uuid, timestamptz, timestamptz)') is not null then
+        raise exception 'FALHOU sobrecarga legada get_public_busy_times(uuid, ...) ainda existe';
+    end if;
+    raise notice 'OK get_public_busy_times(uuid, ...) legado removido';
+end $$;
 
 -- The backend billing module (billingStore.js) uses the service_role key.
 -- Recent Supabase projects grant nothing to service_role by default, so the

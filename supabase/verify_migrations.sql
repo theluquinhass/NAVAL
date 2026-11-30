@@ -36,7 +36,7 @@ indexes_ as (
        and c.relkind = 'i'
 ),
 policies_ as (
-    select tablename, policyname
+    select tablename, policyname, permissive, roles, qual, with_check
       from pg_policies
      where schemaname = 'public'
 ),
@@ -73,7 +73,13 @@ functions_ as (
            'products_finance_period_totals',
            'finance_validate_refund',
            'products_authenticated_profile_id',
-           'get_public_busy_times'
+           'get_public_busy_times',
+           'customer_return_statuses',
+           'billing_has_access',
+           'billing_owner_status',
+           'billing_create_pending_subscription',
+           'billing_require_access',
+           'billing_caller_has_access'
        )
 ),
 markers as (
@@ -258,7 +264,113 @@ markers as (
              where proname = 'get_public_busy_times'
                and args like 'p_profile_id uuid%'
         )
-            as m202611250015
+            as m202611250015,
+
+        -- 202611290001_appointment_no_show.sql
+        exists (
+            select 1 from constraints_
+             where tbl = 'appointments'
+               and conname = 'appointments_status_check'
+               and def ilike '%no_show%'
+        )
+            as m202611290001,
+
+        -- 202611290002_customer_return_reminders.sql
+        exists (select 1 from tables_ where relname = 'customer_reminders')
+        and (select count(*) from columns_
+              where (table_name = 'barbershops'
+                     and column_name in ('return_interval_days', 'reminder_template'))
+                 or (table_name = 'customers' and column_name = 'reminders_opt_out')) = 3
+        and exists (select 1 from functions_ where proname = 'customer_return_statuses')
+            as m202611290002,
+
+        -- 202611290003_revoke_rls_auto_enable_execute.sql
+        -- (the platform function may not exist; then there is nothing to revoke)
+        case
+            when to_regprocedure('public.rls_auto_enable()') is null then true
+            else not has_function_privilege('anon', 'public.rls_auto_enable()', 'execute')
+             and not has_function_privilege('authenticated', 'public.rls_auto_enable()', 'execute')
+        end
+            as m202611290003,
+
+        -- 202611290004_billing_subscriptions.sql
+        (select count(*) from tables_
+          where relname in ('billing_subscriptions', 'billing_events')) = 2
+        and (select count(*) from functions_
+              where proname in ('billing_has_access', 'billing_owner_status',
+                                'billing_create_pending_subscription')) = 3
+        and exists (
+            select 1 from triggers_
+             where tbl = 'barbershops' and tgname = 'barbershops_create_billing_subscription'
+        )
+        and exists (
+            select 1 from policies_
+             where tablename = 'appointments'
+               and policyname = 'Public can create confirmed appointments'
+               and with_check ilike '%billing_has_access%'
+        )
+            as m202611290004,
+
+        -- 202611290005_grant_billing_to_service_role.sql
+        has_table_privilege('service_role', 'public.billing_subscriptions', 'select')
+        and has_table_privilege('service_role', 'public.billing_subscriptions', 'update')
+        and has_table_privilege('service_role', 'public.billing_events', 'select')
+        and has_table_privilege('service_role', 'public.billing_events', 'insert')
+            as m202611290005,
+
+        -- 202611290006_billing_checkout_reactivation.sql
+        exists (
+            select 1 from columns_
+             where table_name = 'billing_subscriptions' and column_name = 'asaas_checkout_id'
+        )
+            as m202611290006,
+
+        -- 202611290007_grant_barbershops_read_to_service_role.sql
+        has_table_privilege('service_role', 'public.barbershops', 'select')
+            as m202611290007,
+
+        -- 202611300001_subscription_enforcement.sql
+        (select count(*) from policies_
+          where policyname = 'Subscription required for panel data'
+            and permissive = 'RESTRICTIVE'
+            and roles = array['authenticated']::name[]
+            and qual ilike '%billing_caller_has_access%'
+            and with_check ilike '%billing_caller_has_access%'
+            and tablename in (
+                'services', 'barbershop_working_hours', 'appointments', 'customers',
+                'customer_reminders', 'payments', 'payment_refunds', 'expenses',
+                'expense_categories', 'products', 'inventory_movements', 'sales',
+                'sale_items'
+            )) = 13
+        and not exists (
+            select 1 from policies_
+             where policyname = 'Subscription required for panel data'
+               and tablename in ('barbershops', 'billing_subscriptions', 'billing_events')
+        )
+        and exists (
+            select 1 from functions_
+             where proname = 'billing_require_access' and def ilike '%PT402%'
+        )
+        and exists (select 1 from functions_ where proname = 'billing_caller_has_access')
+        and case
+                when to_regprocedure('public.billing_require_access(uuid)') is null then false
+                else not has_function_privilege('authenticated', 'public.billing_require_access(uuid)', 'execute')
+            end
+        and (select count(*) from functions_
+              where proname in ('products_authenticated_profile_id',
+                                'finance_period_totals',
+                                'products_finance_period_totals')
+                and def ilike '%billing_require_access%') = 3
+        and (select count(*) from constraints_
+              where tbl = 'appointments'
+                and conname in ('appointments_customer_name_length_check',
+                                'appointments_customer_phone_length_check')) = 2
+        and not exists (
+            select 1 from functions_
+             where proname = 'get_public_busy_times'
+               and args like 'p_profile_id uuid%'
+        )
+            as m202611300001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -279,7 +391,15 @@ expected(version, file_name, applied) as (
         ('202611250012', '202611250012_stock_entry_expenses.sql', (select m202611250012 from markers)),
         ('202611250013', '202611250013_barbershop_sells_products.sql', (select m202611250013 from markers)),
         ('202611250014', '202611250014_finance_safety.sql', (select m202611250014 from markers)),
-        ('202611250015', '202611250015_product_safety.sql', (select m202611250015 from markers))
+        ('202611250015', '202611250015_product_safety.sql', (select m202611250015 from markers)),
+        ('202611290001', '202611290001_appointment_no_show.sql', (select m202611290001 from markers)),
+        ('202611290002', '202611290002_customer_return_reminders.sql', (select m202611290002 from markers)),
+        ('202611290003', '202611290003_revoke_rls_auto_enable_execute.sql', (select m202611290003 from markers)),
+        ('202611290004', '202611290004_billing_subscriptions.sql', (select m202611290004 from markers)),
+        ('202611290005', '202611290005_grant_billing_to_service_role.sql', (select m202611290005 from markers)),
+        ('202611290006', '202611290006_billing_checkout_reactivation.sql', (select m202611290006 from markers)),
+        ('202611290007', '202611290007_grant_barbershops_read_to_service_role.sql', (select m202611290007 from markers)),
+        ('202611300001', '202611300001_subscription_enforcement.sql', (select m202611300001 from markers))
     ) as v(version, file_name, applied)
 )
 select
