@@ -6,6 +6,7 @@ const SHOP_2 = 'bbbbbbbb-0000-4000-8000-000000000002'
 
 let adminDbState
 let supabaseGetUserResult = { data: { user: null }, error: new Error('not set') }
+const dbWrites = []
 
 // Must be mocked before any import that transitively requires @supabase/supabase-js
 mock.module('../src/config/supabase.js', {
@@ -25,10 +26,16 @@ function makeAdminClient() {
         from(table) {
             const builder = {
                 _filters: {},
+                _patch: null,
                 select() { return this },
                 eq(col, val) { this._filters[col] = val; return this },
                 order() { return this },
                 limit() { return this },
+                update(patch) { this._patch = patch; return this },
+                insert(row) {
+                    dbWrites.push({ op: 'insert', table, row })
+                    return { error: null }
+                },
                 async maybeSingle() {
                     const rows = adminDbState[table] ?? []
                     const filters = this._filters
@@ -36,6 +43,11 @@ function makeAdminClient() {
                     return { data: row ?? null, error: null }
                 },
                 then(resolve) {
+                    if (this._patch) {
+                        dbWrites.push({ op: 'update', table, patch: this._patch, filters: this._filters })
+                        resolve({ error: null })
+                        return
+                    }
                     const rows = adminDbState[table] ?? []
                     const filters = this._filters
                     const result = Object.keys(filters).length
@@ -54,9 +66,9 @@ mock.module('../src/config/supabaseAdmin.js', {
 })
 
 const [
-    { listBarbershops, getBarbershopDetail, listBillingEvents },
+    { listBarbershops, getBarbershopDetail, listBillingEvents, patchBillingStatus },
     { default: adminAuthMiddleware },
-    { handleListBarbershops, handleGetBarbershop }
+    { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus }
 ] = await Promise.all([
     import('../src/services/adminStore.js'),
     import('../src/middlewares/adminAuthMiddleware.js'),
@@ -216,4 +228,55 @@ test('handleGetBarbershop returns 200 with barbershop and events', async () => {
     assert.equal(res._status, 200)
     assert.equal(res._body.barbershop.id, SHOP_1)
     assert.ok(Array.isArray(res._body.events))
+})
+
+// --- patchBillingStatus ---
+
+test('patchBillingStatus records an update write', async () => {
+    dbWrites.length = 0
+    adminDbState = { barbershops: barbershopRows, billing_events: billingEventRows }
+    await patchBillingStatus(SHOP_1, 'canceled')
+    const update = dbWrites.find(w => w.op === 'update' && w.table === 'billing_subscriptions')
+    assert.ok(update, 'should record an update write')
+    assert.deepEqual(update.patch, { status: 'canceled' })
+    assert.equal(update.filters.barbershop_id, SHOP_1)
+})
+
+// --- handleUpdateBillingStatus ---
+
+test('handleUpdateBillingStatus returns 400 for invalid uuid', async () => {
+    const req = { params: { id: 'not-a-uuid' }, body: { status: 'active' } }
+    const res = makeRes()
+    await handleUpdateBillingStatus(req, res)
+    assert.equal(res._status, 400)
+    assert.equal(res._body.code, 'INVALID_ID')
+})
+
+test('handleUpdateBillingStatus returns 400 for invalid status', async () => {
+    const req = { params: { id: SHOP_1 }, body: { status: 'pending' } }
+    const res = makeRes()
+    await handleUpdateBillingStatus(req, res)
+    assert.equal(res._status, 400)
+    assert.equal(res._body.code, 'INVALID_STATUS')
+})
+
+test('handleUpdateBillingStatus returns 200 with updated data', async () => {
+    dbWrites.length = 0
+    adminDbState = { barbershops: barbershopRows, billing_events: billingEventRows }
+    const req = { params: { id: SHOP_1 }, body: { status: 'exempt' } }
+    const res = makeRes()
+    await handleUpdateBillingStatus(req, res)
+    assert.equal(res._status, 200)
+    assert.ok(res._body.barbershop)
+    assert.ok(Array.isArray(res._body.events))
+})
+
+test('handleUpdateBillingStatus returns 404 when barbershop not found after update', async () => {
+    dbWrites.length = 0
+    adminDbState = { barbershops: [], billing_events: [] }
+    const req = { params: { id: SHOP_1 }, body: { status: 'active' } }
+    const res = makeRes()
+    await handleUpdateBillingStatus(req, res)
+    assert.equal(res._status, 404)
+    assert.equal(res._body.code, 'BARBERSHOP_NOT_FOUND')
 })

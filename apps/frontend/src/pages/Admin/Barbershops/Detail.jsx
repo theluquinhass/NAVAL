@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getBarbershop } from '../../../services/adminApi.js'
+import { getBarbershop, updateBillingStatus } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
 import { formatDateOnly } from '../../../utils/billing.js'
 import '../admin.css'
+
+const ACTIONS = [
+    { status: 'active',   label: 'Marcar ativa',        variant: 'success' },
+    { status: 'exempt',   label: 'Marcar isenta',        variant: 'neutral' },
+    { status: 'past_due', label: 'Marcar inadimplente',  variant: 'warning' },
+    { status: 'canceled', label: 'Cancelar assinatura',  variant: 'danger' },
+]
 
 const STATUS_LABEL = {
     active: 'Ativa',
@@ -44,6 +51,9 @@ export default function AdminBarbershopDetail() {
     const [events, setEvents] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
+    const [actionError, setActionError] = useState('')
+    const [actionSuccess, setActionSuccess] = useState('')
+    const [pending, setPending] = useState(null)
 
     useEffect(() => {
         let active = true
@@ -59,6 +69,22 @@ export default function AdminBarbershopDetail() {
             .finally(() => { if (active) setLoading(false) })
         return () => { active = false }
     }, [id])
+
+    async function handleStatusChange(status) {
+        setPending(status)
+        setActionError('')
+        setActionSuccess('')
+        try {
+            const { barbershop: updated, events: updatedEvents } = await updateBillingStatus(id, status)
+            setBarbershop(updated)
+            setEvents(updatedEvents ?? [])
+            setActionSuccess(`Status alterado para "${STATUS_LABEL[status]}".`)
+        } catch (err) {
+            setActionError(getErrorMessage(err, 'Não foi possível alterar o status.'))
+        } finally {
+            setPending(null)
+        }
+    }
 
     if (loading) {
         return (
@@ -101,17 +127,38 @@ export default function AdminBarbershopDetail() {
 
                 <section className="admin-panel" aria-labelledby="billing-info-heading">
                     <h2 id="billing-info-heading" className="admin-panel__heading">Assinatura</h2>
+                    {actionSuccess && (
+                        <p className="admin-feedback admin-feedback--success" role="status">{actionSuccess}</p>
+                    )}
+                    {actionError && (
+                        <p className="admin-feedback admin-feedback--error" role="alert">{actionError}</p>
+                    )}
                     {sub ? (
-                        <dl className="admin-info">
-                            <InfoRow label="Status">
-                                <StatusBadge status={sub.status} />
-                            </InfoRow>
-                            <InfoRow label="Tipo">{sub.billing_type ?? '—'}</InfoRow>
-                            <InfoRow label="Fim do período">{formatDateOnly(sub.current_period_end)}</InfoRow>
-                            <InfoRow label="Cancelamento">{formatDateOnly(sub.canceled_at)}</InfoRow>
-                            <InfoRow label="ID Asaas cliente">{sub.asaas_customer_id ?? '—'}</InfoRow>
-                            <InfoRow label="ID Asaas assinatura">{sub.asaas_subscription_id ?? '—'}</InfoRow>
-                        </dl>
+                        <>
+                            <dl className="admin-info">
+                                <InfoRow label="Status">
+                                    <StatusBadge status={sub.status} />
+                                </InfoRow>
+                                <InfoRow label="Tipo">{sub.billing_type ?? '—'}</InfoRow>
+                                <InfoRow label="Fim do período">{formatDateOnly(sub.current_period_end)}</InfoRow>
+                                <InfoRow label="Cancelamento">{formatDateOnly(sub.canceled_at)}</InfoRow>
+                                <InfoRow label="ID Asaas cliente">{sub.asaas_customer_id ?? '—'}</InfoRow>
+                                <InfoRow label="ID Asaas assinatura">{sub.asaas_subscription_id ?? '—'}</InfoRow>
+                            </dl>
+                            <div className="admin-actions" role="group" aria-label="Alterar status da assinatura">
+                                {ACTIONS.filter((a) => a.status !== sub.status).map((action) => (
+                                    <button
+                                        key={action.status}
+                                        type="button"
+                                        className={`admin-action-btn admin-action-btn--${action.variant}`}
+                                        disabled={pending !== null}
+                                        onClick={() => handleStatusChange(action.status)}
+                                    >
+                                        {pending === action.status ? 'Aguarde…' : action.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </>
                     ) : (
                         <p className="admin-muted">Sem assinatura cadastrada.</p>
                     )}
