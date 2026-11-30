@@ -17,11 +17,19 @@ export default async function requireSubscription(req, res, next) {
         return res.status(500).json({ error: 'Não foi possível verificar sua assinatura.', code: 'BILLING_STATUS_FAILED' })
     }
 
-    if (access && !access.hasAccess) {
-        return res.status(402).json({
-            error: 'Sua assinatura do NAVAL está inativa. Regularize o pagamento para continuar.',
-            code: 'SUBSCRIPTION_REQUIRED'
-        })
-    }
+    if (access && !access.hasAccess) return respondSubscriptionRequired(res)
     return next()
+}
+
+export function respondSubscriptionRequired(res) {
+    return res.status(402).json({
+        error: 'Sua assinatura do NAVAL está inativa. Regularize o pagamento para continuar.',
+        code: 'SUBSCRIPTION_REQUIRED'
+    })
+}
+
+// The database enforces the same rule (migration 202611300001): its RPCs
+// raise SQLSTATE PT402. Services keep it in error.cause.
+export function isSubscriptionRequiredError(error) {
+    return error?.code === 'PT402' || error?.cause?.code === 'PT402'
 }

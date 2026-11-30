@@ -2,7 +2,7 @@ import { createUserClient } from '../config/supabase.js'
 import { getAsaasConfig, getCheckoutReturnUrl, isBillingConfigured } from '../config/billing.js'
 import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
-import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, updateSubscription } from './billingStore.js'
+import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceSubscriptionIfUnchanged, updateSubscription } from './billingStore.js'
 import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
@@ -151,9 +151,10 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
     const stillPaid = row.status === 'canceled' && row.current_period_end > today
     if (stillPaid && billingType === 'CREDIT_CARD') return startCardReactivation(asaas, row, ids, user.id)
 
-    // A pending checkout may be restarted (other payment method): drop the old
-    // subscription and any card checkout first so only one can ever charge.
-    if (row.status === 'pending' && ids.asaas_subscription_id) {
+    // Any previous subscription (pending restart, blocked past_due, expired
+    // active) is dropped before creating a new one so only one can ever
+    // charge the owner. Already deleted ones (canceled) answer 404, tolerated.
+    if (ids.asaas_subscription_id) {
         await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
     }
     if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
@@ -175,8 +176,14 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
         externalReference: barbershopId
     })
 
+    // Not saved here means NAVAL would never cancel it: undo it in Asaas so a
+    // retry or a concurrent checkout cannot leave extra subscriptions charging.
+    const undo = () => deleteRemoteSubscription(asaas, subscription.id).catch((undoError) => {
+        console.error('[billing] orphan Asaas subscription', subscription.id, undoError.message)
+    })
+    let saved
     try {
-        await updateSubscription(barbershopId, {
+        saved = await replaceSubscriptionIfUnchanged(barbershopId, ids.asaas_subscription_id ?? null, {
             status: stillPaid ? 'active' : 'pending',
             asaas_customer_id: customerId,
             asaas_subscription_id: subscription.id,
@@ -185,12 +192,12 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
             ...(ids.asaas_checkout_id ? { asaas_checkout_id: null } : {})
         })
     } catch (error) {
-        // Not saved here means NAVAL would never cancel it: undo it in Asaas
-        // so a retry cannot leave extra subscriptions charging the owner.
-        await deleteRemoteSubscription(asaas, subscription.id).catch((undoError) => {
-            console.error('[billing] orphan Asaas subscription', subscription.id, undoError.message)
-        })
+        await undo()
         throw error
+    }
+    if (!saved) {
+        await undo()
+        throw new Error('CHECKOUT_IN_PROGRESS')
     }
     clearBillingAccessCache(user.id)
 

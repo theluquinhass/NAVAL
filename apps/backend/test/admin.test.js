@@ -46,7 +46,9 @@ function makeAdminClient() {
                 then(resolve) {
                     if (this._patch) {
                         dbWrites.push({ op: 'update', table, patch: this._patch, filters: this._filters })
-                        resolve({ error: null })
+                        const filters = this._filters
+                        const updated = (adminDbState[table] ?? []).filter(r => Object.entries(filters).every(([k, v]) => r[k] === v))
+                        resolve({ data: updated, error: null })
                         return
                     }
                     const rows = adminDbState[table] ?? []
@@ -244,14 +246,47 @@ test('handleGetBarbershop returns 200 with barbershop and events', async () => {
 
 // --- patchBillingStatus ---
 
+const subscriptionRows = [
+    { barbershop_id: SHOP_1, status: 'pending', current_period_end: null, asaas_subscription_id: 'sub_1' }
+]
+
 test('patchBillingStatus records an update write', async () => {
     dbWrites.length = 0
-    adminDbState = { barbershops: barbershopRows, billing_events: billingEventRows }
+    adminDbState = { barbershops: barbershopRows, billing_events: billingEventRows, billing_subscriptions: subscriptionRows }
     await patchBillingStatus(SHOP_1, 'canceled')
     const update = dbWrites.find(w => w.op === 'update' && w.table === 'billing_subscriptions')
     assert.ok(update, 'should record an update write')
-    assert.deepEqual(update.patch, { status: 'canceled' })
+    assert.equal(update.patch.status, 'canceled')
+    assert.ok(update.patch.canceled_at)
     assert.equal(update.filters.barbershop_id, SHOP_1)
+})
+
+test('patchBillingStatus active on a pending row also grants a paid period, so access really opens', async () => {
+    dbWrites.length = 0
+    adminDbState = { billing_subscriptions: subscriptionRows, billing_events: [] }
+    await patchBillingStatus(SHOP_1, 'active')
+    const update = dbWrites.find(w => w.op === 'update')
+    assert.equal(update.patch.status, 'active')
+    assert.match(update.patch.current_period_end, /^\d{4}-\d{2}-\d{2}$/)
+})
+
+test('patchBillingStatus audit event is unique and linked to the subscription', async () => {
+    dbWrites.length = 0
+    adminDbState = { billing_subscriptions: subscriptionRows, billing_events: [] }
+    await patchBillingStatus(SHOP_1, 'exempt')
+    await patchBillingStatus(SHOP_1, 'exempt')
+    const audits = dbWrites.filter(w => w.op === 'insert' && w.table === 'billing_events').map(w => w.row)
+    assert.equal(audits.length, 2)
+    assert.notEqual(audits[0].id, audits[1].id)
+    assert.equal(audits[0].asaas_subscription_id, 'sub_1')
+    assert.equal(audits[0].event, 'ADMIN_STATUS_CHANGED_TO_EXEMPT')
+})
+
+test('patchBillingStatus on an unknown barbershop writes nothing and reports not found', async () => {
+    dbWrites.length = 0
+    adminDbState = { billing_subscriptions: [], billing_events: [] }
+    await assert.rejects(patchBillingStatus(SHOP_1, 'active'), { message: 'BARBERSHOP_NOT_FOUND' })
+    assert.equal(dbWrites.length, 0)
 })
 
 // --- handleUpdateBillingStatus ---
@@ -274,7 +309,7 @@ test('handleUpdateBillingStatus returns 400 for invalid status', async () => {
 
 test('handleUpdateBillingStatus returns 200 with updated data', async () => {
     dbWrites.length = 0
-    adminDbState = { barbershops: barbershopRows, billing_events: billingEventRows }
+    adminDbState = { barbershops: barbershopRows, billing_events: billingEventRows, billing_subscriptions: subscriptionRows }
     const req = { params: { id: SHOP_1 }, body: { status: 'exempt' } }
     const res = makeRes()
     await handleUpdateBillingStatus(req, res)
@@ -283,12 +318,13 @@ test('handleUpdateBillingStatus returns 200 with updated data', async () => {
     assert.ok(Array.isArray(res._body.events))
 })
 
-test('handleUpdateBillingStatus returns 404 when barbershop not found after update', async () => {
+test('handleUpdateBillingStatus returns 404 without writing when the barbershop does not exist', async () => {
     dbWrites.length = 0
-    adminDbState = { barbershops: [], billing_events: [] }
+    adminDbState = { barbershops: [], billing_events: [], billing_subscriptions: [] }
     const req = { params: { id: SHOP_1 }, body: { status: 'active' } }
     const res = makeRes()
     await handleUpdateBillingStatus(req, res)
     assert.equal(res._status, 404)
     assert.equal(res._body.code, 'BARBERSHOP_NOT_FOUND')
+    assert.equal(dbWrites.length, 0)
 })

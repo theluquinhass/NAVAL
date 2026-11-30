@@ -70,7 +70,9 @@ export async function deleteService(serviceId, token, userId) {
         .select('id')
         .maybeSingle()
 
-    if (error) throw new Error('SERVICE_DELETE_FAILED')
+    // appointments.service_id is on delete restrict: booked services stay.
+    if (error?.code === '23503') throw new Error('SERVICE_IN_USE', { cause: error })
+    if (error) throw new Error('SERVICE_DELETE_FAILED', { cause: error })
     if (!data) throw new Error('SERVICE_NOT_FOUND')
     return data
 }

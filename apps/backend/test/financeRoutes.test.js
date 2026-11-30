@@ -244,3 +244,13 @@ test('only allows configured CORS origins', async () => {
         code: 'CORS_ORIGIN_NOT_ALLOWED'
     })
 })
+
+test('database refusing for missing subscription (PT402) answers 402 on finance, not 500', async () => {
+    reset()
+    implementation = { getFinanceSummary: () => { throw new Error('FINANCE_SUMMARY_FAILED', { cause: { code: 'PT402', message: 'SUBSCRIPTION_REQUIRED' } }) } }
+    const from = encodeURIComponent('2026-11-01T00:00:00-03:00')
+    const to = encodeURIComponent('2026-12-01T00:00:00-03:00')
+    const response = await request(`/finance/summary?from=${from}&to=${to}`)
+    assert.equal(response.status, 402)
+    assert.equal((await response.json()).code, 'SUBSCRIPTION_REQUIRED')
+})

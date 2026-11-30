@@ -21,6 +21,7 @@ import {
     validateRefundPayload
 } from '../validation/financeValidation.js'
 import { validatePagination } from '../validation/shared.js'
+import { isSubscriptionRequiredError, respondSubscriptionRequired } from '../middlewares/requireSubscription.js'
 
 const NOT_FOUND_CODES = new Set([
     'APPOINTMENT_NOT_FOUND',
@@ -40,6 +41,7 @@ const CONFLICT_MESSAGES = {
 
 function handleFinanceError(error, res, action) {
     const message = error.message
+    if (isSubscriptionRequiredError(error)) return respondSubscriptionRequired(res)
     if (message === 'BARBERSHOP_NOT_FOUND') {
         return res.status(404).json({ error: 'Perfil da barbearia não encontrado.', code: message })
     }

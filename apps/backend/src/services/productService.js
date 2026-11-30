@@ -110,6 +110,8 @@ export async function setProductActive(token, userId, productId, isActive) {
 export async function deleteProduct(token, userId, productId) {
     const { supabase } = await getContext(token, userId)
     const { data, error } = await supabase.rpc('products_delete_product', { p_id: productId })
+    // sale_items / inventory_movements reference the product (on delete restrict).
+    if (error?.code === '23503') throw new Error('PRODUCT_DELETE_HAS_HISTORY', { cause: error })
     if (error) {
         throwRpcError(error, {
             failed: 'PRODUCT_DELETE_FAILED',

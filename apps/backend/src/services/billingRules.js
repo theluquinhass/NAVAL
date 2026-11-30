@@ -46,6 +46,24 @@ export function nextStateForEvent(row, event) {
     return null
 }
 
+/**
+ * Columns an admin status override writes. 'active' must really open access:
+ * billing_has_access() needs current_period_end, so a row without a running
+ * paid period gets one month from today (never shortened).
+ * @param {{ current_period_end?: string|null }} row
+ * @param {'active'|'past_due'|'canceled'|'exempt'} status
+ * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
+ * @param {string} [nowIso] timestamp for canceled_at
+ */
+export function adminStatusPatch(row, status, today, nowIso = new Date().toISOString()) {
+    if (status === 'active') {
+        const running = row.current_period_end && row.current_period_end > today
+        return { status, current_period_end: running ? row.current_period_end : addOneMonth(today), canceled_at: null }
+    }
+    if (status === 'canceled') return { status, canceled_at: nowIso }
+    return { status }
+}
+
 // Asaas payment status -> the webhook event that would have announced it.
 const PAID_PAYMENT_EVENTS = {
     CONFIRMED: 'PAYMENT_CONFIRMED',

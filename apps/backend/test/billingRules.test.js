@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOneMonth, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
+import { addOneMonth, adminStatusPatch, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
 import { isValidCnpj, isValidCpf, validateCheckoutPayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
 
 test('addOneMonth respeita o fim do mês', () => {
@@ -161,4 +161,27 @@ test('ligar assinatura do checkout reativa e limpa o checkout pendente', () => {
         billing_type: 'CREDIT_CARD', canceled_at: null, asaas_checkout_id: null
     })
     assert.equal(checkoutLinkPatch({ id: 'sub_1', customer: 'cus_1', billingType: 'UNDEFINED' }).billing_type, 'CREDIT_CARD')
+})
+
+test('admin marcando ativa garante acesso: sem período pago, libera por um mês a partir de hoje', () => {
+    assert.deepEqual(adminStatusPatch({ current_period_end: null }, 'active', '2026-11-30'),
+        { status: 'active', current_period_end: '2026-12-30', canceled_at: null })
+    assert.deepEqual(adminStatusPatch({ current_period_end: '2026-10-01' }, 'active', '2026-11-30'),
+        { status: 'active', current_period_end: '2026-12-30', canceled_at: null })
+    // A period still running is kept, never shortened.
+    assert.deepEqual(adminStatusPatch({ current_period_end: '2027-01-15' }, 'active', '2026-11-30'),
+        { status: 'active', current_period_end: '2027-01-15', canceled_at: null })
+})
+
+test('admin cancelando registra a data e os demais status só trocam o status', () => {
+    const canceled = adminStatusPatch({ current_period_end: '2026-12-29' }, 'canceled', '2026-11-30', '2026-11-30T12:00:00.000Z')
+    assert.deepEqual(canceled, { status: 'canceled', canceled_at: '2026-11-30T12:00:00.000Z' })
+    assert.deepEqual(adminStatusPatch({}, 'exempt', '2026-11-30'), { status: 'exempt' })
+    assert.deepEqual(adminStatusPatch({}, 'past_due', '2026-11-30'), { status: 'past_due' })
+})
+
+test('webhook com vencimento nulo é aceito (evento ignorado não pode travar a fila do Asaas com 400)', () => {
+    const result = validateWebhookEvent({ id: 'evt_9', event: 'PAYMENT_DELETED', payment: { id: 'pay_9', subscription: 'sub_9', dueDate: null } })
+    assert.equal(result.error, undefined)
+    assert.equal(result.event.dueDate, null)
 })

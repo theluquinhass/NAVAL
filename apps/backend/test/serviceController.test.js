@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 const ID = '8d8c9f3a-59f0-4d8c-9f0a-112233445566'
 const calls = []
 
-mock.module('../src/services/Services.js', {
+mock.module('../src/services/serviceService.js', {
     namedExports: {
         listServices: (...args) => record('listServices', args),
         createService: (...args) => record('createService', args),
@@ -13,8 +13,14 @@ mock.module('../src/services/Services.js', {
     }
 })
 
+let nextError = null
 function record(name, args) {
     calls.push({ name, args })
+    if (nextError) {
+        const error = nextError
+        nextError = null
+        throw error
+    }
     return {}
 }
 
@@ -77,4 +83,16 @@ test('passes valid ids through to the service', async () => {
 
     assert.equal(res.statusCode, 204)
     assert.deepEqual(calls, [{ name: 'deleteService', args: [ID, 'token-1', 'user-1'] }])
+})
+
+test('deleting a service that has appointments answers 409 with a clear message', async () => {
+    calls.length = 0
+    nextError = new Error('SERVICE_IN_USE')
+    const res = fakeResponse()
+
+    await controller.deleteService({ params: { id: ID }, accessToken: 'token-1', user: { id: 'user-1' } }, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.equal(res.body.code, 'SERVICE_IN_USE')
+    assert.match(res.body.error, /agendamentos/)
 })

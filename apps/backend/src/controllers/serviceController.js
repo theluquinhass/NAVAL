@@ -3,7 +3,7 @@ import {
     deleteService as deleteServiceRecord,
     listServices,
     updateService as updateServiceRecord
-} from '../services/Services.js'
+} from '../services/serviceService.js'
 import { validateServicePayload } from '../validation/serviceValidation.js'
 import { isUuid } from '../validation/shared.js'
 
@@ -14,6 +14,13 @@ function handleServiceError(error, res, action) {
     if (error.message === 'SERVICE_NOT_FOUND') {
         return res.status(404).json({ error: 'Serviço não encontrado.', code: 'SERVICE_NOT_FOUND' })
     }
+    if (error.message === 'SERVICE_IN_USE') {
+        return res.status(409).json({
+            error: 'Este serviço já tem agendamentos e não pode ser excluído. Edite o nome ou o preço em vez de excluir.',
+            code: 'SERVICE_IN_USE'
+        })
+    }
+    console.error(`[services] ${action} failed`, error.message, error.cause?.code ?? '')
     return res.status(500).json({ error: `Não foi possível ${action} o serviço.`, code: 'SERVICE_ACTION_FAILED' })
 }
 

@@ -73,6 +73,11 @@ mock.module('../src/services/billingStore.js', {
     namedExports: {
         findSubscriptionByAsaasId: async (id) => { calls.push(['store.find', id]); return state.storedRow },
         findSubscriptionByCheckoutId: async (id) => { calls.push(['store.findByCheckout', id]); return state.checkoutRow },
+        replaceSubscriptionIfUnchanged: async (id, expected, patch) => {
+            calls.push(['store.replace', id, expected, patch])
+            if (state.storeError) throw state.storeError
+            return !state.lostRace
+        },
         updateSubscription: async (id, patch) => {
             calls.push(['store.update', id, patch])
             if (state.storeError) throw state.storeError
@@ -92,7 +97,7 @@ after(() => mock.restoreAll())
 beforeEach(() => {
     calls.length = 0
     state = { row: ownerRow(), ids: {}, configured: true, asaasErrors: {}, storedRow: null, processed: false, storeError: null, payments: null, applyUpdates: false,
-        returnUrl: 'https://api.naval.test/billing/return', remoteSubscription: { id: 'sub_x', checkoutSession: null }, checkoutRow: null }
+        lostRace: false, returnUrl: 'https://api.naval.test/billing/return', remoteSubscription: { id: 'sub_x', checkoutSession: null }, checkoutRow: null }
 })
 
 function called(name) {
@@ -111,7 +116,7 @@ test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o
     assert.equal(subscription.cycle, 'MONTHLY')
     assert.equal(subscription.billingType, 'PIX')
     assert.equal(subscription.nextDueDate, service.fortalezaToday())
-    assert.deepEqual(called('store.update')[0], ['store.update', SHOP, {
+    assert.deepEqual(called('store.replace')[0], ['store.replace', SHOP, null, {
         status: 'pending', asaas_customer_id: 'cus_new', asaas_subscription_id: 'sub_new', billing_type: 'PIX', canceled_at: null
     }])
     assert.equal(called('asaas.deleteSubscription').length, 0)
@@ -154,7 +159,31 @@ test('reassinar com período ainda pago só cobra no fim do período e libera na
 
     assert.deepEqual(result, { checkoutUrl: null })
     assert.equal(called('asaas.createSubscription')[0][1].nextDueDate, '2099-01-10')
-    assert.equal(called('store.update')[0][2].status, 'active')
+    assert.equal(called('store.replace')[0][3].status, 'active')
+})
+
+test('inadimplente bloqueado que gera nova cobrança apaga a assinatura antiga para não cobrar em dobro', async () => {
+    state.row = ownerRow({ status: 'past_due', has_access: false, current_period_end: '2026-10-01', has_asaas_subscription: true })
+    state.ids = { asaas_customer_id: 'cus_old', asaas_subscription_id: 'sub_old' }
+
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.deepEqual(called('asaas.deleteSubscription').map(([, id]) => id), ['sub_old'])
+    assert.equal(called('asaas.createSubscription').length, 1)
+    assert.deepEqual(called('store.replace')[0].slice(2, 3), ['sub_old'])
+    assert.equal(called('store.replace')[0][3].asaas_subscription_id, 'sub_new')
+})
+
+test('checkout simultâneo: quem perde a corrida apaga a própria assinatura e não sobrescreve a outra', async () => {
+    state.ids = { asaas_customer_id: 'cus_old' }
+    state.lostRace = true
+
+    await assert.rejects(
+        service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' }),
+        { message: 'CHECKOUT_IN_PROGRESS' }
+    )
+    assert.deepEqual(called('store.replace')[0].slice(1, 3), [SHOP, null])
+    assert.deepEqual(called('asaas.deleteSubscription').map(([, id]) => id), ['sub_new'])
 })
 
 test('reativar com cartão no período pago abre o Checkout do Asaas cobrando só no fim do período', async () => {
@@ -208,7 +237,7 @@ test('assinar com Pix descarta o checkout de cartão pendente', async () => {
     await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
 
     assert.deepEqual(called('asaas.cancelCheckout').map(([, id]) => id), ['chk_old'])
-    assert.equal(called('store.update')[0][2].asaas_checkout_id, null)
+    assert.equal(called('store.replace')[0][3].asaas_checkout_id, null)
 })
 
 test('não cria checkout para assinatura ativa ou conta isenta', async () => {

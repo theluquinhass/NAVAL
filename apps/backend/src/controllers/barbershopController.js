@@ -24,8 +24,11 @@ export async function createProfile(req, res) {
             profile: data
         })
     } catch (error) {
+        if (error.cause?.code === '23505') {
+            return res.status(409).json({ error: 'Este endereço de perfil já está em uso.', code: 'PROFILE_SLUG_CONFLICT' })
+        }
         // Never echo database messages to clients: they can leak schema details.
-        console.error('[barbershop] createProfile failed', error?.code ?? '')
+        console.error('[barbershop] createProfile failed', error.cause?.code ?? '')
         return res.status(500).json({
             error: 'Não foi possível criar o perfil.',
             code: 'PROFILE_CREATE_FAILED'

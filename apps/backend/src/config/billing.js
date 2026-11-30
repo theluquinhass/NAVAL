@@ -25,6 +25,21 @@ export function getCheckoutReturnUrl() {
     return /^https:\/\/[^\s/]+/.test(base) ? `${base}/billing/return` : null
 }
 
+/**
+ * Billing settings missing or wrong for this environment. The API still
+ * starts without them (billing answers 503), so the server logs a warning:
+ * without them new barbershops can never pay and stay blocked.
+ * @param {Record<string, string|undefined>} env
+ * @returns {string[]} variable names to fix
+ */
+export function missingBillingConfig(env = process.env) {
+    const missing = ['ASAAS_API_KEY', 'ASAAS_WEBHOOK_TOKEN', 'SUPABASE_SERVICE_ROLE_KEY'].filter((name) => !env[name])
+    if (!/^https:\/\/[^\s/]+/.test((env.API_PUBLIC_URL || '').trim())) missing.push('API_PUBLIC_URL')
+    const sandbox = !env.ASAAS_BASE_URL || env.ASAAS_BASE_URL.includes('sandbox')
+    if (env.NODE_ENV === 'production' && sandbox) missing.push('ASAAS_BASE_URL')
+    return missing
+}
+
 /** First CORS_ORIGIN entry: the address owners use to open the app. */
 export function getAppOrigin() {
     const first = (process.env.CORS_ORIGIN || '').split(',').map((origin) => origin.trim()).find(Boolean)

@@ -34,6 +34,21 @@ export async function updateSubscription(barbershopId, patch) {
     if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
 }
 
+/**
+ * Compare-and-set for checkout: saves only if the row still points at the
+ * subscription read before calling Asaas, so two concurrent checkouts cannot
+ * both win. Returns false when another request changed it first.
+ */
+export async function replaceSubscriptionIfUnchanged(barbershopId, expectedSubscriptionId, patch) {
+    const base = getAdminClient().from(SUBSCRIPTIONS).update(patch).eq('barbershop_id', barbershopId)
+    const guarded = expectedSubscriptionId
+        ? base.eq('asaas_subscription_id', expectedSubscriptionId)
+        : base.is('asaas_subscription_id', null)
+    const { data, error } = await guarded.select('barbershop_id')
+    if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+    return (data?.length ?? 0) > 0
+}
+
 export async function hasProcessedEvent(eventId) {
     const { data, error } = await getAdminClient().from(EVENTS).select('id').eq('id', eventId).maybeSingle()
     if (error) throw new Error('BILLING_READ_FAILED', { cause: error })

@@ -19,6 +19,7 @@ mock.module('../src/config/supabase.js', {
             auth: {
                 async getUser(token) {
                     if (token === 'valid-token') return { data: { user: { id: 'user-1', email: 'dono@example.com' } }, error: null }
+                    if (token === 'admin-token') return { data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } }, error: null }
                     return { data: { user: null }, error: new Error('invalid') }
                 }
             }
@@ -52,6 +53,15 @@ function recorded(name) {
         return state.results[name]
     }
 }
+
+mock.module('../src/services/adminStore.js', {
+    namedExports: {
+        listBarbershops: async () => [],
+        getBarbershopDetail: async () => null,
+        listBillingEvents: async () => [],
+        patchBillingStatus: async () => {}
+    }
+})
 
 mock.module('../src/services/billingService.js', {
     namedExports: {
@@ -214,4 +224,11 @@ test('falha ao processar o webhook responde 500 para o Asaas tentar de novo', as
     } finally {
         console.error = originalError
     }
+})
+
+test('admin com a própria barbearia bloqueada ainda abre o painel admin (sem 402)', async () => {
+    state.access = { status: 'pending', hasAccess: false }
+    const response = await request('/admin/barbershops', { headers: { Authorization: 'Bearer admin-token' } })
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { barbershops: [] })
 })

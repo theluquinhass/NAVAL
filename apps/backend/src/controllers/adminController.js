@@ -1,5 +1,6 @@
 import { isUuid } from '../validation/shared.js'
 import { listBarbershops, getBarbershopDetail, listBillingEvents, patchBillingStatus } from '../services/adminStore.js'
+import { clearBillingAccessCache } from '../services/billingAccessService.js'
 
 const ALLOWED_ADMIN_STATUSES = new Set(['active', 'past_due', 'canceled', 'exempt'])
 
@@ -53,6 +54,8 @@ export async function handleUpdateBillingStatus(req, res) {
 
     try {
         await patchBillingStatus(id, status)
+        // The owner's access is cached for a few seconds: apply the override now.
+        clearBillingAccessCache()
 
         const barbershop = await getBarbershopDetail(id)
         if (!barbershop) {
@@ -66,6 +69,9 @@ export async function handleUpdateBillingStatus(req, res) {
 
         return res.status(200).json({ barbershop, events })
     } catch (error) {
+        if (error.message === 'BARBERSHOP_NOT_FOUND') {
+            return res.status(404).json({ error: 'Barbearia não encontrada.', code: 'BARBERSHOP_NOT_FOUND' })
+        }
         console.error('[admin] updateBillingStatus failed', error.message)
         return res.status(500).json({ error: 'Erro ao alterar status da assinatura.', code: 'ADMIN_WRITE_FAILED' })
     }

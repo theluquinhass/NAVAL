@@ -1,0 +1,52 @@
+import { after, mock, test } from 'node:test'
+import assert from 'node:assert/strict'
+
+let createError = null
+
+mock.module('../src/services/barbershopService.js', {
+    defaultExport: async (payload) => {
+        if (createError) throw createError
+        return { id: 'shop-1', ...payload }
+    },
+    namedExports: { updateProfileForUser: async () => ({}) }
+})
+mock.module('../src/config/supabase.js', {
+    namedExports: { supabase: {}, createPublicClient: () => ({}), createUserClient: () => ({}) }
+})
+
+after(() => mock.restoreAll())
+
+const { createProfile } = await import('../src/controllers/barbershopController.js')
+
+function fakeResponse() {
+    return {
+        statusCode: null,
+        body: null,
+        status(code) { this.statusCode = code; return this },
+        json(body) { this.body = body; return this }
+    }
+}
+
+const BODY = { barberName: 'Rafael', name: 'Barbearia do Zé', phone: '(85) 99999-0000', slug: 'barbearia-do-ze' }
+
+test('creating a profile with a slug already in use answers 409 instead of 500', async () => {
+    createError = new Error('PROFILE_CREATE_FAILED', { cause: { code: '23505' } })
+    const res = fakeResponse()
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        await createProfile({ body: BODY, user: { id: 'user-1' }, accessToken: 'token-1' }, res)
+    } finally {
+        console.error = originalError
+    }
+
+    assert.equal(res.statusCode, 409)
+    assert.deepEqual(res.body, { error: 'Este endereço de perfil já está em uso.', code: 'PROFILE_SLUG_CONFLICT' })
+})
+
+test('creating a profile still answers 201 on success', async () => {
+    createError = null
+    const res = fakeResponse()
+    await createProfile({ body: BODY, user: { id: 'user-1' }, accessToken: 'token-1' }, res)
+    assert.equal(res.statusCode, 201)
+})

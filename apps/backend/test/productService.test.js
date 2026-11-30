@@ -156,6 +156,20 @@ test('maps duplicate SKUs and missing products to domain errors', async () => {
     )
 })
 
+test('deleting a product with sales or stock history is a 409 state error, not a missing product', async () => {
+    reset()
+    const fk = { code: '23503', message: 'update or delete on table "products" violates foreign key constraint' }
+    results.set('rpc:products_delete_product', { data: null, error: fk })
+    await assert.rejects(
+        productService.deleteProduct('token-1', 'user-1', ID),
+        (error) => error.message === 'PRODUCT_DELETE_HAS_HISTORY' && error.cause === fk
+    )
+
+    reset()
+    results.set('rpc:products_delete_product', { data: null, error: { code: 'P0002', message: 'PRODUCT_NOT_FOUND' } })
+    await assert.rejects(productService.deleteProduct('token-1', 'user-1', ID), { message: 'PRODUCT_NOT_FOUND' })
+})
+
 test('maps stock conflicts and preserves the original database error', async () => {
     reset()
     const conflict = { code: '22023', message: 'ESTOQUE_INSUFICIENTE' }

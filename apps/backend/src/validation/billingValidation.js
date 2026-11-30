@@ -67,7 +67,11 @@ export function validateWebhookEvent(body) {
     const paymentId = optionalId(payment.id)
     const subscriptionId = optionalId(payment.subscription)
     if (paymentId.error || subscriptionId.error) return { error: 'Pagamento inválido.' }
-    if (payment.dueDate !== undefined && !isStrictCalendarDate(payment.dueDate)) return { error: 'Vencimento inválido.' }
+    // null is accepted (treated as missing): a 400 here would make Asaas pause
+    // the webhook queue for events NAVAL ignores anyway.
+    if (payment.dueDate !== undefined && payment.dueDate !== null && !isStrictCalendarDate(payment.dueDate)) {
+        return { error: 'Vencimento inválido.' }
+    }
 
     return {
         event: {

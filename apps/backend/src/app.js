@@ -4,6 +4,7 @@ import cors from 'cors'
 import { createUserClient } from './config/supabase.js'
 import authMiddleware from './middlewares/authMiddleware.js'
 import { requestTiming } from './middlewares/timing.js'
+import { createRateLimit } from './middlewares/rateLimit.js'
 import { findProfileForUser } from './services/barbershopService.js'
 import barbershopRoutes from './routes/barbershopRoutes.js'
 import serviceRoutes from './routes/serviceRoutes.js'
@@ -21,6 +22,12 @@ import { getBillingAccess } from './services/billingAccessService.js'
 
 const app = express()
 
+// Behind nginx/Docker the client IP comes in X-Forwarded-For. Trust it only
+// from private networks so a client on the internet cannot spoof its IP to
+// dodge the rate limits. TRUST_PROXY overrides it (e.g. a managed proxy).
+app.set('trust proxy', process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal')
+app.disable('x-powered-by')
+
 const configuredOrigins = (process.env.CORS_ORIGIN ?? '')
     .split(',')
     .map((origin) => origin.trim())
@@ -28,6 +35,11 @@ const configuredOrigins = (process.env.CORS_ORIGIN ?? '')
 
 if (process.env.NODE_ENV === 'production' && configuredOrigins.length === 0) {
     throw new Error('CORS_ORIGIN é obrigatório em produção: informe uma lista de origens separadas por vírgula.')
+}
+// '*' would accept any site and send owners back to localhost after checkout
+// (getAppOrigin uses the first origin), so production needs the real domain.
+if (process.env.NODE_ENV === 'production' && configuredOrigins.includes('*')) {
+    throw new Error('CORS_ORIGIN não pode ser * em produção: informe o domínio do app (ex.: https://app.seudominio.com.br).')
 }
 
 const allowedOrigins = configuredOrigins.length > 0
@@ -53,6 +65,15 @@ app.use(requestTiming)
 app.get('/health', (req, res) => {
     return res.status(200).json({ status: 'ok' })
 })
+
+// Public and payment endpoints: limit abuse (fake bookings filling the
+// agenda, webhook floods, checkout spam that calls Asaas).
+const MINUTE = 60_000
+const bookingWriteLimit = createRateLimit({ windowMs: MINUTE, max: 10 })
+const bookingReadLimit = createRateLimit({ windowMs: MINUTE, max: 120 })
+app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit : bookingWriteLimit)(req, res, next))
+app.use('/webhooks', createRateLimit({ windowMs: MINUTE, max: 120 }))
+app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
 
 app.use(publicBookingRoutes)
 app.use(webhookRouter)
@@ -87,6 +108,11 @@ app.get('/profile', authMiddleware, async (req, res) => {
 app.use(authMiddleware, billingRoutes)
 app.use(authMiddleware, barbershopRoutes)
 
+// Mounted on /admin only, and before the subscription-gated routers (they are
+// mounted without a path, so they would answer 402 to an admin whose own
+// barbershop is blocked). Unknown routes must still answer 404.
+app.use('/admin', authMiddleware, adminAuthMiddleware, adminRoutes)
+
 // Everything below requires an active (or exempt) subscription.
 app.use(authMiddleware, requireSubscription, serviceRoutes)
 app.use(authMiddleware, requireSubscription, schedulingRoutes)
@@ -94,10 +120,6 @@ app.use(authMiddleware, requireSubscription, customerRoutes)
 app.use(authMiddleware, requireSubscription, financeRoutes)
 app.use(authMiddleware, requireSubscription, productRoutes)
 app.use(authMiddleware, requireSubscription, dashboardRoutes)
-
-// Mounted on /admin only: unknown routes must still answer 404, not run the
-// admin check (403 + an extra Supabase call) for every user.
-app.use('/admin', authMiddleware, adminAuthMiddleware, adminRoutes)
 
 app.use((req, res) => {
     return res.status(404).json({ error: 'Rota não encontrada.', code: 'NOT_FOUND' })

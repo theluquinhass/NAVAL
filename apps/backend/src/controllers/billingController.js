@@ -6,6 +6,7 @@ import { validateCheckoutPayload, validateWebhookEvent } from '../validation/bil
 const ERRORS = {
     BARBERSHOP_NOT_FOUND: [404, 'Perfil da barbearia não encontrado.'],
     ALREADY_SUBSCRIBED: [409, 'Sua assinatura já está ativa.'],
+    CHECKOUT_IN_PROGRESS: [409, 'Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.'],
     NOTHING_TO_CANCEL: [409, 'Não há assinatura ativa para cancelar.'],
     BILLING_NOT_CONFIGURED: [503, 'A cobrança ainda não está configurada. Tente novamente mais tarde.'],
     CARD_CHECKOUT_NOT_CONFIGURED: [503, 'A reativação com cartão ainda não está disponível. Tente novamente mais tarde ou escolha Pix.'],

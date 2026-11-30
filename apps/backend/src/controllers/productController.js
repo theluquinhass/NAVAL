@@ -23,6 +23,7 @@ import {
 } from '../validation/productValidation.js'
 import { validatePeriod as validateFinancePeriod } from '../validation/financeValidation.js'
 import { validatePagination } from '../validation/shared.js'
+import { isSubscriptionRequiredError, respondSubscriptionRequired } from '../middlewares/requireSubscription.js'
 
 const NOT_FOUND_CODES = new Set([
     'BARBERSHOP_NOT_FOUND',
@@ -66,6 +67,7 @@ const INVALID_MESSAGES = {
 
 function handleProductError(error, res, action) {
     const message = error.message
+    if (isSubscriptionRequiredError(error)) return respondSubscriptionRequired(res)
     if (NOT_FOUND_CODES.has(message)) {
         return res.status(404).json({ error: 'Produto ou venda não encontrada.', code: message })
     }

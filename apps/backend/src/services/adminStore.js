@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { getAdminClient } from '../config/supabaseAdmin.js'
+import { adminStatusPatch } from './billingRules.js'
 
 // Second documented exception in AGENTS.md allowed to use the service_role
 // client. Reads barbershop and billing data cross-tenant for the admin panel.
@@ -26,18 +28,35 @@ export async function getBarbershopDetail(barbershopId) {
     return data
 }
 
+function fortalezaToday() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
+}
+
 export async function patchBillingStatus(barbershopId, status) {
-    const { error } = await getAdminClient()
+    const client = getAdminClient()
+    const { data: current, error: readError } = await client
         .from('billing_subscriptions')
-        .update({ status })
+        .select('status, current_period_end, asaas_subscription_id')
+        .eq('barbershop_id', barbershopId)
+        .maybeSingle()
+    if (readError) throw new Error('ADMIN_READ_FAILED', { cause: readError })
+    if (!current) throw new Error('BARBERSHOP_NOT_FOUND')
+
+    const { error } = await client
+        .from('billing_subscriptions')
+        .update(adminStatusPatch(current, status, fortalezaToday()))
         .eq('barbershop_id', barbershopId)
     if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
 
     // Audit: non-fatal — a failed insert does not roll back the status change.
-    const auditId = `admin_${Date.now()}_${barbershopId.slice(0, 8)}`
-    const { error: auditError } = await getAdminClient()
+    // Linked to the subscription so the barbershop detail lists it.
+    const { error: auditError } = await client
         .from('billing_events')
-        .insert({ id: auditId, event: `ADMIN_STATUS_CHANGED_TO_${status.toUpperCase()}` })
+        .insert({
+            id: `admin_${randomUUID()}`,
+            event: `ADMIN_STATUS_CHANGED_TO_${status.toUpperCase()}`,
+            asaas_subscription_id: current.asaas_subscription_id ?? null
+        })
     if (auditError) console.error('[admin] audit log failed', auditError.message)
 }
 

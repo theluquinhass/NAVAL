@@ -304,3 +304,11 @@ test('maps a missing barbershop to 404 on product reads', async () => {
     const response = await request('/products')
     assert.equal(response.status, 404)
 })
+
+test('database refusing for missing subscription (PT402) answers 402 like the API gate, not 500', async () => {
+    reset()
+    implementation = { listProducts: () => { throw new Error('PRODUCTS_READ_FAILED', { cause: { code: 'PT402', message: 'SUBSCRIPTION_REQUIRED' } }) } }
+    const response = await request('/products')
+    assert.equal(response.status, 402)
+    assert.equal((await response.json()).code, 'SUBSCRIPTION_REQUIRED')
+})

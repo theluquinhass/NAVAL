@@ -40,7 +40,7 @@ export default async function createProfileService(payload, token) {
         .select()
         .single()
 
-    if (error) throw new Error(error.message)
+    if (error) throw new Error('PROFILE_CREATE_FAILED', { cause: error })
     profileCache.delete(payload.user_id)
     return data
 }
