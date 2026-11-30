@@ -180,7 +180,7 @@ NAVAL — comandos com Docker Compose
   ./naval dev [-d]             Sobe o ambiente de desenvolvimento (app :5173, API :3000) com hot reload
   ./naval prod                 Sobe o build de produção localmente (nginx em :8080)
   ./naval stop [dev|prod|all]  Para e remove os containers (padrão: dev)
-  ./naval restart [dev|prod] [serviço]   Reinicia os serviços (api, web)
+  ./naval restart [dev|prod] [serviço]   Recria os serviços (api, web) e relê os .env
   ./naval logs [dev|prod] [serviço]      Acompanha os logs
   ./naval status               Mostra os containers dos dois ambientes
   ./naval shell [api|web]      Abre um terminal dentro do container (padrão: api)

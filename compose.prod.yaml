@@ -26,6 +26,9 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    # init repassa o SIGTERM ao Node (que encerra sem cortar requisições em andamento).
+    init: true
+    stop_grace_period: 15s
     restart: unless-stopped
 
   web:

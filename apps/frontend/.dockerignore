@@ -10,3 +10,7 @@ coverage
 *.log
 Dockerfile
 .dockerignore
+# Artefatos e testes e2e não entram no build.
+test-results
+playwright-report
+e2e
