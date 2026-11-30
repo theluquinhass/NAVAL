@@ -12,5 +12,7 @@ router.post('/billing/cancel', controller.postCancelController)
 export const webhookRouter = express.Router()
 // Public: Asaas authenticates with the asaas-access-token header.
 webhookRouter.post('/webhooks/asaas', controller.asaasWebhookController)
+// Public: the owner's browser comes back from the Asaas Checkout without a token.
+webhookRouter.get('/billing/return', controller.checkoutReturnController)
 
 export default router

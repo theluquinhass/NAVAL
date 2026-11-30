@@ -31,7 +31,9 @@ mock.module('../src/config/supabase.js', {
 mock.module('../src/config/billing.js', {
     namedExports: {
         getAsaasConfig: () => ({ apiKey: 'key', baseUrl: 'https://asaas.test/v3', webhookToken: state.webhookToken }),
-        isBillingConfigured: () => true
+        isBillingConfigured: () => true,
+        getCheckoutReturnUrl: () => 'https://api.naval.test/billing/return',
+        getAppOrigin: () => 'https://app.naval.test'
     }
 })
 
@@ -146,6 +148,20 @@ test('checkout traduz assinatura já ativa e dados recusados pelo Asaas', async 
     response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '52998224725', billingType: 'PIX' } })
     assert.equal(response.status, 422)
     assert.equal((await response.json()).code, 'PAYMENT_DATA_REJECTED')
+})
+
+test('reativação com cartão sem URL pública configurada explica o que falta', async () => {
+    state.errors.startCheckout = new Error('CARD_CHECKOUT_NOT_CONFIGURED')
+    const response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' } })
+    assert.equal(response.status, 503)
+    assert.equal((await response.json()).code, 'CARD_CHECKOUT_NOT_CONFIGURED')
+})
+
+test('retorno do Checkout é público e leva para a aba de assinatura do app', async () => {
+    const response = await fetch(`${baseUrl}/billing/return?foo=https://evil.test`, { redirect: 'manual' })
+    assert.equal(response.status, 302)
+    assert.equal(response.headers.get('location'), 'https://app.naval.test/dashboard/settings?tab=billing')
+    assert.equal(calls.length, 0)
 })
 
 test('cancelamento devolve o novo status', async () => {

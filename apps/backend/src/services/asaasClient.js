@@ -27,6 +27,10 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         createCustomer: (customer) => request('POST', '/customers', customer),
         createSubscription: (subscription) => request('POST', '/subscriptions', subscription),
         listSubscriptionPayments: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}/payments`),
-        deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`)
+        deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`),
+        getSubscription: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}`),
+        // Hosted checkout: the owner types the card on Asaas, never on NAVAL.
+        createCheckout: (checkout) => request('POST', '/checkouts', checkout),
+        cancelCheckout: (id) => request('POST', `/checkouts/${encodeURIComponent(id)}/cancel`)
     }
 }

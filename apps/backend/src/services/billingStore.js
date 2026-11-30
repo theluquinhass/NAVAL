@@ -16,6 +16,16 @@ export async function findSubscriptionByAsaasId(asaasSubscriptionId) {
     return data
 }
 
+export async function findSubscriptionByCheckoutId(checkoutId) {
+    const { data, error } = await getAdminClient()
+        .from(SUBSCRIPTIONS)
+        .select(`${ROW_COLUMNS}, asaas_checkout_id`)
+        .eq('asaas_checkout_id', checkoutId)
+        .maybeSingle()
+    if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
+    return data
+}
+
 export async function updateSubscription(barbershopId, patch) {
     const { error } = await getAdminClient()
         .from(SUBSCRIPTIONS)

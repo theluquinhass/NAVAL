@@ -83,3 +83,46 @@ export function missedPaymentEvent(row, subscriptionId, payments) {
         billingType: latest.billingType ?? null
     }
 }
+
+// 96x96 "N" mark shown next to the item on the Asaas Checkout (required field).
+const CHECKOUT_ITEM_IMAGE = 'iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAt1BMVEX///8cGxo0LSBqVS+kgD7QoErgrE5HOyXBlUYjIByXdjsqJh6BZTUgHhu9kkViTy2QcTmffD1PQSfeqk2LbTdJPSYuKR9PQSiphECZeDt6YDMfHRujfz4/NSMmIh3Jm0jbqU1WRik4LyFoUy5ZSCqcejw6MSJfTCwsJx7Pn0pnUi6thkFQQijap0zGmUd4XzKIazdTRCmviEGbeTzUo0t3XjJMPieGaTZEOSUzLCAwKh+3jkNzWzH9+12RAAAAAXRSTlMAQObYZgAAAf1JREFUaN7t2mlTwjAQBmC2x7blEijgAVZBxBPxxPP//y4nKbSFQSYNeR3LuN/YMvvMpCUlm5RKy0FbR2lDbF99o2Gq/A+EyfLrCNP1VwXz9ZcFRP2sgKmfCqj6iYAGcPXnAhpA1pdC4QFsfaKdBizbcVkhXMe2NADPVym+CN/LCQTlPOVFlIM8QEVpbFZGqqIOBBr1md1AGcg9PvNRUgU8vfrMniKQ6/nJhq8GWLr1mS0lwNYHbCXA0QccJUDrGY3DVQL06zP/A8UEqnG2Vk8ye8lXGyaAZiv+fXrhItPudGXG2j8wNESHMt9OE+ERUa9v8B4ci3x0kiZOI2qZvMkDeWGQyQzpzCQwokhcOU8z4/Vzoj7QuSCiSxcIXIl3+jUQiN+4N0CAb4loOAECd+JGT4EA3xNRrw4EQi+dMSAA13vJjIEBeJrMGCBgMiaiByDAj2KQnoCA/GslZgwY8NyNZwwYwH2SMwYO4JF4WU6AgJxWX4AAN8SMEQGBcCa/ZhQYLC2r/JpxYEzdMPOxahoQL7PXjBC+mQSarXeZ/pilq9vPnkGgmlz4SpNfhu+BcvwNAL4IhC9j4QtxeCsB3gzBt3PgDSl8Sw3eFMS3NfGNWcK3lk3FDgDF38PBA8XfCdyB3Vj8hjV+yx1/aAB/7AF/cAN/9OQXDs9gjv98A5xzck4M7geMAAAAAElFTkSuQmCC'
+
+/**
+ * Asaas Checkout that only registers the card: the recurring subscription it
+ * creates charges for the first time on firstChargeOn (end of the paid period).
+ * @param {{ barbershopId: string, firstChargeOn: string, returnUrl: string }} input
+ */
+export function buildReactivationCheckout({ barbershopId, firstChargeOn, returnUrl }) {
+    return {
+        billingTypes: ['CREDIT_CARD'],
+        chargeTypes: ['RECURRENT'],
+        minutesToExpire: 60,
+        externalReference: barbershopId,
+        callback: { successUrl: returnUrl, cancelUrl: returnUrl },
+        items: [{
+            name: 'Assinatura NAVAL',
+            description: 'Plano mensal',
+            quantity: 1,
+            value: SUBSCRIPTION_PRICE,
+            imageBase64: CHECKOUT_ITEM_IMAGE
+        }],
+        subscription: { cycle: 'MONTHLY', nextDueDate: firstChargeOn }
+    }
+}
+
+/**
+ * Columns that attach a subscription created by the reactivation checkout to
+ * its barbershop. Access keeps running until current_period_end, which the
+ * first paid charge extends.
+ * @param {{ id: string, customer: string, billingType?: string }} subscription
+ */
+export function checkoutLinkPatch(subscription) {
+    return {
+        status: 'active',
+        asaas_subscription_id: subscription.id,
+        asaas_customer_id: subscription.customer,
+        billing_type: STORED_BILLING_TYPES.includes(subscription.billingType) ? subscription.billingType : 'CREDIT_CARD',
+        canceled_at: null,
+        asaas_checkout_id: null
+    }
+}

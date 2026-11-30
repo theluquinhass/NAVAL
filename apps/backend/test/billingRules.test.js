@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOneMonth, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
+import { addOneMonth, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
 import { isValidCnpj, isValidCpf, validateCheckoutPayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
 
 test('addOneMonth respeita o fim do mês', () => {
@@ -142,4 +142,23 @@ test('conciliação ignora cobrança em aberto, sem vencimento ou que não esten
     ]).paymentId, 'pay_dec')
 
     assert.equal(missedPaymentEvent(pendingRow, 'sub_1', null), null)
+})
+
+test('checkout de reativação só cadastra o cartão e cobra no fim do período pago', () => {
+    const checkout = buildReactivationCheckout({ barbershopId: 'shop-1', firstChargeOn: '2026-12-29', returnUrl: 'https://api.test/billing/return' })
+    assert.deepEqual(checkout.billingTypes, ['CREDIT_CARD'])
+    assert.deepEqual(checkout.chargeTypes, ['RECURRENT'])
+    assert.deepEqual(checkout.subscription, { cycle: 'MONTHLY', nextDueDate: '2026-12-29' })
+    assert.equal(checkout.items[0].value, 35)
+    assert.ok(checkout.items[0].name.length <= 30)
+    assert.match(checkout.items[0].imageBase64, /^iVBORw0KGgo/)
+    assert.equal(checkout.externalReference, 'shop-1')
+})
+
+test('ligar assinatura do checkout reativa e limpa o checkout pendente', () => {
+    assert.deepEqual(checkoutLinkPatch({ id: 'sub_1', customer: 'cus_1', billingType: 'CREDIT_CARD' }), {
+        status: 'active', asaas_subscription_id: 'sub_1', asaas_customer_id: 'cus_1',
+        billing_type: 'CREDIT_CARD', canceled_at: null, asaas_checkout_id: null
+    })
+    assert.equal(checkoutLinkPatch({ id: 'sub_1', customer: 'cus_1', billingType: 'UNDEFINED' }).billing_type, 'CREDIT_CARD')
 })

@@ -1,9 +1,9 @@
 import { createUserClient } from '../config/supabase.js'
-import { getAsaasConfig, isBillingConfigured } from '../config/billing.js'
+import { getAsaasConfig, getCheckoutReturnUrl, isBillingConfigured } from '../config/billing.js'
 import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
-import { findSubscriptionByAsaasId, hasProcessedEvent, recordEvent, updateSubscription } from './billingStore.js'
-import { SUBSCRIPTION_PRICE, missedPaymentEvent, nextStateForEvent } from './billingRules.js'
+import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, updateSubscription } from './billingStore.js'
+import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
@@ -29,7 +29,7 @@ async function requireOwnerRow(supabase) {
 async function readAsaasIds(supabase, barbershopId) {
     const { data, error } = await supabase
         .from('billing_subscriptions')
-        .select('asaas_customer_id, asaas_subscription_id')
+        .select('asaas_customer_id, asaas_subscription_id, asaas_checkout_id')
         .eq('barbershop_id', barbershopId)
         .maybeSingle()
     if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
@@ -56,7 +56,18 @@ async function deleteRemoteSubscription(asaas, subscriptionId) {
     }
 }
 
-function toBilling(row, invoiceUrl = null) {
+// A checkout that was never paid can no longer create a subscription. Asaas
+// answers 404 (unknown) or 400 (already expired, canceled or paid).
+async function cancelRemoteCheckout(asaas, checkoutId) {
+    try {
+        await asaas.cancelCheckout(checkoutId)
+    } catch (error) {
+        const status = error.cause?.status
+        if (error.message !== 'ASAAS_REQUEST_FAILED' || (status !== 404 && status !== 400)) throw error
+    }
+}
+
+function toBilling(row, { invoiceUrl = null, cardPending = false } = {}) {
     return {
         status: row.status,
         hasAccess: row.has_access,
@@ -65,13 +76,19 @@ function toBilling(row, invoiceUrl = null) {
         graceEndsOn: row.grace_ends_on,
         canceledAt: row.canceled_at,
         price: SUBSCRIPTION_PRICE.toFixed(2),
-        invoiceUrl
+        invoiceUrl,
+        // Reactivation checkout opened but Asaas has not confirmed the card yet.
+        cardPending
     }
 }
 
 export async function getBilling(token) {
     const supabase = createUserClient(token)
     const row = await requireOwnerRow(supabase)
+    if (row.status === 'canceled') {
+        const ids = await readAsaasIds(supabase, row.barbershop_id)
+        return toBilling(row, { cardPending: Boolean(ids.asaas_checkout_id) })
+    }
     if (!RECONCILABLE_STATUSES.includes(row.status) || !row.has_asaas_subscription || !isBillingConfigured()) {
         return toBilling(row)
     }
@@ -82,7 +99,7 @@ export async function getBilling(token) {
         // whose webhook was lost (tunnel down, wrong URL) still unlocks NAVAL.
         const missed = missedPaymentEvent(row, ids.asaas_subscription_id, payments)
         const current = missed && (await handleWebhookEvent(missed)).applied ? await requireOwnerRow(supabase) : row
-        return toBilling(current, findOpenInvoiceUrl(payments))
+        return toBilling(current, { invoiceUrl: findOpenInvoiceUrl(payments) })
     } catch (error) {
         // The status page still works without the invoice link or reconciliation.
         console.error('[billing] payment lookup failed', error.message, error.cause?.status ?? '')
@@ -96,6 +113,32 @@ async function readBarbershopName(supabase, barbershopId) {
     return data?.name ?? 'Barbearia'
 }
 
+// Canceled but still inside the paid period, paying by card: the owner
+// registers the card on the Asaas Checkout and nothing is charged before the
+// period ends. The row stays 'canceled' until Asaas reports the subscription
+// the checkout created (see linkCheckoutSubscription).
+async function startCardReactivation(asaas, row, ids, userId) {
+    const returnUrl = getCheckoutReturnUrl()
+    if (!returnUrl) throw new Error('CARD_CHECKOUT_NOT_CONFIGURED')
+    if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
+
+    const checkout = await asaas.createCheckout(buildReactivationCheckout({
+        barbershopId: row.barbershop_id,
+        firstChargeOn: row.current_period_end,
+        returnUrl
+    }))
+    try {
+        await updateSubscription(row.barbershop_id, { asaas_checkout_id: checkout.id })
+    } catch (error) {
+        await cancelRemoteCheckout(asaas, checkout.id).catch((undoError) => {
+            console.error('[billing] orphan Asaas checkout', checkout.id, undoError.message)
+        })
+        throw error
+    }
+    clearBillingAccessCache(userId)
+    return { checkoutUrl: checkout.link, firstChargeOn: row.current_period_end }
+}
+
 export async function startCheckout(token, user, { cpfCnpj, billingType }) {
     const asaas = requireAsaas()
     const supabase = createUserClient(token)
@@ -104,11 +147,16 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
 
     const barbershopId = row.barbershop_id
     const ids = await readAsaasIds(supabase, barbershopId)
+    const today = fortalezaToday()
+    const stillPaid = row.status === 'canceled' && row.current_period_end > today
+    if (stillPaid && billingType === 'CREDIT_CARD') return startCardReactivation(asaas, row, ids, user.id)
+
     // A pending checkout may be restarted (other payment method): drop the old
-    // subscription first so only one can ever charge the owner.
+    // subscription and any card checkout first so only one can ever charge.
     if (row.status === 'pending' && ids.asaas_subscription_id) {
         await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
     }
+    if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
 
     const customerId = ids.asaas_customer_id ?? (await asaas.createCustomer({
         name: await readBarbershopName(supabase, barbershopId),
@@ -117,8 +165,6 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
         externalReference: barbershopId
     })).id
 
-    const today = fortalezaToday()
-    const stillPaid = row.status === 'canceled' && row.current_period_end > today
     const subscription = await asaas.createSubscription({
         customer: customerId,
         billingType,
@@ -135,7 +181,8 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
             asaas_customer_id: customerId,
             asaas_subscription_id: subscription.id,
             billing_type: billingType,
-            canceled_at: null
+            canceled_at: null,
+            ...(ids.asaas_checkout_id ? { asaas_checkout_id: null } : {})
         })
     } catch (error) {
         // Not saved here means NAVAL would never cancel it: undo it in Asaas
@@ -163,13 +210,46 @@ export async function cancelSubscription(token, userId) {
     return getBilling(token)
 }
 
+/**
+ * A subscription NAVAL has not seen may come from a reactivation checkout:
+ * Asaas creates it after the owner registers the card and tags it with the
+ * checkout id. Attach it to the barbershop waiting for that checkout.
+ * @returns {Promise<object|null>} the linked row, or null when it is not ours
+ */
+async function linkCheckoutSubscription(subscriptionId) {
+    if (!isBillingConfigured()) return null
+    let remote
+    try {
+        remote = await createAsaasClient(getAsaasConfig()).getSubscription(subscriptionId)
+    } catch (error) {
+        if (isNotFound(error)) return null
+        throw error
+    }
+    if (!remote?.checkoutSession || remote.deleted) return null
+
+    const waiting = await findSubscriptionByCheckoutId(remote.checkoutSession)
+    if (!waiting) return null
+    if (waiting.status !== 'canceled') {
+        console.error('[billing] checkout subscription for a non-canceled barbershop', subscriptionId)
+        return null
+    }
+    const patch = checkoutLinkPatch(remote)
+    await updateSubscription(waiting.barbershop_id, patch)
+    clearBillingAccessCache()
+    return { ...waiting, ...patch }
+}
+
 /** Applies an Asaas webhook event once. Unknown subscriptions/events are recorded and ignored. */
 export async function handleWebhookEvent(event) {
     if (await hasProcessedEvent(event.id)) return { duplicate: true, applied: false }
 
     let applied = false
     if (event.subscriptionId) {
-        const row = await findSubscriptionByAsaasId(event.subscriptionId)
+        let row = await findSubscriptionByAsaasId(event.subscriptionId)
+        if (!row) {
+            row = await linkCheckoutSubscription(event.subscriptionId)
+            applied = Boolean(row)
+        }
         const patch = row ? nextStateForEvent(row, event) : null
         if (patch) {
             await updateSubscription(row.barbershop_id, patch)

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { getAsaasConfig } from '../config/billing.js'
+import { getAppOrigin, getAsaasConfig } from '../config/billing.js'
 import { cancelSubscription, getBilling, handleWebhookEvent, startCheckout } from '../services/billingService.js'
 import { validateCheckoutPayload, validateWebhookEvent } from '../validation/billingValidation.js'
 
@@ -8,6 +8,7 @@ const ERRORS = {
     ALREADY_SUBSCRIBED: [409, 'Sua assinatura já está ativa.'],
     NOTHING_TO_CANCEL: [409, 'Não há assinatura ativa para cancelar.'],
     BILLING_NOT_CONFIGURED: [503, 'A cobrança ainda não está configurada. Tente novamente mais tarde.'],
+    CARD_CHECKOUT_NOT_CONFIGURED: [503, 'A reativação com cartão ainda não está disponível. Tente novamente mais tarde ou escolha Pix.'],
     ASAAS_UNAVAILABLE: [502, 'O serviço de pagamento não respondeu. Tente novamente em instantes.']
 }
 
@@ -80,7 +81,14 @@ export async function asaasWebhookController(req, res) {
     }
 }
 
+// Public: Asaas sends the owner here after the checkout (it only accepts https
+// URLs). Fixed destination, so it cannot be abused as an open redirect.
+export function checkoutReturnController(req, res) {
+    return res.redirect(302, `${getAppOrigin()}/dashboard/settings?tab=billing`)
+}
+
 export default {
+    checkoutReturnController,
     getBillingController,
     postCheckoutController,
     postCancelController,

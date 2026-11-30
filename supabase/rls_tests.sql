@@ -898,8 +898,12 @@ do $$
 declare v_count int;
 begin
     select count(*) into v_count from public.billing_subscriptions;
-    update public.billing_subscriptions set billing_type = 'PIX'
-     where barbershop_id = '22222222-2222-4222-8222-222222222222';
+    update public.billing_subscriptions set billing_type = 'PIX', asaas_checkout_id = 'chk_rls_test'
+     where barbershop_id = (select barbershop_id from public.billing_subscriptions limit 1);
+    select count(*) into v_count from public.billing_subscriptions where asaas_checkout_id = 'chk_rls_test';
+    if v_count <> 1 then
+        raise exception 'FALHOU service_role asaas_checkout_id: %', v_count;
+    end if;
     insert into public.billing_events (id, event, asaas_subscription_id)
     values ('evt_rls_test', 'PAYMENT_CONFIRMED', 'sub_rls_test')
     on conflict (id) do nothing;
