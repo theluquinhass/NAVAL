@@ -29,6 +29,10 @@ end
 $$;
 
 grant usage on schema public to anon, authenticated, service_role;
+-- Mirrors the hosted platform: even with "grant API access automatically"
+-- disabled, new tables in public get TRUNCATE/TRIGGER/REFERENCES for the API
+-- roles (seen on a fresh project, 2026-12-01). Migrations must revoke them.
+alter default privileges in schema public grant truncate, references, trigger on tables to anon, authenticated;
 grant usage on schema auth to authenticated, service_role;
 grant select on auth.users to authenticated;
 

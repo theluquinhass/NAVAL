@@ -1136,6 +1136,25 @@ begin
 end $$;
 
 set local role postgres;
+-- TRUNCATE ignores RLS: API roles must never hold it (nor TRIGGER/REFERENCES)
+-- on any public table. Supabase default privileges used to grant them on the
+-- first tables; 202612010001 revokes them (also for future tables).
+do $$
+declare v_grants text;
+begin
+    select string_agg(table_name || ':' || privilege_type || ':' || grantee, ', ')
+      into v_grants
+      from information_schema.role_table_grants
+     where table_schema = 'public'
+       and grantee in ('anon', 'authenticated')
+       and privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES');
+    if v_grants is not null then
+        raise exception 'FALHOU papéis da API com TRUNCATE/TRIGGER/REFERENCES: %', v_grants;
+    end if;
+    raise notice 'OK anon/authenticated sem TRUNCATE, TRIGGER ou REFERENCES';
+end $$;
+
+set local role postgres;
 -- Nothing is persisted: the whole suite is a transaction that is always
 -- rolled back, so it can be rerun against the same local database.
 rollback;

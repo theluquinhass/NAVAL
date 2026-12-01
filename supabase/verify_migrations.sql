@@ -370,7 +370,16 @@ markers as (
              where proname = 'get_public_busy_times'
                and args like 'p_profile_id uuid%'
         )
-            as m202611300001
+            as m202611300001,
+
+        -- 202612010001_revoke_api_table_maintenance_privileges.sql
+        not exists (
+            select 1 from information_schema.role_table_grants
+             where table_schema = 'public'
+               and grantee in ('anon', 'authenticated')
+               and privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+        )
+            as m202612010001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -399,7 +408,8 @@ expected(version, file_name, applied) as (
         ('202611290005', '202611290005_grant_billing_to_service_role.sql', (select m202611290005 from markers)),
         ('202611290006', '202611290006_billing_checkout_reactivation.sql', (select m202611290006 from markers)),
         ('202611290007', '202611290007_grant_barbershops_read_to_service_role.sql', (select m202611290007 from markers)),
-        ('202611300001', '202611300001_subscription_enforcement.sql', (select m202611300001 from markers))
+        ('202611300001', '202611300001_subscription_enforcement.sql', (select m202611300001 from markers)),
+        ('202612010001', '202612010001_revoke_api_table_maintenance_privileges.sql', (select m202612010001 from markers))
     ) as v(version, file_name, applied)
 )
 select
