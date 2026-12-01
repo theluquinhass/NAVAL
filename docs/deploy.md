@@ -16,10 +16,98 @@ A API só é alcançada pelo prefixo `/api`. Por isso, em produção:
 - `API_PUBLIC_URL`: `https://<domínio>/api`
 - Retorno do Checkout: `https://<domínio>/api/billing/return` (montado sozinho a partir do `API_PUBLIC_URL`)
 
-## 1. Hospedagem e domínio (humano)
+## 1. Servidor (VPS) e domínio (humano)
 
-1. Escolha onde rodar: uma VM com Docker (ex.: um VPS) com um proxy que termina o TLS (Caddy é o mais simples) apontando para `localhost:8080`, ou um PaaS que rode Docker Compose.
-2. Defina o domínio, por exemplo `https://app.seudominio.com.br`, com HTTPS válido. O webhook do Asaas e o Checkout exigem https.
+Use um VPS com **Ubuntu 24.04 LTS**, 2 vCPU e **4 GB de RAM** (o build do frontend no Docker passa de 1 GB), em uma região na **costa leste dos EUA**: o Supabase do projeto fica em `us-east-2` (Ohio) e cada ação do painel faz várias consultas ao banco, então a API precisa ficar perto dele. Exemplos: Hetzner (Ashburn), DigitalOcean (Nova York), Vultr (Nova Jersey). Crie o servidor já com a sua chave SSH.
+
+No seu provedor de domínio, crie um registro **A** `app.seudominio.com.br` → IP do servidor.
+
+### 1.1 Usuário, SSH e firewall
+
+Conectado como `root` (`ssh root@IP`):
+
+```bash
+apt update && apt -y upgrade
+adduser naval && usermod -aG sudo naval
+rsync --archive --chown=naval:naval ~/.ssh /home/naval
+
+# Só chave SSH, sem login de root (arquivo 00- vence os padrões da nuvem)
+printf 'PermitRootLogin no\nPasswordAuthentication no\n' > /etc/ssh/sshd_config.d/00-naval.conf
+systemctl restart ssh
+
+ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+apt -y install unattended-upgrades && dpkg-reconfigure -f noninteractive unattended-upgrades
+
+# Swap de 2 GB: evita o build ser morto por falta de memória
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+```
+
+**Antes de fechar essa sessão**, abra outro terminal e teste `ssh naval@IP`. Daqui em diante use sempre o usuário `naval`.
+
+### 1.2 Docker
+
+```bash
+sudo apt-get install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+# Logs dos containers com tamanho limitado (o padrão cresce sem fim)
+echo '{"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"3"}}' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker
+sudo usermod -aG docker naval   # saia e entre de novo no SSH para valer
+```
+
+### 1.3 Caddy (HTTPS automático)
+
+```bash
+sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update && sudo apt install -y caddy
+```
+
+`/etc/caddy/Caddyfile` (troque o domínio):
+
+```
+app.seudominio.com.br {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+`sudo systemctl reload caddy`. O Caddy emite e renova o certificado sozinho assim que o DNS aponta para o servidor e as portas 80/443 estão abertas. Ele também descarta `X-Forwarded-For` vindo da internet, então a API enxerga o IP real de cada cliente.
+
+### 1.4 Código
+
+Repositório privado: crie uma chave só de leitura no servidor e cadastre em **GitHub → NAVAL → Settings → Deploy keys** (sem permissão de escrita):
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/naval_deploy -N "" -C "naval-vps"
+cat ~/.ssh/naval_deploy.pub          # cole no GitHub
+printf 'Host github.com\n  IdentityFile ~/.ssh/naval_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+sudo mkdir -p /opt/naval && sudo chown naval:naval /opt/naval
+git clone git@github.com:theluquinhass/NAVAL.git /opt/naval
+```
+
+### 1.5 Variáveis do servidor
+
+Em `/opt/naval`, crie três arquivos (veja a seção 4 para o conteúdo dos dois primeiros) e deixe-os legíveis só pelo dono:
+
+```bash
+cd /opt/naval
+cp apps/backend/.env.example apps/backend/.env && nano apps/backend/.env
+cp apps/frontend/.env.example apps/frontend/.env && nano apps/frontend/.env
+printf 'NAVAL_PUBLIC_ORIGIN=https://app.seudominio.com.br\nNAVAL_HTTP_PORT=127.0.0.1:8080\n' > .env
+chmod 600 .env apps/backend/.env apps/frontend/.env
+```
+
+O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS_ORIGIN` da API e `NAVAL_HTTP_PORT=127.0.0.1:8080` publica o nginx **só para o próprio servidor**. Isso importa: portas publicadas pelo Docker passam por cima do ufw, e sem o `127.0.0.1` a porta 8080 ficaria aberta na internet sem HTTPS.
 
 ## 2. Banco de dados (Supabase de produção)
 
@@ -62,7 +150,7 @@ A API só é alcançada pelo prefixo `/api`. Por isso, em produção:
 
 `apps/frontend/.env`: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (públicas; nada de segredo em `VITE_*`). O `VITE_API_URL` já é `/api` no build de produção.
 
-No shell que sobe o Compose: `export NAVAL_PUBLIC_ORIGIN=https://<domínio>`. Ele vira o `CORS_ORIGIN` da API, que precisa ser **exatamente** a origem do navegador: sem isso toda gravação responde 403. A API não sobe em produção com `CORS_ORIGIN` vazio ou `*`.
+No `.env` da raiz do projeto (seção 1.5): `NAVAL_PUBLIC_ORIGIN=https://<domínio>`. Ele vira o `CORS_ORIGIN` da API, que precisa ser **exatamente** a origem do navegador: sem isso toda gravação responde 403. A API não sobe em produção com `CORS_ORIGIN` vazio ou `*`.
 
 Ao subir, a API escreve no log `[startup] cobrança incompleta: ...` se faltar alguma variável de cobrança. Sem elas, barbearias novas não conseguem assinar e ficam bloqueadas.
 
@@ -75,6 +163,16 @@ curl -s https://<domínio>/api/health     # {"status":"ok"}
 ```
 
 `./naval restart prod` recria os containers e relê os `.env`. Em um redeploy, a API termina as requisições em andamento antes de sair (SIGTERM).
+
+Para publicar uma versão nova (no servidor, em `/opt/naval`):
+
+```bash
+git pull
+./naval prod          # rebuild e troca os containers; espera os health checks
+docker image prune -f # limpa as imagens antigas
+```
+
+Se a versão nova trouxer migrations, aplique-as no Supabase **antes ou junto** do `./naval prod` (seção 2).
 
 ## 6. Asaas de produção (humano)
 
