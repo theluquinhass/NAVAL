@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -144,6 +144,31 @@ describe('Booking page', () => {
 
         expect((await screen.findByRole('alert')).textContent).toContain('Escolha outro horário')
         expect(screen.getByRole('button', { name: 'Confirmar agendamento' }).disabled).toBe(true)
+    })
+
+    it('keeps the taken-slot warning after the slots reload', async () => {
+        const slot = '2026-12-01T13:30:00.000Z'
+        getPublicAvailability.mockImplementation(async (_slug, _date, serviceId) => ({
+            barbershop: { name: 'Barbearia do Tiago' },
+            services: [SERVICE],
+            slots: serviceId ? [slot] : []
+        }))
+        createAppointment.mockRejectedValue({ response: { status: 409, data: { error: 'x' } } })
+
+        renderBooking()
+
+        fireEvent.click(await screen.findByRole('radio', { name: /Corte degradê/ }))
+        fireEvent.click(await screen.findByRole('button', { name: '10:30' }))
+        fireEvent.change(screen.getByLabelText('Seu nome'), { target: { value: 'Ana Souza' } })
+        fireEvent.change(screen.getByLabelText('Telefone (WhatsApp)'), { target: { value: '(84) 99999-1234' } })
+        const callsBeforeSubmit = getPublicAvailability.mock.calls.length
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
+
+        // The 409 triggers a slot refresh; wait for it to finish before checking the warning.
+        await waitFor(() => expect(getPublicAvailability.mock.calls.length).toBeGreaterThan(callsBeforeSubmit))
+        await screen.findByRole('button', { name: '10:30' })
+
+        expect(screen.getByRole('alert').textContent).toContain('Escolha outro horário')
     })
 
     it('shows the API error when the catalog cannot be loaded', async () => {
