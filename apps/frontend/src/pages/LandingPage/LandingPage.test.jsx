@@ -1,0 +1,97 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import LandingPage from './index.jsx'
+import { DEMO_TAKEN_SLOTS, FAQ_ITEMS } from './content.js'
+import { SUBSCRIPTION_PRICE_LABEL } from '../../utils/billing.js'
+
+function renderLanding() {
+    return render(<MemoryRouter><LandingPage /></MemoryRouter>)
+}
+
+function getDemoForm() {
+    return screen.getByRole('form', { name: 'Demonstração de agendamento' })
+}
+
+describe('LandingPage', () => {
+    it('renders the hero with sign-up and login links', () => {
+        renderLanding()
+
+        expect(screen.getByRole('heading', { level: 1, name: /Sua cadeira cheia/ })).toBeTruthy()
+        const signUpLinks = screen.getAllByRole('link', { name: /Criar minha barbearia/ })
+        expect(signUpLinks.length).toBeGreaterThan(0)
+        signUpLinks.forEach((link) => expect(link.getAttribute('href')).toBe('/register'))
+        expect(screen.getAllByRole('link', { name: 'Entrar' })[0].getAttribute('href')).toBe('/login')
+    })
+
+    it('opens the mobile menu and closes it with Escape', () => {
+        renderLanding()
+        const toggle = screen.getByRole('button', { name: 'Abrir menu' })
+
+        fireEvent.click(toggle)
+        expect(toggle.getAttribute('aria-expanded')).toBe('true')
+        expect(toggle.getAttribute('aria-label')).toBe('Fechar menu')
+
+        act(() => { fireEvent.keyDown(document, { key: 'Escape' }) })
+        expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    })
+
+    it('closes the mobile menu when a section link is chosen', () => {
+        renderLanding()
+        const toggle = screen.getByRole('button', { name: 'Abrir menu' })
+        fireEvent.click(toggle)
+
+        const sectionNav = screen.getByRole('navigation', { name: 'Seções da página' })
+        fireEvent.click(within(sectionNav).getByRole('link', { name: 'Preços' }))
+
+        expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    })
+
+    it('keeps the demo confirm button disabled until a slot is chosen and blocks taken slots', () => {
+        renderLanding()
+        const form = getDemoForm()
+        const submit = within(form).getByRole('button', { name: 'Escolha um horário' })
+        expect(submit.disabled).toBe(true)
+
+        const takenSlot = DEMO_TAKEN_SLOTS.qua[0]
+        expect(within(form).getByRole('radio', { name: `${takenSlot} (ocupado)` }).disabled).toBe(true)
+    })
+
+    it('books a demo slot, shows the confirmation and the barber notification, then resets', () => {
+        renderLanding()
+        const form = getDemoForm()
+
+        fireEvent.click(within(form).getByRole('radio', { name: /Corte \+ barba/ }))
+        fireEvent.click(within(form).getByRole('radio', { name: 'Sexta-feira' }))
+        fireEvent.click(within(form).getByRole('radio', { name: '09:00' }))
+        fireEvent.click(within(form).getByRole('button', { name: 'Confirmar 09:00 · R$ 55,00' }))
+
+        expect(screen.getByRole('heading', { name: 'Horário reservado!' })).toBeTruthy()
+        const toast = screen.getByRole('status')
+        expect(toast.textContent).toContain('Novo agendamento')
+        expect(toast.textContent).toContain('Sexta-feira, 09:00 · Corte + barba')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Fazer outra reserva' }))
+        expect(within(getDemoForm()).getByRole('button', { name: 'Escolha um horário' })).toBeTruthy()
+        expect(screen.getByRole('status').textContent).toBe('')
+    })
+
+    it('clears the chosen slot when the day changes', () => {
+        renderLanding()
+        const form = getDemoForm()
+
+        fireEvent.click(within(form).getByRole('radio', { name: '11:00' }))
+        expect(within(form).getByRole('button', { name: /Confirmar 11:00/ })).toBeTruthy()
+
+        fireEvent.click(within(form).getByRole('radio', { name: 'Sábado' }))
+        expect(within(form).getByRole('button', { name: 'Escolha um horário' }).disabled).toBe(true)
+    })
+
+    it('shows the subscription price and every FAQ question', () => {
+        renderLanding()
+        const [price] = SUBSCRIPTION_PRICE_LABEL.split('/')
+        const plan = screen.getByRole('article', { name: 'Plano NAVAL' })
+
+        expect(plan.textContent).toContain(price.trim())
+        FAQ_ITEMS.forEach((item) => expect(screen.getByText(item.question)).toBeTruthy())
+    })
+})
