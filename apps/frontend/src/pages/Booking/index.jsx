@@ -121,7 +121,9 @@ export default function Booking() {
     // The first availability request (which also loads the catalog) starts on mount.
     const [loading, setLoading] = useState(true)
     const [submitting, setSubmitting] = useState(false)
-    const [error, setError] = useState('')
+    // Kept apart so a slot refresh (which clears loadError) never hides the submit warning.
+    const [loadError, setLoadError] = useState('')
+    const [submitError, setSubmitError] = useState('')
     const [confirmation, setConfirmation] = useState(null)
     const [refreshKey, setRefreshKey] = useState(0)
 
@@ -137,13 +139,13 @@ export default function Booking() {
                 setData(response)
                 setServices(response.services ?? [])
                 setSlots(response.slots ?? [])
-                setError('')
+                setLoadError('')
             })
             .catch((requestError) => {
                 if (!active) return
                 setData(null)
                 setSlots([])
-                setError(getErrorMessage(requestError, 'Não foi possível carregar os horários.', {
+                setLoadError(getErrorMessage(requestError, 'Não foi possível carregar os horários.', {
                     404: 'Não encontramos esta barbearia. Confira o link que você recebeu.'
                 }))
             })
@@ -154,7 +156,7 @@ export default function Booking() {
     async function handleSubmit(event) {
         event.preventDefault()
         setSubmitting(true)
-        setError('')
+        setSubmitError('')
         try {
             await createAppointment(slug, { customerName, customerPhone, serviceId, startsAt })
             setConfirmation({
@@ -170,7 +172,7 @@ export default function Booking() {
             setLoading(true)
             setRefreshKey((current) => current + 1)
         } catch (requestError) {
-            setError(getErrorMessage(requestError, 'Não foi possível confirmar o agendamento.', {
+            setSubmitError(getErrorMessage(requestError, 'Não foi possível confirmar o agendamento.', {
                 409: 'Esse horário acabou de ser reservado por outra pessoa. Escolha outro horário.',
                 403: 'Esta barbearia não está recebendo agendamentos online no momento.'
             }))
@@ -185,7 +187,8 @@ export default function Booking() {
 
     function clearAvailability() {
         setLoading(true)
-        setError('')
+        setLoadError('')
+        setSubmitError('')
         setSlots([])
         setStartsAt('')
         setConfirmation(null)
@@ -205,11 +208,12 @@ export default function Booking() {
 
     function pickSlot(slot) {
         setStartsAt(slot)
-        setError('')
+        setSubmitError('')
         revealDetailsOnPhones()
     }
 
-    const catalogFailed = !loading && !data && services.length === 0 && Boolean(error)
+    const catalogFailed = !loading && !data && services.length === 0 && Boolean(loadError)
+    const formError = submitError || loadError
 
     return (
         <main className="booking">
@@ -226,11 +230,11 @@ export default function Booking() {
                 </section>
             ) : catalogFailed ? (
                 <section className="booking-card booking-failure">
-                    <p className="ui-alert" role="alert"><Icon name="alert" />{error}</p>
+                    <p className="ui-alert" role="alert"><Icon name="alert" />{loadError}</p>
                     <button className="ui-button ui-button--secondary" type="button" onClick={() => { setLoading(true); setRefreshKey((current) => current + 1) }}>Tentar novamente</button>
                 </section>
             ) : confirmation ? (
-                <Confirmation confirmation={confirmation} onRestart={() => { setConfirmation(null); setError('') }} />
+                <Confirmation confirmation={confirmation} onRestart={() => { setConfirmation(null); setSubmitError('') }} />
             ) : (
                 <div className="booking__layout">
                     <div className="booking__steps">
@@ -295,7 +299,7 @@ export default function Booking() {
                         </dl>
 
                         <form className="booking-form" onSubmit={handleSubmit}>
-                            {error && <p className="ui-alert" role="alert"><Icon name="alert" />{error}</p>}
+                            {formError && <p className="ui-alert" role="alert"><Icon name="alert" />{formError}</p>}
                             <div className="booking-field">
                                 <label htmlFor="booking-name">Seu nome</label>
                                 <input id="booking-name" type="text" value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" placeholder="Nome completo" required />
