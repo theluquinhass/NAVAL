@@ -1,6 +1,8 @@
-import { NavLink, useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useProfile } from '../../hooks/useProfile.js'
+import { supabase } from '../../lib/supabase.js'
 import Icon from '../ui/Icon.jsx'
 
 const SETTINGS_PATHS = ['/dashboard/settings', '/dashboard/business']
@@ -29,12 +31,24 @@ function linkClass(isActive) {
 
 export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLinkRef }) {
     const profile = useProfile()
-    const { user } = useAuth() ?? {}
+    const { user, signOut } = useAuth() ?? {}
+    const navigate = useNavigate()
+    const [signingOut, setSigningOut] = useState(false)
     // UX only: the API answers 403 to non-admins on every /admin route.
     const isAdmin = user?.app_metadata?.role === 'admin'
     const { pathname } = useLocation()
     const visibleGroups = groups.filter((group) => !group.requiresProducts || profile?.sellsProducts)
     const settingsActive = SETTINGS_PATHS.includes(pathname)
+
+    // Leaving must always work: if the global sign out cannot reach Supabase
+    // (offline), end the session on this device anyway.
+    async function handleSignOut() {
+        setSigningOut(true)
+        onClose?.()
+        const { error } = await signOut()
+        if (error) await supabase.auth.signOut({ scope: 'local' })
+        navigate('/login', { replace: true })
+    }
 
     return (
         <aside
@@ -106,6 +120,15 @@ export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLi
                         <Icon name="users" className="dashboard-sidebar__icon" /><span>Admin</span>
                     </NavLink>
                 )}
+                <button
+                    type="button"
+                    className="dashboard-sidebar__link dashboard-sidebar__signout"
+                    disabled={signingOut}
+                    onClick={handleSignOut}
+                >
+                    <Icon name="logout" className="dashboard-sidebar__icon" />
+                    <span>{signingOut ? 'Saindo...' : 'Sair da conta'}</span>
+                </button>
             </div>
         </aside>
     )

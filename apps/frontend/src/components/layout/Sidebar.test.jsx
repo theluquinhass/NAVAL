@@ -1,22 +1,34 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../../contexts/authContext.js'
 import { ProfileContext } from '../../contexts/profileContext.js'
-import Sidebar from './Sidebar.jsx'
 
-function renderSidebar(user) {
+vi.mock('../../lib/supabase.js', () => ({
+    supabase: { auth: { signOut: vi.fn() } }
+}))
+
+const { supabase } = await import('../../lib/supabase.js')
+const { default: Sidebar } = await import('./Sidebar.jsx')
+
+function renderSidebar(user, { signOut = vi.fn().mockResolvedValue({ error: null }), onClose = () => {} } = {}) {
     render(
-        <AuthContext.Provider value={{ user }}>
+        <AuthContext.Provider value={{ user, signOut }}>
             <ProfileContext.Provider value={{ profile: { name: 'Barbearia do Zé', slug: 'ze' } }}>
                 <MemoryRouter initialEntries={['/dashboard']}>
-                    <Sidebar isMobile={false} isOpen={false} onClose={() => {}} />
+                    <Routes>
+                        <Route path='/dashboard' element={<Sidebar isMobile={false} isOpen={false} onClose={onClose} />} />
+                        <Route path='/login' element={<p>Tela de login</p>} />
+                    </Routes>
                 </MemoryRouter>
             </ProfileContext.Provider>
         </AuthContext.Provider>
     )
+    return { signOut }
 }
+
+afterEach(() => vi.clearAllMocks())
 
 describe('Sidebar', () => {
     it('mostra o link do painel admin só para administradores', () => {
@@ -27,5 +39,28 @@ describe('Sidebar', () => {
     it('esconde o link do painel admin para donos de barbearia', () => {
         renderSidebar({ id: 'u2', app_metadata: {}, user_metadata: { role: 'admin' } })
         expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
+    })
+
+    it('sai da conta pelo menu lateral e vai para o login', async () => {
+        const onClose = vi.fn()
+        const { signOut } = renderSidebar({ id: 'u1', app_metadata: {} }, { onClose })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sair da conta' }))
+
+        expect(await screen.findByText('Tela de login')).toBeTruthy()
+        expect(signOut).toHaveBeenCalledTimes(1)
+        expect(onClose).toHaveBeenCalled()
+        expect(supabase.auth.signOut).not.toHaveBeenCalled()
+    })
+
+    it('sem conexão com o login, encerra a sessão neste aparelho e sai mesmo assim', async () => {
+        const signOut = vi.fn().mockResolvedValue({ error: new Error('Failed to fetch') })
+        supabase.auth.signOut.mockResolvedValue({ error: null })
+        renderSidebar({ id: 'u1', app_metadata: {} }, { signOut })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sair da conta' }))
+
+        expect(await screen.findByText('Tela de login')).toBeTruthy()
+        expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
     })
 })
