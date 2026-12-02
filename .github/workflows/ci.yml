@@ -11,6 +11,11 @@ jobs:
     defaults:
       run:
         working-directory: apps/backend
+    env:
+      # Placeholder values only: tests mock Supabase, but importing
+      # src/config/supabase.js creates a client and needs a URL and key.
+      SUPABASE_URL: https://example.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: placeholder-anon-key
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
