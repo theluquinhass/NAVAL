@@ -168,13 +168,16 @@ test('PATCH /appointments/:id/status maps domain errors to HTTP', async () => {
     const ok = await request('PATCH', `/appointments/${CUSTOMER}/status`, { status: 'no_show' })
     assert.equal(ok.status, 200)
 
-    for (const [code, status] of [['APPOINTMENT_NOT_STARTED', 400], ['SLOT_TAKEN', 409], ['APPOINTMENT_NOT_FOUND', 404], ['APPOINTMENT_CANCELLED', 409]]) {
+    for (const [code, status] of [
+        ['APPOINTMENT_NOT_STARTED', 400], ['SLOT_TAKEN', 409], ['APPOINTMENT_NOT_FOUND', 404], ['APPOINTMENT_CANCELLED', 409],
+        ['APPOINTMENT_ALREADY_STARTED', 409], ['APPOINTMENT_HAS_PAYMENT', 409]
+    ]) {
         behavior.status = async () => { throw new Error(code) }
         const response = await request('PATCH', `/appointments/${CUSTOMER}/status`, { status: 'confirmed' })
         assert.equal(response.status, status, code)
         assert.equal(response.body.code, code)
     }
 
-    assert.equal((await request('PATCH', `/appointments/${CUSTOMER}/status`, { status: 'cancelled' })).status, 400)
+    assert.equal((await request('PATCH', `/appointments/${CUSTOMER}/status`, { status: 'deleted' })).status, 400)
     assert.equal((await request('PATCH', '/appointments/x/status', { status: 'no_show' })).status, 400)
 })

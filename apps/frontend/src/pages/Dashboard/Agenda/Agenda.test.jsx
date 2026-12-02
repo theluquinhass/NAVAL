@@ -154,13 +154,92 @@ describe('Agenda – faltas', () => {
 
     it('mostra o conflito quando o horário foi ocupado ao desfazer', async () => {
         scheduling.getAppointments.mockResolvedValue([{ ...past, status: 'no_show' }])
-        scheduling.updateAppointmentStatus.mockRejectedValue({ response: { status: 409, data: { error: 'x', code: 'SLOT_TAKEN' } } })
+        scheduling.updateAppointmentStatus.mockRejectedValue({ response: { status: 409, data: { error: 'Esse horário já foi ocupado por outro agendamento.', code: 'SLOT_TAKEN' } } })
         renderAgenda()
 
         const undo = await screen.findByRole('button', { name: 'Desfazer falta' })
         await act(async () => { fireEvent.click(undo) })
 
         expect(screen.getByRole('status').textContent).toContain('já foi ocupado')
+    })
+})
+
+describe('Agenda – cancelar agendamento', () => {
+    const future = {
+        id: 'f1', customer_name: 'Bia', customer_phone: '(84) 99999-1234', status: 'confirmed',
+        service: { id: 'svc-1', name: 'Corte', price: '40.00', duration: 30 },
+        starts_at: '2999-01-10T13:00:00.000Z', ends_at: '2999-01-10T13:30:00.000Z'
+    }
+    const past = { ...future, id: 'p1', customer_name: 'Ana', starts_at: '2020-01-10T13:00:00.000Z', ends_at: '2020-01-10T13:30:00.000Z' }
+
+    it('cancela só agendamento futuro, com confirmação, e permite desfazer', async () => {
+        scheduling.getAppointments.mockResolvedValue([past, future])
+        scheduling.updateAppointmentStatus
+            .mockResolvedValueOnce({ ...future, status: 'cancelled' })
+            .mockResolvedValueOnce({ ...future, status: 'confirmed' })
+        renderAgenda()
+
+        const cancels = await screen.findAllByRole('button', { name: 'Cancelar agendamento de Bia' })
+        expect(cancels).toHaveLength(1)
+        expect(screen.queryByRole('button', { name: 'Cancelar agendamento de Ana' })).toBeNull()
+
+        fireEvent.click(cancels[0])
+        const confirmDialog = await screen.findByRole('alertdialog', { name: 'Cancelar o agendamento de Bia?' })
+        await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' })) })
+
+        expect(scheduling.updateAppointmentStatus).toHaveBeenCalledWith('f1', 'cancelled')
+        expect(await screen.findByText('Cancelado')).toBeTruthy()
+        expect(screen.getByRole('status').textContent).toContain('Agendamento cancelado.')
+
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Desfazer cancelamento' })) })
+        expect(scheduling.updateAppointmentStatus).toHaveBeenLastCalledWith('f1', 'confirmed')
+        expect(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' })).toBeTruthy()
+    })
+
+    it('não cancela quando o dono desiste na confirmação', async () => {
+        scheduling.getAppointments.mockResolvedValue([future])
+        renderAgenda()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' }))
+        const confirmDialog = await screen.findByRole('alertdialog', { name: 'Cancelar o agendamento de Bia?' })
+        await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Voltar' })) })
+
+        expect(scheduling.updateAppointmentStatus).not.toHaveBeenCalled()
+    })
+
+    it('mostra a mensagem do servidor quando o cancelamento é recusado', async () => {
+        scheduling.getAppointments.mockResolvedValue([future])
+        const message = 'Este agendamento tem pagamento registrado. Estorne o pagamento no Financeiro antes de cancelar.'
+        scheduling.updateAppointmentStatus.mockRejectedValue({ response: { status: 409, data: { error: message, code: 'APPOINTMENT_HAS_PAYMENT' } } })
+        renderAgenda()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' }))
+        const confirmDialog = await screen.findByRole('alertdialog', { name: 'Cancelar o agendamento de Bia?' })
+        await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' })) })
+
+        expect(screen.getByRole('status').textContent).toContain(message)
+        expect(screen.getByText('Confirmado')).toBeTruthy()
+    })
+
+    it('remarca abrindo o novo agendamento já preenchido com o cliente', async () => {
+        scheduling.getAppointments.mockResolvedValue([{ ...future, status: 'cancelled' }])
+        renderAgenda()
+
+        const reschedule = await screen.findByRole('button', { name: 'Remarcar Bia' })
+        await act(async () => { fireEvent.click(reschedule) })
+
+        expect((await screen.findByLabelText('Nome do cliente')).value).toBe('Bia')
+        expect(screen.getByLabelText('Telefone do cliente').value).toBe('(84) 99999-1234')
+        expect((await screen.findByLabelText('Serviço')).value).toBe('svc-1')
+    })
+
+    it('não oferece cancelar nem remarcar em cancelado que já passou', async () => {
+        scheduling.getAppointments.mockResolvedValue([{ ...past, status: 'cancelled' }])
+        renderAgenda()
+
+        expect(await screen.findByText('Ana')).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Desfazer cancelamento' })).toBeNull()
+        expect(screen.queryByRole('button', { name: /Remarcar/ })).toBeNull()
     })
 })
 

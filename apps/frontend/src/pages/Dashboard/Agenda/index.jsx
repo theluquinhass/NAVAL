@@ -79,9 +79,47 @@ function SendConfirmationLink({ appointment, barbershop }) {
     )
 }
 
-function AppointmentActions({ appointment, now, busy, barbershop, onChangeStatus }) {
+const STATUS_SUCCESS_MESSAGES = {
+    'confirmed:cancelled': 'Agendamento cancelado.',
+    'cancelled:confirmed': 'Cancelamento desfeito.',
+    'confirmed:no_show': 'Falta registrada.',
+    'no_show:confirmed': 'Falta desfeita.'
+}
+
+function AppointmentActions({ appointment, now, busy, barbershop, onChangeStatus, onReschedule }) {
     if (appointment.status === 'confirmed' && !hasStarted(appointment, now)) {
-        return <SendConfirmationLink appointment={appointment} barbershop={barbershop} />
+        return (
+            <div className="dashboard-agenda__actions">
+                <SendConfirmationLink appointment={appointment} barbershop={barbershop} />
+                <button
+                    type="button"
+                    className="ui-button ui-button--ghost dashboard-agenda__action dashboard-agenda__action--danger"
+                    disabled={busy}
+                    aria-label={`Cancelar agendamento de ${appointment.customer_name}`}
+                    onClick={() => onChangeStatus(appointment, 'cancelled')}
+                >
+                    Cancelar
+                </button>
+            </div>
+        )
+    }
+    if (appointment.status === 'cancelled' && !hasStarted(appointment, now)) {
+        return (
+            <div className="dashboard-agenda__actions">
+                <button type="button" className="ui-button ui-button--ghost dashboard-agenda__action" disabled={busy} onClick={() => onChangeStatus(appointment, 'confirmed')}>
+                    Desfazer cancelamento
+                </button>
+                <button
+                    type="button"
+                    className="ui-button ui-button--ghost dashboard-agenda__action"
+                    disabled={busy}
+                    aria-label={`Remarcar ${appointment.customer_name}`}
+                    onClick={() => onReschedule(appointment)}
+                >
+                    <Icon name="calendar" />Remarcar
+                </button>
+            </div>
+        )
     }
     if (appointment.status === 'confirmed' && hasStarted(appointment, now)) {
         return (
@@ -100,7 +138,7 @@ function AppointmentActions({ appointment, now, busy, barbershop, onChangeStatus
     return null
 }
 
-function DayList({ appointments, loadedAt, busyId, barbershop, onChangeStatus }) {
+function DayList({ appointments, loadedAt, busyId, barbershop, onChangeStatus, onReschedule }) {
     return (
         <ol className="dashboard-agenda__list">
             {appointments.map((appointment) => {
@@ -118,7 +156,7 @@ function DayList({ appointments, loadedAt, busyId, barbershop, onChangeStatus })
                             </div>
                             <div className="dashboard-agenda__appointment-footer">
                                 <p className="dashboard-agenda__duration"><Icon name="clock" />{formatTime(appointment.starts_at)} – {formatTime(appointment.ends_at)}</p>
-                                <AppointmentActions appointment={appointment} now={loadedAt} busy={busyId === appointment.id} barbershop={barbershop} onChangeStatus={onChangeStatus} />
+                                <AppointmentActions appointment={appointment} now={loadedAt} busy={busyId === appointment.id} barbershop={barbershop} onChangeStatus={onChangeStatus} onReschedule={onReschedule} />
                             </div>
                         </article>
                     </li>
@@ -186,6 +224,8 @@ export default function Agenda() {
     // `?novo=1` (from the dashboard shortcut) opens the dialog right away.
     const [modalOpen, setModalOpen] = useState(() => searchParams.get('novo') === '1')
     const [dialogSession, setDialogSession] = useState(0)
+    // Prefilled customer for "Remarcar" (null = blank form).
+    const [rescheduleFrom, setRescheduleFrom] = useState(null)
     const today = fortalezaToday()
     const currentView = VIEWS.find((item) => item.id === view)
 
@@ -223,32 +263,53 @@ export default function Agenda() {
         notify('Agendamento criado com sucesso.')
     }, [notify])
 
-    async function changeStatus(appointment, status) {
+    function confirmStatusChange(appointment, status) {
         if (status === 'no_show') {
-            const accepted = await confirm({
+            return confirm({
                 title: `Marcar falta de ${appointment.customer_name}?`,
                 message: 'Este horário deixa de contar como atendimento no histórico e no aviso de retorno. Você pode desfazer depois.',
                 confirmLabel: 'Marcar falta'
             })
-            if (!accepted) return
         }
+        if (status === 'cancelled') {
+            return confirm({
+                title: `Cancelar o agendamento de ${appointment.customer_name}?`,
+                message: 'O horário fica livre para outro agendamento. Para remarcar, use "Remarcar" depois de cancelar.',
+                confirmLabel: 'Cancelar agendamento',
+                cancelLabel: 'Voltar',
+                tone: 'danger'
+            })
+        }
+        return Promise.resolve(true)
+    }
+
+    async function changeStatus(appointment, status) {
+        if (!await confirmStatusChange(appointment, status)) return
         setBusyId(appointment.id)
         try {
             const updated = await updateAppointmentStatus(appointment.id, status)
             setAppointments((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
-            notify(status === 'no_show' ? 'Falta registrada.' : 'Falta desfeita.')
+            notify(STATUS_SUCCESS_MESSAGES[`${appointment.status}:${status}`] || 'Agendamento atualizado.')
         } catch (requestError) {
-            notify(getErrorMessage(requestError, 'Não foi possível atualizar o agendamento.', {
-                409: 'Esse horário já foi ocupado por outro agendamento.'
-            }), { tone: 'error' })
+            // The API explains each refusal (slot taken, payment, already started) in pt-BR.
+            notify(getErrorMessage(requestError, 'Não foi possível atualizar o agendamento.'), { tone: 'error' })
         } finally {
             setBusyId('')
         }
     }
 
-    function openModal() {
+    function openModal(prefill = null) {
+        setRescheduleFrom(prefill)
         setDialogSession((current) => current + 1)
         setModalOpen(true)
+    }
+
+    function reschedule(appointment) {
+        openModal({
+            customerName: appointment.customer_name || '',
+            customerPhone: appointment.customer_phone || '',
+            serviceId: appointment.service?.id || ''
+        })
     }
 
     function reload(change) {
@@ -284,7 +345,7 @@ export default function Agenda() {
                 title="Agenda"
                 description="Veja quem vem hoje, navegue pelos dias e marque horários para seus clientes."
                 actions={(
-                    <button className="ui-button ui-button--primary" type="button" onClick={openModal}>
+                    <button className="ui-button ui-button--primary" type="button" onClick={() => openModal()}>
                         <Icon name="plus" />Novo agendamento
                     </button>
                 )}
@@ -328,12 +389,12 @@ export default function Agenda() {
                         <EmptyState
                             icon="calendar"
                             title="Dia livre por aqui"
-                            action={<button type="button" className="ui-button ui-button--secondary" onClick={openModal}><Icon name="plus" />Marcar um horário</button>}
+                            action={<button type="button" className="ui-button ui-button--secondary" onClick={() => openModal()}><Icon name="plus" />Marcar um horário</button>}
                         >
                             Não há atendimentos marcados para esta data.
                         </EmptyState>
                     ) : (
-                        <DayList appointments={appointments} loadedAt={loadedAt} busyId={busyId} barbershop={profile?.name || 'barbearia'} onChangeStatus={changeStatus} />
+                        <DayList appointments={appointments} loadedAt={loadedAt} busyId={busyId} barbershop={profile?.name || 'barbearia'} onChangeStatus={changeStatus} onReschedule={reschedule} />
                     )}
                 </div>
             </section>
@@ -343,6 +404,7 @@ export default function Agenda() {
                 open={modalOpen}
                 initialDate={selectedDate < today ? today : selectedDate}
                 today={today}
+                initialValues={rescheduleFrom}
                 profileSlug={profile?.slug}
                 onClose={closeModal}
                 onCreated={handleCreated}

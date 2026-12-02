@@ -39,8 +39,8 @@ function CloseIcon() {
  * Modal form for creating a private appointment. Mount it with a fresh `key` each time it
  * opens so the form, services and availability state start clean.
  */
-export default function AppointmentDialog({ open, initialDate, today, profileSlug, onClose, onCreated }) {
-    const [form, setForm] = useState(() => ({ ...emptyForm, date: initialDate }))
+export default function AppointmentDialog({ open, initialDate, today, initialValues, profileSlug, onClose, onCreated }) {
+    const [form, setForm] = useState(() => ({ ...emptyForm, ...initialValues, date: initialDate }))
     const [formErrors, setFormErrors] = useState({})
     const [formMessage, setFormMessage] = useState('')
     const [submitting, setSubmitting] = useState(false)

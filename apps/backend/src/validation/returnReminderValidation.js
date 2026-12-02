@@ -9,7 +9,7 @@ export const TEMPLATE_PLACEHOLDERS = ['nome', 'negocio', 'dias', 'link']
 export const DEFAULT_REMINDER_TEMPLATE = 'Oi, {nome}! Aqui é {negocio}. Já faz {dias} dias desde o seu último atendimento. '
     + 'Quer marcar um novo horário? É só escolher aqui: {link}. '
     + 'Se preferir não receber avisos, responda esta mensagem.'
-export const APPOINTMENT_STATUS_TRANSITIONS = ['no_show', 'confirmed']
+export const APPOINTMENT_STATUS_TRANSITIONS = ['no_show', 'confirmed', 'cancelled']
 
 function isPlainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -96,7 +96,7 @@ export function validateAppointmentStatusPayload(body) {
     const unknownFields = rejectUnknownFields(body, ['status'])
     if (unknownFields) return { error: unknownFields }
     if (!APPOINTMENT_STATUS_TRANSITIONS.includes(body.status)) {
-        return { error: 'Status inválido. Use no_show (faltou) ou confirmed (desfazer).' }
+        return { error: 'Status inválido. Use cancelled (cancelar), no_show (faltou) ou confirmed (desfazer).' }
     }
     return { status: body.status }
 }

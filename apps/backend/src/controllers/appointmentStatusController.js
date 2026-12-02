@@ -7,6 +7,8 @@ const ERRORS = {
     BARBERSHOP_NOT_FOUND: [404, 'Perfil da barbearia não encontrado.'],
     APPOINTMENT_NOT_STARTED: [400, 'Só é possível marcar falta depois do horário do agendamento.'],
     APPOINTMENT_CANCELLED: [409, 'Agendamentos cancelados não podem ser marcados como falta.'],
+    APPOINTMENT_ALREADY_STARTED: [409, 'Esse horário já começou. Use "Marcar falta" se o cliente não veio.'],
+    APPOINTMENT_HAS_PAYMENT: [409, 'Este agendamento tem pagamento registrado. Estorne o pagamento no Financeiro antes de cancelar.'],
     SLOT_TAKEN: [409, 'Esse horário já foi ocupado por outro agendamento.']
 }
 

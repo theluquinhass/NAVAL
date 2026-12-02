@@ -114,3 +114,8 @@ a.dashboard-agenda__action { gap: var(--space-1); text-decoration: none; }
   .dashboard-agenda__form-actions { flex-direction: column-reverse; }
   .dashboard-agenda__form-actions button { width: 100%; }
 }
+
+/* Upcoming appointment actions (WhatsApp, cancel, undo, reschedule) wrap on narrow screens. */
+.dashboard-agenda__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dashboard-agenda__action--danger { color: var(--color-danger); }
+.dashboard-agenda__action--danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border)); background: var(--color-danger-soft); }

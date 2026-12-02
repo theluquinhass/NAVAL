@@ -62,5 +62,6 @@ test('opt-out and appointment status payloads are strict', () => {
     assert.match(validateOptOutPayload({ remindersOptOut: 'sim' }).error, /verdadeiro ou falso/)
     assert.deepEqual(validateAppointmentStatusPayload({ status: 'no_show' }), { status: 'no_show' })
     assert.deepEqual(validateAppointmentStatusPayload({ status: 'confirmed' }), { status: 'confirmed' })
-    assert.match(validateAppointmentStatusPayload({ status: 'cancelled' }).error, /no_show/)
+    assert.deepEqual(validateAppointmentStatusPayload({ status: 'cancelled' }), { status: 'cancelled' })
+    assert.match(validateAppointmentStatusPayload({ status: 'deleted' }).error, /cancelled/)
 })
