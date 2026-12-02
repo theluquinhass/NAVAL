@@ -1,6 +1,18 @@
-import { test } from 'node:test'
+import { after, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearProfileCache, getBarbershopIdForAuthenticatedUser, updateProfileForUser } from '../src/services/barbershopService.js'
+
+// The service receives a fake client, but loading it must not create the real Supabase client.
+mock.module('../src/config/supabase.js', {
+    namedExports: {
+        supabase: {},
+        createPublicClient: () => { throw new Error('unexpected public client') },
+        createUserClient: () => { throw new Error('unexpected user client') }
+    }
+})
+
+const { clearProfileCache, getBarbershopIdForAuthenticatedUser, updateProfileForUser } = await import('../src/services/barbershopService.js')
+
+after(() => mock.restoreAll())
 
 const calls = []
 let phase
