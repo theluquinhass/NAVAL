@@ -40,7 +40,10 @@ export default function BillingPanel({ activeTab }) {
     const focusTarget = useRef(null)
     const cardTitleRef = useRef(null)
     const isActiveTab = activeTab === 'billing'
-    const waitingCard = Boolean(cardCheckout) || Boolean(details?.status === 'canceled' && details.cardPending)
+    // Canceled in the paid period or on a free trial: subscribing charges only when that period ends.
+    const canSubscribeAhead = details?.status === 'canceled' || details?.status === 'trial'
+    const onTrial = details?.status === 'trial'
+    const waitingCard = Boolean(cardCheckout) || Boolean(canSubscribeAhead && details.cardPending)
 
     useEffect(() => {
         if (!isActiveTab) return undefined
@@ -60,7 +63,7 @@ export default function BillingPanel({ activeTab }) {
 
     function applyBilling(updated) {
         setDetails(updated)
-        setBilling?.({ status: updated.status, hasAccess: updated.hasAccess })
+        setBilling?.({ status: updated.status, hasAccess: updated.hasAccess, currentPeriodEnd: updated.currentPeriodEnd })
     }
 
     // Card reactivation: Asaas creates the subscription after the owner
@@ -74,7 +77,7 @@ export default function BillingPanel({ activeTab }) {
                 if (!active) return
                 setDetails(latest)
                 if (latest.status !== 'active') return
-                setBilling?.({ status: latest.status, hasAccess: latest.hasAccess })
+                setBilling?.({ status: latest.status, hasAccess: latest.hasAccess, currentPeriodEnd: latest.currentPeriodEnd })
                 setCardCheckout(null)
                 setFeedback({ type: 'success', text: `Assinatura reativada. A primeira cobrança no cartão será em ${formatDateOnly(latest.currentPeriodEnd)}.` })
             } catch {
@@ -109,7 +112,14 @@ export default function BillingPanel({ activeTab }) {
         }
         const checkoutUrl = safePaymentUrl(result.checkoutUrl)
         setPaymentUrl(checkoutUrl)
-        if (!checkoutUrl) setFeedback({ type: 'success', text: 'Assinatura reativada.' })
+        if (!checkoutUrl) {
+            setFeedback({
+                type: 'success',
+                text: onTrial
+                    ? `Assinatura confirmada. A primeira cobrança será em ${formatDateOnly(details.currentPeriodEnd)}, quando o teste acabar.`
+                    : 'Assinatura reativada.'
+            })
+        }
         setReloadKey((key) => key + 1)
     }
 
@@ -182,13 +192,19 @@ export default function BillingPanel({ activeTab }) {
                         </div>
                     )}
 
-                    {details.status === 'canceled' && !paymentUrl && !cardCheckout && (
+                    {canSubscribeAhead && !paymentUrl && !cardCheckout && (
                         <div className="billing-panel__resubscribe">
-                            <h3>Reativar assinatura</h3>
+                            <h3>{onTrial ? 'Assinar o NAVAL' : 'Reativar assinatura'}</h3>
+                            {onTrial && details.hasAccess && (
+                                <p>Assine agora e continue sem interrupção: nada é cobrado antes de {formatDateOnly(details.currentPeriodEnd)}, quando o teste acaba.</p>
+                            )}
                             {details.cardPending && (
                                 <p>Não concluiu o cadastro do cartão? Gere um novo link abaixo; o anterior deixa de valer.</p>
                             )}
-                            <SubscribeForm onCheckout={handleResubscribe} submitLabel={`Reativar por ${SUBSCRIPTION_PRICE_LABEL}`} />
+                            <SubscribeForm
+                                onCheckout={handleResubscribe}
+                                submitLabel={`${onTrial ? 'Assinar' : 'Reativar'} por ${SUBSCRIPTION_PRICE_LABEL}`}
+                            />
                         </div>
                     )}
                 </div>

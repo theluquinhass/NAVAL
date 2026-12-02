@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { getAdminClient } from '../config/supabaseAdmin.js'
-import { adminStatusPatch } from './billingRules.js'
+import { adminStatusPatch, adminTrialPatch } from './billingRules.js'
 
 // Second documented exception in AGENTS.md allowed to use the service_role
 // client. Reads barbershop and billing data cross-tenant for the admin panel.
-// The only write allowed here is patching billing_subscriptions.status for
-// admin-initiated overrides; all Asaas-driven writes stay in billingStore.js.
+// The only writes allowed here are admin overrides of billing_subscriptions
+// (status, free trial) and their audit rows in billing_events; all
+// Asaas-driven writes stay in billingStore.js.
 const BARBERSHOP_COLS = 'id, name, slug, created_at, user_id'
 const SUBSCRIPTION_COLS = 'status, billing_type, current_period_end, canceled_at, asaas_subscription_id, asaas_customer_id'
 
@@ -32,32 +33,52 @@ function fortalezaToday() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
 }
 
-export async function patchBillingStatus(barbershopId, status) {
-    const client = getAdminClient()
-    const { data: current, error: readError } = await client
+async function readSubscription(client, barbershopId) {
+    const { data, error } = await client
         .from('billing_subscriptions')
         .select('status, current_period_end, asaas_subscription_id')
         .eq('barbershop_id', barbershopId)
         .maybeSingle()
-    if (readError) throw new Error('ADMIN_READ_FAILED', { cause: readError })
-    if (!current) throw new Error('BARBERSHOP_NOT_FOUND')
+    if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })
+    if (!data) throw new Error('BARBERSHOP_NOT_FOUND')
+    return data
+}
 
+// Writes an admin override and its audit row. The audit is non-fatal: a failed
+// insert does not roll back the change. It carries the barbershop (listed by
+// listAdminEvents) and, when there is one, the Asaas subscription.
+async function applyAdminPatch(client, barbershopId, current, patch, event) {
     const { error } = await client
         .from('billing_subscriptions')
-        .update(adminStatusPatch(current, status, fortalezaToday()))
+        .update(patch)
         .eq('barbershop_id', barbershopId)
     if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
 
-    // Audit: non-fatal — a failed insert does not roll back the status change.
-    // Linked to the subscription so the barbershop detail lists it.
     const { error: auditError } = await client
         .from('billing_events')
         .insert({
             id: `admin_${randomUUID()}`,
-            event: `ADMIN_STATUS_CHANGED_TO_${status.toUpperCase()}`,
+            event,
+            barbershop_id: barbershopId,
             asaas_subscription_id: current.asaas_subscription_id ?? null
         })
     if (auditError) console.error('[admin] audit log failed', auditError.message)
+}
+
+export async function patchBillingStatus(barbershopId, status) {
+    const client = getAdminClient()
+    const current = await readSubscription(client, barbershopId)
+    await applyAdminPatch(client, barbershopId, current,
+        adminStatusPatch(current, status, fortalezaToday()),
+        `ADMIN_STATUS_CHANGED_TO_${status.toUpperCase()}`)
+}
+
+/** Free trial through today + days. Throws TRIAL_NOT_ALLOWED for paid subscriptions. */
+export async function grantTrial(barbershopId, days) {
+    const client = getAdminClient()
+    const current = await readSubscription(client, barbershopId)
+    const patch = adminTrialPatch(current, days, fortalezaToday())
+    await applyAdminPatch(client, barbershopId, current, patch, `ADMIN_TRIAL_GRANTED_${days}_DAYS`)
 }
 
 export async function listBillingEvents(asaasSubscriptionId) {
@@ -66,6 +87,18 @@ export async function listBillingEvents(asaasSubscriptionId) {
         // The column is received_at; the panel reads it as created_at.
         .select('id, event, asaas_payment_id, created_at:received_at')
         .eq('asaas_subscription_id', asaasSubscriptionId)
+        .order('received_at', { ascending: false })
+        .limit(50)
+    if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })
+    return data ?? []
+}
+
+/** Admin audit rows of one barbershop (with or without an Asaas subscription). */
+export async function listAdminEvents(barbershopId) {
+    const { data, error } = await getAdminClient()
+        .from('billing_events')
+        .select('id, event, asaas_payment_id, created_at:received_at')
+        .eq('barbershop_id', barbershopId)
         .order('received_at', { ascending: false })
         .limit(50)
     if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })

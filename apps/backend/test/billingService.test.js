@@ -240,6 +240,35 @@ test('assinar com Pix descarta o checkout de cartão pendente', async () => {
     assert.equal(called('store.replace')[0][3].asaas_checkout_id, null)
 })
 
+test('assinar com Pix durante o teste grátis só cobra no fim do teste', async () => {
+    state.row = ownerRow({ status: 'trial', has_access: true, current_period_end: '2099-01-10' })
+
+    const result = await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.deepEqual(result, { checkoutUrl: null })
+    assert.equal(called('asaas.createSubscription')[0][1].nextDueDate, '2099-01-10')
+    assert.equal(called('store.replace')[0][3].status, 'active')
+})
+
+test('assinar com cartão durante o teste grátis abre o Checkout cobrando só no fim do teste', async () => {
+    state.row = ownerRow({ status: 'trial', has_access: true, current_period_end: '2099-01-10' })
+
+    const result = await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' })
+
+    assert.deepEqual(result, { checkoutUrl: 'https://asaas.test/checkout/chk_new', firstChargeOn: '2099-01-10' })
+    assert.deepEqual(called('asaas.createCheckout')[0][1].subscription, { cycle: 'MONTHLY', nextDueDate: '2099-01-10' })
+    assert.equal(called('asaas.createSubscription').length, 0)
+})
+
+test('teste grátis vencido assina normalmente, cobrando hoje', async () => {
+    state.row = ownerRow({ status: 'trial', has_access: false, current_period_end: '2020-01-10' })
+
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.notEqual(called('asaas.createSubscription')[0][1].nextDueDate, '2020-01-10')
+    assert.equal(called('store.replace')[0][3].status, 'pending')
+})
+
 test('não cria checkout para assinatura ativa ou conta isenta', async () => {
     state.row = ownerRow({ status: 'active', has_access: true })
     await assert.rejects(service.startCheckout('token', { id: 'u' }, { cpfCnpj: '52998224725', billingType: 'PIX' }), { message: 'ALREADY_SUBSCRIBED' })
@@ -329,6 +358,16 @@ test('status avisa que o cartão da reativação ainda não foi confirmado', asy
     assert.equal(calls.filter(([name]) => name.startsWith('asaas.')).length, 0)
 })
 
+test('status avisa o cartão em confirmação também durante o teste grátis', async () => {
+    state.row = ownerRow({ status: 'trial', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_checkout_id: 'chk_1' }
+
+    const billing = await service.getBilling('token')
+
+    assert.equal(billing.cardPending, true)
+    assert.equal(calls.filter(([name]) => name.startsWith('asaas.')).length, 0)
+})
+
 test('status continua funcionando se o Asaas falhar', async () => {
     state.row = ownerRow({ status: 'past_due', has_access: true, has_asaas_subscription: true })
     state.ids = { asaas_subscription_id: 'sub_1' }
@@ -396,6 +435,16 @@ test('cobrança paga de assinatura do checkout ainda não ligada liga e estende 
     const patches = called('store.update').map(([, , patch]) => patch)
     assert.equal(patches[0].asaas_subscription_id, 'sub_chk')
     assert.deepEqual(patches[1], { status: 'active', current_period_end: '2027-01-29', billing_type: 'CREDIT_CARD' })
+})
+
+test('assinatura do checkout feito durante o teste grátis é ligada à barbearia', async () => {
+    state.storedRow = null
+    state.remoteSubscription = { id: 'sub_chk', customer: 'cus_chk', billingType: 'CREDIT_CARD', checkoutSession: 'chk_1' }
+    state.checkoutRow = { barbershop_id: SHOP, status: 'trial', current_period_end: '2026-12-29', billing_type: null, asaas_checkout_id: 'chk_1' }
+    const created = { id: 'evt_t', event: 'PAYMENT_CREATED', paymentId: 'pay_t', subscriptionId: 'sub_chk', dueDate: '2026-12-29', billingType: 'CREDIT_CARD' }
+
+    assert.deepEqual(await service.handleWebhookEvent(created), { duplicate: false, applied: true })
+    assert.equal(called('store.update')[0][2].status, 'active')
 })
 
 test('assinatura de checkout que não é o pendente da barbearia não é ligada', async () => {

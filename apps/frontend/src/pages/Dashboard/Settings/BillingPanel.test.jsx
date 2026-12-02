@@ -65,7 +65,7 @@ describe('Configurações – Assinatura', () => {
 
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
         expect(billingApi.cancelSubscription).toHaveBeenCalledTimes(1)
-        expect(setBilling).toHaveBeenCalledWith({ status: 'canceled', hasAccess: true })
+        expect(setBilling).toHaveBeenCalledWith({ status: 'canceled', hasAccess: true, currentPeriodEnd: '2026-12-29' })
         expect(screen.getByRole('status').textContent).toContain('Plano cancelado')
         expect(screen.getByText('Você não será mais cobrado. O acesso termina em 29/12/2026.')).toBeTruthy()
         expect(screen.queryByRole('button', { name: 'Cancelar plano' })).toBeNull()
@@ -150,7 +150,7 @@ describe('Configurações – Assinatura', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
 
         expect((await screen.findByRole('status')).textContent).toContain('Assinatura reativada')
-        expect(setBilling).toHaveBeenCalledWith({ status: 'active', hasAccess: true })
+        expect(setBilling).toHaveBeenCalledWith({ status: 'active', hasAccess: true, currentPeriodEnd: '2026-12-29' })
         expect(screen.getByText('Ativa')).toBeTruthy()
         expect(screen.queryByRole('link', { name: 'Cadastrar cartão' })).toBeNull()
     })
@@ -162,6 +162,22 @@ describe('Configurações – Assinatura', () => {
         expect(await screen.findByText('Cartão em confirmação')).toBeTruthy()
         expect(screen.getByRole('heading', { name: 'Reativar assinatura' })).toBeTruthy()
         expect(screen.getByText(/Gere um novo link abaixo; o anterior deixa de valer/)).toBeTruthy()
+    })
+
+    it('durante o teste grátis permite assinar já sabendo que a cobrança é no fim do teste', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...CANCELED, status: 'trial', billingType: null, currentPeriodEnd: '2027-01-01' })
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: null })
+        renderPanel()
+
+        expect(await screen.findByRole('heading', { name: 'Assinar o NAVAL' })).toBeTruthy()
+        expect(screen.getByText('Assine agora e continue sem interrupção: nada é cobrado antes de 01/01/2027, quando o teste acaba.')).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Cancelar plano' })).toBeNull()
+
+        fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '52998224725' } })
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' })) })
+
+        expect(billingApi.startCheckout).toHaveBeenCalled()
+        expect(await screen.findByText('Assinatura confirmada. A primeira cobrança será em 01/01/2027, quando o teste acabar.')).toBeTruthy()
     })
 
     it('conta isenta não tem cobrança nem cancelamento', async () => {

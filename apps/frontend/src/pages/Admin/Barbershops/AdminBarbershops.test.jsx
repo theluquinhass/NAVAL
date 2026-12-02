@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../../services/adminApi.js', () => ({
     listBarbershops: vi.fn(),
     getBarbershop: vi.fn(),
-    updateBillingStatus: vi.fn()
+    updateBillingStatus: vi.fn(),
+    grantTrial: vi.fn()
 }))
 
 const adminApi = await import('../../../services/adminApi.js')
 const { default: AdminBarbershops } = await import('./index.jsx')
 const { default: AdminBarbershopDetail } = await import('./Detail.jsx')
+const { trialEndDate, formatDateOnly } = await import('../../../utils/billing.js')
 
 const SHOP_A = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -110,5 +112,55 @@ describe('Detalhe da barbearia (admin)', () => {
         expect(await screen.findByRole('status')).toBeTruthy()
         expect(screen.queryByRole('alert')).toBeNull()
         expect(adminApi.getBarbershop).toHaveBeenLastCalledWith(SHOP_B.id)
+    })
+
+    it('dá teste grátis escolhendo os dias e mostra até quando o acesso fica liberado', async () => {
+        const pendingShop = { ...SHOP_A, billing_subscriptions: { status: 'pending', current_period_end: null } }
+        adminApi.getBarbershop.mockResolvedValue({ barbershop: pendingShop, events: [] })
+        adminApi.grantTrial.mockResolvedValue({
+            barbershop: { ...SHOP_A, billing_subscriptions: { status: 'trial', current_period_end: trialEndDate(14) } },
+            events: [{ id: 'admin_1', event: 'ADMIN_TRIAL_GRANTED_14_DAYS', created_at: '2026-12-02T12:00:00Z' }]
+        })
+        renderDetail()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Dar teste grátis' }))
+        const dialog = screen.getByRole('dialog', { name: 'Dar teste grátis' })
+        expect(within(dialog).getByText(`Acesso liberado até ${formatDateOnly(trialEndDate(30))}.`)).toBeTruthy()
+
+        fireEvent.click(within(dialog).getByRole('radio', { name: '14 dias' }))
+        expect(within(dialog).getByText(`Acesso liberado até ${formatDateOnly(trialEndDate(14))}.`)).toBeTruthy()
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Liberar teste grátis' }))
+
+        await waitFor(() => expect(adminApi.grantTrial).toHaveBeenCalledWith(SHOP_A.id, 14))
+        expect(await screen.findByText(`Teste grátis liberado até ${formatDateOnly(trialEndDate(14))}.`)).toBeTruthy()
+        expect(screen.getByText('Em teste')).toBeTruthy()
+        expect(screen.getByText('ADMIN_TRIAL_GRANTED_14_DAYS')).toBeTruthy()
+    })
+
+    it('aceita outro número de dias e recusa fora de 1 a 90', async () => {
+        adminApi.getBarbershop.mockResolvedValue({ barbershop: { ...SHOP_A, billing_subscriptions: { status: 'exempt' } }, events: [] })
+        renderDetail()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Dar teste grátis' }))
+        const dialog = screen.getByRole('dialog', { name: 'Dar teste grátis' })
+        expect(within(dialog).getByText(/tira a isenção/)).toBeTruthy()
+        fireEvent.click(within(dialog).getByRole('radio', { name: 'Outro' }))
+        const input = within(dialog).getByLabelText('Quantidade de dias')
+
+        fireEvent.change(input, { target: { value: '120' } })
+        expect(within(dialog).getByRole('button', { name: 'Liberar teste grátis' }).disabled).toBe(true)
+        expect(within(dialog).getByText('Use de 1 a 90 dias.')).toBeTruthy()
+
+        fireEvent.change(input, { target: { value: '45' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Liberar teste grátis' }))
+        await waitFor(() => expect(adminApi.grantTrial).toHaveBeenCalledWith(SHOP_A.id, 45))
+    })
+
+    it('não oferece teste grátis para assinatura paga em andamento', async () => {
+        adminApi.getBarbershop.mockResolvedValue({ barbershop: SHOP_A, events: [] })
+        renderDetail()
+
+        expect(await screen.findByRole('button', { name: 'Marcar isenta' })).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Dar teste grátis' })).toBeNull()
     })
 })

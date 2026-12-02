@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOneMonth, adminStatusPatch, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
+import { addOneMonth, adminStatusPatch, adminTrialPatch, MAX_TRIAL_DAYS, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
 import { isValidCnpj, isValidCpf, validateCheckoutPayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
 
 test('addOneMonth respeita o fim do mês', () => {
@@ -184,4 +184,19 @@ test('webhook com vencimento nulo é aceito (evento ignorado não pode travar a 
     const result = validateWebhookEvent({ id: 'evt_9', event: 'PAYMENT_DELETED', payment: { id: 'pay_9', subscription: 'sub_9', dueDate: null } })
     assert.equal(result.error, undefined)
     assert.equal(result.event.dueDate, null)
+})
+
+test('adminTrialPatch libera o acesso até hoje + dias e limpa o cancelamento', () => {
+    assert.deepEqual(adminTrialPatch({ status: 'pending', current_period_end: null }, 30, '2026-12-02'),
+        { status: 'trial', current_period_end: '2027-01-01', canceled_at: null })
+    assert.deepEqual(adminTrialPatch({ status: 'canceled', current_period_end: '2026-11-01' }, 7, '2026-12-30'),
+        { status: 'trial', current_period_end: '2027-01-06', canceled_at: null })
+    // Re-granting replaces the trial end, so the admin can shorten or extend it.
+    assert.equal(adminTrialPatch({ status: 'trial', current_period_end: '2027-03-01' }, 1, '2026-12-02').current_period_end, '2026-12-03')
+    assert.equal(adminTrialPatch({ status: 'exempt' }, MAX_TRIAL_DAYS, '2026-12-02').current_period_end, '2027-03-02')
+})
+
+test('adminTrialPatch recusa assinatura paga em andamento', () => {
+    assert.throws(() => adminTrialPatch({ status: 'active' }, 30, '2026-12-02'), { message: 'TRIAL_NOT_ALLOWED' })
+    assert.throws(() => adminTrialPatch({ status: 'past_due' }, 30, '2026-12-02'), { message: 'TRIAL_NOT_ALLOWED' })
 })

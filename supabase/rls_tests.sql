@@ -810,7 +810,11 @@ begin
             ('past_due', v_today - 7,       true),
             ('past_due', v_today - 8,       false),
             ('canceled', v_today + 1,       true),
-            ('canceled', v_today,           false)
+            ('canceled', v_today,           false),
+            ('trial',    v_today + 30,      true),
+            ('trial',    v_today,           true),
+            ('trial',    v_today - 1,       false),
+            ('trial',    null::date,        false)
         ) as t(status, period_end, expected)
     loop
         update public.billing_subscriptions
@@ -826,7 +830,7 @@ begin
         raise exception 'FALHOU acesso sem assinatura';
     end if;
     update public.billing_subscriptions set status = 'pending', current_period_end = null where barbershop_id = v_b;
-    raise notice 'OK regras de acesso da assinatura (9 casos)';
+    raise notice 'OK regras de acesso da assinatura (13 casos)';
 end $$;
 
 set local role authenticated;

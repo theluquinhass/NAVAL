@@ -22,6 +22,26 @@ export const CANCEL_ERROR_MESSAGES = {
     503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
 }
 
+// Free trial granted by the admin (the API validates the same range).
+export const MIN_TRIAL_DAYS = 1
+export const MAX_TRIAL_DAYS = 90
+// The dashboard banner turns into a warning in the last days of a trial.
+export const TRIAL_WARNING_DAYS = 7
+const DAY_MS = 86_400_000
+
+/** Last free day of a trial granted today: 'YYYY-MM-DD' + days (calendar math). */
+export function trialEndDate(days, today = fortalezaToday()) {
+    const date = new Date(`${today}T00:00:00Z`)
+    date.setUTCDate(date.getUTCDate() + days)
+    return date.toISOString().slice(0, 10)
+}
+
+/** Whole days from today until the trial's last day (0 = last day), or null. */
+export function trialDaysLeft(endDate, today = fortalezaToday()) {
+    if (!endDate) return null
+    return Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS)
+}
+
 export const BILLING_TYPE_LABELS = {
     CREDIT_CARD: 'Cartão de crédito',
     PIX: 'Pix'
@@ -40,7 +60,7 @@ export function formatTimestampDate(value) {
     return formatDateOnly(fortalezaToday(value))
 }
 
-/** @returns {{ label: string, tone: 'success'|'warning'|'danger'|'neutral', detail: string }} */
+/** @returns {{ label: string, tone: 'success'|'warning'|'danger'|'neutral'|'brand', detail: string }} */
 export function billingSummary(billing) {
     const status = billing?.status
     if (status === 'exempt') return { label: 'Isenta', tone: 'success', detail: 'Sua conta não paga mensalidade.' }
@@ -57,11 +77,21 @@ export function billingSummary(billing) {
     if (status === 'past_due') {
         return { label: 'Bloqueada', tone: 'danger', detail: 'A mensalidade não foi paga e o painel foi bloqueado.' }
     }
-    if (status === 'canceled' && billing.cardPending && billing.hasAccess) {
+    if (status === 'trial' && !billing.hasAccess) {
+        return { label: 'Teste encerrado', tone: 'danger', detail: 'O teste grátis terminou. Assine para continuar usando o NAVAL.' }
+    }
+    if ((status === 'canceled' || status === 'trial') && billing.cardPending && billing.hasAccess) {
         return {
             label: 'Cartão em confirmação',
             tone: 'warning',
             detail: `Estamos confirmando seu cartão com o Asaas. Nada é cobrado agora: a primeira cobrança será em ${formatDateOnly(billing.currentPeriodEnd)}.`
+        }
+    }
+    if (status === 'trial') {
+        return {
+            label: 'Teste grátis',
+            tone: 'brand',
+            detail: `Seu teste grátis vai até ${formatDateOnly(billing.currentPeriodEnd)}. Assine antes para não perder o acesso: a primeira cobrança só acontece quando o teste acabar.`
         }
     }
     if (status === 'canceled') {

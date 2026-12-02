@@ -12,13 +12,15 @@ export async function getOwnerBillingRow(supabase) {
     return data?.[0] ?? null
 }
 
-/** { status, hasAccess } for the owner, or null when they have no barbershop yet. */
+/** { status, hasAccess, currentPeriodEnd } for the owner, or null when they have no barbershop yet. */
 export async function getBillingAccess(token, userId) {
     const entry = cache.get(userId)
     if (entry && entry.expiresAt > Date.now()) return entry.access
 
     const row = await getOwnerBillingRow(createUserClient(token))
-    const access = row ? { status: row.status, hasAccess: row.has_access } : null
+    const access = row
+        ? { status: row.status, hasAccess: row.has_access, currentPeriodEnd: row.current_period_end ?? null }
+        : null
     cache.delete(userId)
     cache.set(userId, { access, expiresAt: Date.now() + ACCESS_CACHE_TTL_MS })
     while (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value)

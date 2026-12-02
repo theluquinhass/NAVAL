@@ -69,9 +69,9 @@ mock.module('../src/config/supabaseAdmin.js', {
 })
 
 const [
-    { listBarbershops, getBarbershopDetail, listBillingEvents, patchBillingStatus },
+    { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents, patchBillingStatus, grantTrial },
     { default: adminAuthMiddleware },
-    { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus }
+    { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus, handleGrantTrial }
 ] = await Promise.all([
     import('../src/services/adminStore.js'),
     import('../src/middlewares/adminAuthMiddleware.js'),
@@ -280,6 +280,7 @@ test('patchBillingStatus audit event is unique and linked to the subscription', 
     assert.notEqual(audits[0].id, audits[1].id)
     assert.equal(audits[0].asaas_subscription_id, 'sub_1')
     assert.equal(audits[0].event, 'ADMIN_STATUS_CHANGED_TO_EXEMPT')
+    assert.equal(audits[0].barbershop_id, SHOP_1)
 })
 
 test('patchBillingStatus on an unknown barbershop writes nothing and reports not found', async () => {
@@ -327,4 +328,75 @@ test('handleUpdateBillingStatus returns 404 without writing when the barbershop 
     assert.equal(res._status, 404)
     assert.equal(res._body.code, 'BARBERSHOP_NOT_FOUND')
     assert.equal(dbWrites.length, 0)
+})
+
+// --- teste grátis ---
+
+test('grantTrial grava o status trial com o fim do teste e audita com a barbearia', async () => {
+    dbWrites.length = 0
+    adminDbState = { billing_subscriptions: subscriptionRows, billing_events: [] }
+    await grantTrial(SHOP_1, 14)
+    const update = dbWrites.find(w => w.op === 'update' && w.table === 'billing_subscriptions')
+    assert.equal(update.patch.status, 'trial')
+    assert.match(update.patch.current_period_end, /^\d{4}-\d{2}-\d{2}$/)
+    assert.equal(update.filters.barbershop_id, SHOP_1)
+    const audit = dbWrites.find(w => w.op === 'insert' && w.table === 'billing_events').row
+    assert.equal(audit.event, 'ADMIN_TRIAL_GRANTED_14_DAYS')
+    assert.equal(audit.barbershop_id, SHOP_1)
+})
+
+test('grantTrial recusa assinatura ativa sem gravar nada', async () => {
+    dbWrites.length = 0
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'active', current_period_end: '2099-01-01' }], billing_events: [] }
+    await assert.rejects(grantTrial(SHOP_1, 30), { message: 'TRIAL_NOT_ALLOWED' })
+    assert.equal(dbWrites.length, 0)
+})
+
+test('listAdminEvents lê os eventos gravados com a barbearia', async () => {
+    adminDbState = { billing_events: [{ id: 'admin_1', event: 'ADMIN_TRIAL_GRANTED_30_DAYS', barbershop_id: SHOP_1 }] }
+    const events = await listAdminEvents(SHOP_1)
+    assert.deepEqual(events.map(e => e.id), ['admin_1'])
+})
+
+test('handleGrantTrial valida id e dias', async () => {
+    for (const [params, body, code] of [
+        [{ id: 'x' }, { days: 30 }, 'INVALID_ID'],
+        [{ id: SHOP_1 }, {}, 'INVALID_TRIAL_DAYS'],
+        [{ id: SHOP_1 }, { days: 0 }, 'INVALID_TRIAL_DAYS'],
+        [{ id: SHOP_1 }, { days: 91 }, 'INVALID_TRIAL_DAYS'],
+        [{ id: SHOP_1 }, { days: 7.5 }, 'INVALID_TRIAL_DAYS'],
+        [{ id: SHOP_1 }, { days: '30' }, 'INVALID_TRIAL_DAYS']
+    ]) {
+        const res = makeRes()
+        await handleGrantTrial({ params, body }, res)
+        assert.equal(res._status, 400, JSON.stringify(body))
+        assert.equal(res._body.code, code)
+    }
+})
+
+test('handleGrantTrial devolve a barbearia atualizada com os eventos do admin', async () => {
+    dbWrites.length = 0
+    adminDbState = {
+        barbershops: barbershopRows,
+        billing_subscriptions: subscriptionRows,
+        billing_events: [{ id: 'admin_9', event: 'ADMIN_TRIAL_GRANTED_30_DAYS', barbershop_id: SHOP_1, created_at: '2026-12-02T10:00:00Z' }]
+    }
+    const res = makeRes()
+    await handleGrantTrial({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+    assert.equal(res._status, 200)
+    assert.ok(res._body.barbershop)
+    assert.ok(res._body.events.some(e => e.id === 'admin_9'))
+})
+
+test('handleGrantTrial responde 409 para assinatura paga e 404 para barbearia inexistente', async () => {
+    adminDbState = { barbershops: barbershopRows, billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'past_due' }], billing_events: [] }
+    let res = makeRes()
+    await handleGrantTrial({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+    assert.equal(res._status, 409)
+    assert.equal(res._body.code, 'TRIAL_NOT_ALLOWED')
+
+    adminDbState = { barbershops: [], billing_subscriptions: [], billing_events: [] }
+    res = makeRes()
+    await handleGrantTrial({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+    assert.equal(res._status, 404)
 })

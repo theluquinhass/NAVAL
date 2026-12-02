@@ -59,7 +59,9 @@ mock.module('../src/services/adminStore.js', {
         listBarbershops: async () => [],
         getBarbershopDetail: async () => null,
         listBillingEvents: async () => [],
-        patchBillingStatus: async () => {}
+        listAdminEvents: async () => [],
+        patchBillingStatus: async () => {},
+        grantTrial: async () => {}
     }
 })
 

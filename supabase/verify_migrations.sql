@@ -379,7 +379,19 @@ markers as (
                and grantee in ('anon', 'authenticated')
                and privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
         )
-            as m202612010001
+            as m202612010001,
+
+        -- 202612020001_billing_trial.sql
+        (select count(*) from constraints_
+          where tbl = 'billing_subscriptions'
+            and conname = 'billing_subscriptions_status_check'
+            and def ilike '%trial%') = 1
+        and (select count(*) from functions_
+              where proname = 'billing_has_access'
+                and def ilike '%trial%') = 1
+        and exists (select 1 from columns_
+                     where table_name = 'billing_events' and column_name = 'barbershop_id')
+            as m202612020001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -409,7 +421,8 @@ expected(version, file_name, applied) as (
         ('202611290006', '202611290006_billing_checkout_reactivation.sql', (select m202611290006 from markers)),
         ('202611290007', '202611290007_grant_barbershops_read_to_service_role.sql', (select m202611290007 from markers)),
         ('202611300001', '202611300001_subscription_enforcement.sql', (select m202611300001 from markers)),
-        ('202612010001', '202612010001_revoke_api_table_maintenance_privileges.sql', (select m202612010001 from markers))
+        ('202612010001', '202612010001_revoke_api_table_maintenance_privileges.sql', (select m202612010001 from markers)),
+        ('202612020001', '202612020001_billing_trial.sql', (select m202612020001 from markers))
     ) as v(version, file_name, applied)
 )
 select

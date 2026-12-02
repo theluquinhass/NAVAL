@@ -8,6 +8,9 @@ import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, misse
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
 const RECONCILABLE_STATUSES = ['pending', 'past_due']
+// Rows whose access still runs without an Asaas subscription charging: a new
+// subscription only charges when that period ends (card via Asaas Checkout).
+const CARD_REACTIVATION_STATUSES = ['canceled', 'trial']
 const CANCELABLE_STATUSES = ['active', 'past_due']
 
 export function fortalezaToday(now = new Date()) {
@@ -85,7 +88,7 @@ function toBilling(row, { invoiceUrl = null, cardPending = false } = {}) {
 export async function getBilling(token) {
     const supabase = createUserClient(token)
     const row = await requireOwnerRow(supabase)
-    if (row.status === 'canceled') {
+    if (CARD_REACTIVATION_STATUSES.includes(row.status)) {
         const ids = await readAsaasIds(supabase, row.barbershop_id)
         return toBilling(row, { cardPending: Boolean(ids.asaas_checkout_id) })
     }
@@ -143,12 +146,15 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
     const asaas = requireAsaas()
     const supabase = createUserClient(token)
     const row = await requireOwnerRow(supabase)
-    if (row.status === 'exempt' || (row.has_access && row.status !== 'canceled')) throw new Error('ALREADY_SUBSCRIBED')
+    if (row.status === 'exempt' || (row.has_access && !CARD_REACTIVATION_STATUSES.includes(row.status))) {
+        throw new Error('ALREADY_SUBSCRIBED')
+    }
 
     const barbershopId = row.barbershop_id
     const ids = await readAsaasIds(supabase, barbershopId)
     const today = fortalezaToday()
-    const stillPaid = row.status === 'canceled' && row.current_period_end > today
+    // Canceled inside the paid period or on a free trial: charge only at its end.
+    const stillPaid = CARD_REACTIVATION_STATUSES.includes(row.status) && row.current_period_end > today
     if (stillPaid && billingType === 'CREDIT_CARD') return startCardReactivation(asaas, row, ids, user.id)
 
     // Any previous subscription (pending restart, blocked past_due, expired
@@ -236,8 +242,8 @@ async function linkCheckoutSubscription(subscriptionId) {
 
     const waiting = await findSubscriptionByCheckoutId(remote.checkoutSession)
     if (!waiting) return null
-    if (waiting.status !== 'canceled') {
-        console.error('[billing] checkout subscription for a non-canceled barbershop', subscriptionId)
+    if (!CARD_REACTIVATION_STATUSES.includes(waiting.status)) {
+        console.error('[billing] checkout subscription for a barbershop not waiting for a card', subscriptionId)
         return null
     }
     const patch = checkoutLinkPatch(remote)

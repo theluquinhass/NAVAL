@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHECKOUT_ERROR_MESSAGES, billingSummary, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument, safePaymentUrl, subscriptionOf } from './billing.js'
+import { CHECKOUT_ERROR_MESSAGES, MAX_TRIAL_DAYS, billingSummary, trialDaysLeft, trialEndDate, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument, safePaymentUrl, subscriptionOf } from './billing.js'
 import { getErrorMessage } from './dashboard.js'
 
 describe('formatDateOnly', () => {
@@ -114,5 +114,33 @@ describe('mensagens do checkout', () => {
         const inProgress = { response: { status: 409, data: { error: 'Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.' } } }
         expect(getErrorMessage(inProgress, 'fallback', CHECKOUT_ERROR_MESSAGES))
             .toBe('Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.')
+    })
+})
+
+describe('teste grátis', () => {
+    it('mostra até quando vai o teste e que a cobrança só vem no fim', () => {
+        const summary = billingSummary({ status: 'trial', hasAccess: true, currentPeriodEnd: '2027-01-01' })
+        expect(summary.label).toBe('Teste grátis')
+        expect(summary.detail).toBe('Seu teste grátis vai até 01/01/2027. Assine antes para não perder o acesso: a primeira cobrança só acontece quando o teste acabar.')
+    })
+
+    it('cartão cadastrado durante o teste aparece em confirmação', () => {
+        const summary = billingSummary({ status: 'trial', hasAccess: true, currentPeriodEnd: '2027-01-01', cardPending: true })
+        expect(summary.label).toBe('Cartão em confirmação')
+        expect(summary.detail).toContain('a primeira cobrança será em 01/01/2027')
+    })
+
+    it('teste vencido pede para assinar', () => {
+        expect(billingSummary({ status: 'trial', hasAccess: false, currentPeriodEnd: '2026-11-01' }))
+            .toEqual({ label: 'Teste encerrado', tone: 'danger', detail: 'O teste grátis terminou. Assine para continuar usando o NAVAL.' })
+    })
+
+    it('calcula o fim do teste e os dias restantes pelo calendário', () => {
+        expect(trialEndDate(30, '2026-12-02')).toBe('2027-01-01')
+        expect(trialEndDate(1, '2026-12-31')).toBe('2027-01-01')
+        expect(trialEndDate(MAX_TRIAL_DAYS, '2026-12-02')).toBe('2027-03-02')
+        expect(trialDaysLeft('2027-01-01', '2026-12-02')).toBe(30)
+        expect(trialDaysLeft('2026-12-02', '2026-12-02')).toBe(0)
+        expect(trialDaysLeft(null, '2026-12-02')).toBe(null)
     })
 })

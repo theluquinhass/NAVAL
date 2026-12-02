@@ -3,31 +3,8 @@ import { Link } from 'react-router-dom'
 import { listBarbershops } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
 import { formatTimestampDate, subscriptionOf } from '../../../utils/billing.js'
+import StatusBadge from '../StatusBadge.jsx'
 import '../admin.css'
-
-const STATUS_LABEL = {
-    active: 'Ativa',
-    pending: 'Pendente',
-    past_due: 'Inadimplente',
-    canceled: 'Cancelada',
-    exempt: 'Isenta',
-}
-
-const STATUS_CLASS = {
-    active: 'admin-badge--active',
-    pending: 'admin-badge--pending',
-    past_due: 'admin-badge--past-due',
-    canceled: 'admin-badge--canceled',
-    exempt: 'admin-badge--exempt',
-}
-
-function StatusBadge({ status }) {
-    return (
-        <span className={`admin-badge ${STATUS_CLASS[status] ?? ''}`}>
-            {STATUS_LABEL[status] ?? status ?? '—'}
-        </span>
-    )
-}
 
 export default function AdminBarbershops() {
     const [barbershops, setBarbershops] = useState([])

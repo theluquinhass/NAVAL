@@ -13,3 +13,8 @@ export async function updateBillingStatus(barbershopId, status) {
     const { data } = await api.patch(`/admin/billing/${barbershopId}`, { status })
     return data
 }
+
+export async function grantTrial(barbershopId, days) {
+    const { data } = await api.post(`/admin/billing/${barbershopId}/trial`, { days })
+    return data
+}

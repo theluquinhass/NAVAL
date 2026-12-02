@@ -64,6 +64,31 @@ export function adminStatusPatch(row, status, today, nowIso = new Date().toISOSt
     return { status }
 }
 
+export const MIN_TRIAL_DAYS = 1
+export const MAX_TRIAL_DAYS = 90
+// A trial would hide a paid subscription still charging in Asaas.
+const TRIAL_BLOCKED_STATUSES = ['active', 'past_due']
+
+/** 'YYYY-MM-DD' + n days (UTC calendar math, no time zone drift). */
+export function addDays(isoDate, days) {
+    const date = new Date(`${isoDate}T00:00:00Z`)
+    date.setUTCDate(date.getUTCDate() + days)
+    return date.toISOString().slice(0, 10)
+}
+
+/**
+ * Columns an admin free trial writes: access lasts through today + days
+ * (billing_has_access() treats 'trial' as current_period_end >= today).
+ * Re-granting replaces the end date, so it can extend or shorten a trial.
+ * @param {{ status: string }} row
+ * @param {number} days integer between MIN_TRIAL_DAYS and MAX_TRIAL_DAYS
+ * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
+ */
+export function adminTrialPatch(row, days, today) {
+    if (TRIAL_BLOCKED_STATUSES.includes(row.status)) throw new Error('TRIAL_NOT_ALLOWED')
+    return { status: 'trial', current_period_end: addDays(today, days), canceled_at: null }
+}
+
 // Asaas payment status -> the webhook event that would have announced it.
 const PAID_PAYMENT_EVENTS = {
     CONFIRMED: 'PAYMENT_CONFIRMED',

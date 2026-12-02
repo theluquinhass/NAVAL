@@ -119,7 +119,7 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 - **Nunca** use `service_role` nem chaves administrativas, nem as adicione ao código ou `.env.example`.
   - **Exceções documentadas (decisão do dono do projeto):** `SUPABASE_SERVICE_ROLE_KEY` é lida só por `apps/backend/src/config/supabaseAdmin.js` e esse cliente só pode ser importado pelos dois módulos abaixo. Não importe `supabaseAdmin.js` em nenhum outro lugar nem o use para dados de tenant.
     1. `src/services/billingStore.js` — grava apenas `billing_subscriptions` e `billing_events` (webhook do Asaas, checkout e cancelamento).
-    2. `src/services/adminStore.js` — lê `barbershops`, `billing_subscriptions` e `billing_events` para o painel admin; só grava o status da assinatura (override do admin) e o evento de auditoria em `billing_events`; nunca grava dados de tenant.
+    2. `src/services/adminStore.js` — lê `barbershops`, `billing_subscriptions` e `billing_events` para o painel admin; só grava overrides do admin em `billing_subscriptions` (status e teste grátis `trial`, que libera o acesso até `current_period_end`) e o evento de auditoria em `billing_events` (com `barbershop_id`); nunca grava dados de tenant.
   - Segredos do Asaas (`ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`) ficam só no `.env` do backend.
 - **Nunca** aplique migrations em um projeto Supabase remoto (`supabase db push`, SQL Editor etc.). Crie a migration em `supabase/migrations/` com o próximo prefixo e valide localmente com `run_rls_tests.sh`; a aplicação remota é decisão humana. `verify_migrations.sql` é somente leitura.
 - Migrations já existentes não devem ser editadas; corrija com uma nova migration.

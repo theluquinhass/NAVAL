@@ -35,6 +35,9 @@
 
 .billing-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: var(--space-4) var(--space-4) 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-warning); border-radius: var(--radius-md); background: var(--color-warning-soft); color: var(--color-foreground); font-size: var(--font-size-sm); }
 .billing-banner a { display: inline-flex; min-height: var(--tap-target); align-items: center; color: var(--color-warning); font-weight: var(--font-weight-semibold); }
+/* Free trial: calm brand tone, switching to the warning tone near the end. */
+.billing-banner--trial:not(.billing-banner--warning) { border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border)); background: var(--color-primary-soft); }
+.billing-banner--trial:not(.billing-banner--warning) a { color: var(--color-primary); }
 
 .billing-panel { display: grid; gap: var(--space-4); }
 .billing-panel__actions .ui-button { flex: 1 1 auto; }

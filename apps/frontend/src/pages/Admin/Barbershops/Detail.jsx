@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Dialog from '../../../components/ui/Dialog.jsx'
-import { getBarbershop, updateBillingStatus } from '../../../services/adminApi.js'
+import { getBarbershop, grantTrial, updateBillingStatus } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
 import { formatDateOnly, formatTimestampDate, subscriptionOf } from '../../../utils/billing.js'
+import StatusBadge from '../StatusBadge.jsx'
+import { STATUS_LABEL } from '../adminStatus.js'
+import TrialDialog from './TrialDialog.jsx'
 import '../admin.css'
 
 const ACTIONS = [
@@ -23,29 +26,9 @@ const ACTIONS = [
     },
 ]
 
-const STATUS_LABEL = {
-    active: 'Ativa',
-    pending: 'Pendente',
-    past_due: 'Inadimplente',
-    canceled: 'Cancelada',
-    exempt: 'Isenta',
-}
-
-const STATUS_CLASS = {
-    active: 'admin-badge--active',
-    pending: 'admin-badge--pending',
-    past_due: 'admin-badge--past-due',
-    canceled: 'admin-badge--canceled',
-    exempt: 'admin-badge--exempt',
-}
-
-function StatusBadge({ status }) {
-    return (
-        <span className={`admin-badge ${STATUS_CLASS[status] ?? ''}`}>
-            {STATUS_LABEL[status] ?? status ?? '—'}
-        </span>
-    )
-}
+// A trial would hide a paid subscription still charging in Asaas (the API refuses too).
+const TRIAL_BLOCKED_STATUSES = ['active', 'past_due']
+const TRIAL_PENDING = 'trial'
 
 function InfoRow({ label, children }) {
     return (
@@ -83,6 +66,7 @@ function BarbershopDetail({ id }) {
     const [actionSuccess, setActionSuccess] = useState('')
     const [pending, setPending] = useState(null)
     const [confirming, setConfirming] = useState(null)
+    const [choosingTrial, setChoosingTrial] = useState(false)
 
     useEffect(() => {
         let active = true
@@ -124,6 +108,24 @@ function BarbershopDetail({ id }) {
             setActionSuccess(`Status alterado para "${STATUS_LABEL[status]}".`)
         } catch (err) {
             setActionError(getErrorMessage(err, 'Não foi possível alterar o status.'))
+        } finally {
+            setPending(null)
+        }
+    }
+
+    async function handleGrantTrial(days) {
+        setPending(TRIAL_PENDING)
+        setActionError('')
+        setActionSuccess('')
+        try {
+            const { barbershop: updated, events: updatedEvents } = await grantTrial(id, days)
+            setBarbershop(updated)
+            setEvents(updatedEvents ?? [])
+            setChoosingTrial(false)
+            setActionSuccess(`Teste grátis liberado até ${formatDateOnly(subscriptionOf(updated)?.current_period_end)}.`)
+        } catch (err) {
+            setChoosingTrial(false)
+            setActionError(getErrorMessage(err, 'Não foi possível liberar o teste grátis.'))
         } finally {
             setPending(null)
         }
@@ -183,7 +185,7 @@ function BarbershopDetail({ id }) {
                                     <StatusBadge status={sub.status} />
                                 </InfoRow>
                                 <InfoRow label="Tipo">{sub.billing_type ?? '—'}</InfoRow>
-                                <InfoRow label="Fim do período">{formatDateOnly(sub.current_period_end)}</InfoRow>
+                                <InfoRow label={sub.status === 'trial' ? 'Fim do teste' : 'Fim do período'}>{formatDateOnly(sub.current_period_end)}</InfoRow>
                                 <InfoRow label="Cancelamento">{formatTimestampDate(sub.canceled_at)}</InfoRow>
                                 <InfoRow label="ID Asaas cliente">{sub.asaas_customer_id ?? '—'}</InfoRow>
                                 <InfoRow label="ID Asaas assinatura">{sub.asaas_subscription_id ?? '—'}</InfoRow>
@@ -200,6 +202,16 @@ function BarbershopDetail({ id }) {
                                         {pending === action.status ? 'Aguarde…' : action.label}
                                     </button>
                                 ))}
+                                {!TRIAL_BLOCKED_STATUSES.includes(sub.status) && (
+                                    <button
+                                        type="button"
+                                        className="admin-action-btn admin-action-btn--trial"
+                                        disabled={pending !== null}
+                                        onClick={() => setChoosingTrial(true)}
+                                    >
+                                        {sub.status === 'trial' ? 'Alterar teste grátis' : 'Dar teste grátis'}
+                                    </button>
+                                )}
                             </div>
                         </>
                     ) : (
@@ -237,6 +249,14 @@ function BarbershopDetail({ id }) {
                 )}
             </section>
 
+            {choosingTrial && sub && (
+                <TrialDialog
+                    status={sub.status}
+                    pending={pending === TRIAL_PENDING}
+                    onConfirm={handleGrantTrial}
+                    onClose={() => setChoosingTrial(false)}
+                />
+            )}
             {confirming && (
                 <ConfirmStatusDialog action={confirming} onConfirm={confirmStatusChange} onClose={() => setConfirming(null)} />
             )}
