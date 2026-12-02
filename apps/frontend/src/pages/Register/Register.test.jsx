@@ -10,11 +10,12 @@ vi.mock('../../lib/supabase.js', () => ({
 const { supabase } = await import('../../lib/supabase.js')
 const { default: Register } = await import('./index.jsx')
 
-function submitRegister() {
+function submitRegister({ password = 'senha-forte-123', confirmation = password } = {}) {
     render(<MemoryRouter><Register /></MemoryRouter>)
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Zé' } })
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ze@barbearia.com' } })
-    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'senha-forte-123' } })
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: password } })
+    fireEvent.change(screen.getByLabelText('Confirmar senha'), { target: { value: confirmation } })
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
 }
 
@@ -23,6 +24,24 @@ afterEach(() => {
 })
 
 describe('Cadastro', () => {
+    it('não cria a conta quando a confirmação da senha é diferente', async () => {
+        submitRegister({ password: 'senha-forte-123', confirmation: 'senha-forte-124' })
+
+        expect((await screen.findByRole('alert')).textContent).toBe('As senhas não conferem. Digite a mesma senha nos dois campos.')
+        expect(supabase.auth.signUp).not.toHaveBeenCalled()
+        const confirmation = screen.getByLabelText('Confirmar senha')
+        expect(confirmation.getAttribute('aria-invalid')).toBe('true')
+        expect(document.activeElement).toBe(confirmation)
+    })
+
+    it('cria a conta quando as duas senhas são iguais', async () => {
+        supabase.auth.signUp.mockResolvedValue({ data: {}, error: null })
+        submitRegister()
+
+        expect((await screen.findByRole('status')).textContent).toMatch(/^Cadastro realizado/)
+        expect(supabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({ email: 'ze@barbearia.com', password: 'senha-forte-123' }))
+    })
+
     it('avisa em pt-BR quando o e-mail já tem conta', async () => {
         const authError = Object.assign(new Error('User already registered'), { status: 422, code: 'user_already_exists' })
         supabase.auth.signUp.mockResolvedValue({ data: {}, error: authError })

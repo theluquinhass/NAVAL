@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import PasswordField from '../../components/PasswordField.jsx'
 import { supabase } from '../../lib/supabase.js'
@@ -9,6 +9,9 @@ export default function Register() {
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
+    const [passwordConfirmation, setPasswordConfirmation] = useState('')
+    const [confirmationMismatch, setConfirmationMismatch] = useState(false)
+    const confirmationRef = useRef(null)
     const [error, setError] = useState('')
     const [message, setMessage] = useState('')
     const [submitting, setSubmitting] = useState(false)
@@ -17,6 +20,12 @@ export default function Register() {
         event.preventDefault()
         setError('')
         setMessage('')
+        if (password !== passwordConfirmation) {
+            setConfirmationMismatch(true)
+            setError('As senhas não conferem. Digite a mesma senha nos dois campos.')
+            confirmationRef.current?.focus()
+            return
+        }
         setSubmitting(true)
 
         try {
@@ -46,7 +55,7 @@ export default function Register() {
                 <p className="auth-card__subtitle">Comece a organizar a agenda da sua barbearia em poucos minutos.</p>
 
                 <form className="auth-form" onSubmit={handleSubmit}>
-                    {error && <p className="auth-feedback auth-feedback--error" role="alert">{error}</p>}
+                    {error && <p id="register-error" className="auth-feedback auth-feedback--error" role="alert">{error}</p>}
                     {message && <p className="auth-feedback" role="status">{message}</p>}
 
                     <div className="auth-field">
@@ -79,11 +88,25 @@ export default function Register() {
                         id="register-password"
                         label="Senha"
                         value={password}
-                        onChange={(event) => { setPassword(event.target.value); setError('') }}
+                        onChange={(event) => { setPassword(event.target.value); setError(''); setConfirmationMismatch(false) }}
                         autoComplete="new-password"
                         placeholder="Mínimo de 8 caracteres"
                         minLength={8}
                         required
+                    />
+
+                    <PasswordField
+                        id="register-password-confirmation"
+                        label="Confirmar senha"
+                        value={passwordConfirmation}
+                        onChange={(event) => { setPasswordConfirmation(event.target.value); setError(''); setConfirmationMismatch(false) }}
+                        autoComplete="new-password"
+                        placeholder="Digite a senha de novo"
+                        minLength={8}
+                        required
+                        invalid={confirmationMismatch}
+                        describedBy={confirmationMismatch ? 'register-error' : undefined}
+                        inputRef={confirmationRef}
                     />
 
                     <button className="auth-submit" type="submit" disabled={submitting}>

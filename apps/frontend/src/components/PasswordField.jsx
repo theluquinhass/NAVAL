@@ -8,7 +8,10 @@ export default function PasswordField({
     autoComplete = 'current-password',
     minLength,
     required = false,
-    placeholder = 'Senha'
+    placeholder = 'Senha',
+    invalid = false,
+    describedBy,
+    inputRef
 }) {
     const [visible, setVisible] = useState(false)
 
@@ -25,6 +28,9 @@ export default function PasswordField({
                     minLength={minLength}
                     required={required}
                     placeholder={placeholder}
+                    ref={inputRef}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedBy}
                 />
                 <button
                     className="auth-field__toggle"

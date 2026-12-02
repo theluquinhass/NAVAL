@@ -71,6 +71,7 @@
 
 .auth-field__password { position: relative; }
 .auth-field__password input { padding-right: 5.5rem; }
+.auth-field input[aria-invalid="true"] { border-color: var(--color-danger); }
 .auth-field__toggle { position: absolute; top: 50%; right: var(--space-2); min-height: 2.25rem; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); cursor: pointer; transform: translateY(-50%); }
 .auth-field__toggle:hover { background: var(--color-surface-secondary); }
 

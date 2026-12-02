@@ -1,6 +1,8 @@
 import { after, before, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearProfileCache } from '../src/services/barbershopService.js'
+
+// Imported after mocking the Supabase config so the real client is never created.
+let clearProfileCache
 
 const ID = '8d8c9f3a-59f0-4d8c-9f0a-112233445566'
 const FROM = '2026-11-01T00:00:00-03:00'
@@ -87,6 +89,7 @@ mock.module('../src/config/supabase.js', {
 let productService
 before(async () => {
     productService = await import('../src/services/productService.js')
+    ;({ clearProfileCache } = await import('../src/services/barbershopService.js'))
 })
 
 after(() => mock.restoreAll())
