@@ -3,10 +3,12 @@ import { useParams } from 'react-router-dom'
 import DatePicker from '../../components/DatePicker.jsx'
 import Icon from '../../components/ui/Icon.jsx'
 import { createAppointment, getPublicAvailability } from '../../services/schedulingApi.js'
+import { addMinutes, appointmentEvent, buildIcs, googleCalendarUrl, icsDataUrl } from '../../utils/calendarEvent.js'
 import { addDays, fortalezaToday, formatMoney, getErrorMessage, TIME_ZONE } from '../../utils/dashboard.js'
 import './booking.css'
 
 const QUICK_DAYS = 7
+const DEFAULT_DURATION_MINUTES = 30
 const MOBILE_QUERY = '(max-width: 48rem)'
 const DAY_PERIODS = [
     { key: 'morning', label: 'Manhã', test: (hour) => hour < 12 },
@@ -86,6 +88,25 @@ function SlotPicker({ loading, serviceId, slots, startsAt, onPick }) {
     )
 }
 
+// Saves the appointment on the customer's phone. The .ics carries a 1h alarm;
+// the Google link is the fallback for in-app browsers that block downloads.
+function CalendarReminder({ event }) {
+    return (
+        <div className="booking-reminder">
+            <p className="booking-reminder__title">Quer um lembrete no celular?</p>
+            <div className="booking-reminder__actions">
+                <a className="ui-button ui-button--primary" href={icsDataUrl(buildIcs(event))} download="agendamento.ics">
+                    <Icon name="calendar" />Adicionar ao calendário
+                </a>
+                <a className="ui-button ui-button--secondary" href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+                    <Icon name="external" />Google Agenda
+                </a>
+            </div>
+            <p className="booking-reminder__hint">Se o arquivo não abrir, use o Google Agenda.</p>
+        </div>
+    )
+}
+
 function Confirmation({ confirmation, onRestart }) {
     const headingRef = useRef(null)
     // Move focus (and the viewport) to the result so phone users see it immediately.
@@ -102,6 +123,7 @@ function Confirmation({ confirmation, onRestart }) {
                 <div><dt>Horário</dt><dd>{confirmation.time}</dd></div>
                 <div><dt>Valor</dt><dd>{confirmation.price}</dd></div>
             </dl>
+            <CalendarReminder event={confirmation.event} />
             <button className="ui-button ui-button--secondary" type="button" onClick={onRestart}>Fazer outro agendamento</button>
         </section>
     )
@@ -156,13 +178,22 @@ export default function Booking() {
         setSubmitting(true)
         setError('')
         try {
-            await createAppointment(slug, { customerName, customerPhone, serviceId, startsAt })
+            const appointment = await createAppointment(slug, { customerName, customerPhone, serviceId, startsAt })
+            const barbershop = barbershopName || 'barbearia'
+            const service = selectedService?.name || 'Serviço'
             setConfirmation({
-                barbershop: barbershopName || 'barbearia',
-                service: selectedService?.name || 'Serviço',
+                barbershop,
+                service,
                 price: formatMoney(selectedService?.price),
                 date: formatDate(date),
-                time: formatTime(startsAt)
+                time: formatTime(startsAt),
+                event: appointmentEvent({
+                    id: appointment?.id,
+                    barbershop,
+                    service,
+                    startsAt,
+                    endsAt: addMinutes(startsAt, Number(selectedService?.duration) || DEFAULT_DURATION_MINUTES)
+                })
             })
             setStartsAt('')
             setCustomerName('')

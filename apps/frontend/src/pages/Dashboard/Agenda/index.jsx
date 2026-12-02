@@ -7,7 +7,9 @@ import EmptyState from '../../../components/ui/EmptyState.jsx'
 import { useConfirm, useToast } from '../../../components/ui/feedbackContext.js'
 import { useProfile } from '../../../hooks/useProfile.js'
 import { getAppointments, updateAppointmentStatus } from '../../../services/schedulingApi.js'
+import { appointmentConfirmationMessage, appointmentEvent, brWhatsappNumber, googleCalendarUrl } from '../../../utils/calendarEvent.js'
 import { fortalezaToday, getErrorMessage } from '../../../utils/dashboard.js'
+import { whatsappUrl } from '../Customers/returnReminder.js'
 import AppointmentDialog from './AppointmentDialog.jsx'
 import { AGENDA_ERROR_MESSAGES } from './agendaMessages.js'
 import {
@@ -39,7 +41,48 @@ function hasStarted(appointment, now) {
     return new Date(appointment.starts_at).getTime() <= now
 }
 
-function AppointmentActions({ appointment, now, busy, onChangeStatus }) {
+function confirmationWhatsappUrl(appointment, barbershop) {
+    const number = brWhatsappNumber(appointment.customer_phone)
+    if (!number) return null
+    const service = appointment.service?.name || 'Atendimento'
+    const event = appointmentEvent({
+        id: appointment.id,
+        barbershop,
+        service,
+        startsAt: appointment.starts_at,
+        endsAt: appointment.ends_at
+    })
+    return whatsappUrl(number, appointmentConfirmationMessage({
+        customerName: appointment.customer_name,
+        barbershop,
+        service,
+        startsAt: appointment.starts_at,
+        calendarUrl: googleCalendarUrl(event)
+    }))
+}
+
+// Upcoming confirmed appointment: the owner can send the customer a WhatsApp
+// confirmation carrying a "save to calendar" link (a reminder on their phone).
+function SendConfirmationLink({ appointment, barbershop }) {
+    const href = confirmationWhatsappUrl(appointment, barbershop)
+    if (!href) return null
+    return (
+        <a
+            className="ui-button ui-button--ghost dashboard-agenda__action"
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Enviar confirmação para ${appointment.customer_name} pelo WhatsApp`}
+        >
+            <Icon name="whatsapp" />Enviar confirmação
+        </a>
+    )
+}
+
+function AppointmentActions({ appointment, now, busy, barbershop, onChangeStatus }) {
+    if (appointment.status === 'confirmed' && !hasStarted(appointment, now)) {
+        return <SendConfirmationLink appointment={appointment} barbershop={barbershop} />
+    }
     if (appointment.status === 'confirmed' && hasStarted(appointment, now)) {
         return (
             <button type="button" className="ui-button ui-button--ghost dashboard-agenda__action" disabled={busy} onClick={() => onChangeStatus(appointment, 'no_show')}>
@@ -57,7 +100,7 @@ function AppointmentActions({ appointment, now, busy, onChangeStatus }) {
     return null
 }
 
-function DayList({ appointments, loadedAt, busyId, onChangeStatus }) {
+function DayList({ appointments, loadedAt, busyId, barbershop, onChangeStatus }) {
     return (
         <ol className="dashboard-agenda__list">
             {appointments.map((appointment) => {
@@ -75,7 +118,7 @@ function DayList({ appointments, loadedAt, busyId, onChangeStatus }) {
                             </div>
                             <div className="dashboard-agenda__appointment-footer">
                                 <p className="dashboard-agenda__duration"><Icon name="clock" />{formatTime(appointment.starts_at)} – {formatTime(appointment.ends_at)}</p>
-                                <AppointmentActions appointment={appointment} now={loadedAt} busy={busyId === appointment.id} onChangeStatus={onChangeStatus} />
+                                <AppointmentActions appointment={appointment} now={loadedAt} busy={busyId === appointment.id} barbershop={barbershop} onChangeStatus={onChangeStatus} />
                             </div>
                         </article>
                     </li>
@@ -290,7 +333,7 @@ export default function Agenda() {
                             Não há atendimentos marcados para esta data.
                         </EmptyState>
                     ) : (
-                        <DayList appointments={appointments} loadedAt={loadedAt} busyId={busyId} onChangeStatus={changeStatus} />
+                        <DayList appointments={appointments} loadedAt={loadedAt} busyId={busyId} barbershop={profile?.name || 'barbearia'} onChangeStatus={changeStatus} />
                     )}
                 </div>
             </section>

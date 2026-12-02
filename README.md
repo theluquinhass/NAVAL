@@ -49,6 +49,7 @@ O projeto tem foco inicial em barbearias de Parelhas/RN e região, buscando vali
 
 #### Retorno de clientes e assinatura
 - [x] Aviso de retorno: chamar pelo WhatsApp clientes que estão demorando para voltar ([spec](docs/specs/aviso-de-retorno.md)).
+- [x] Lembrete no celular do cliente: a confirmação do agendamento público oferece "Adicionar ao calendário" (`.ics` com alarme 1h antes) e "Google Agenda"; na Agenda, o dono pode enviar a confirmação pelo WhatsApp com o link da agenda. Tudo é gerado no navegador (`src/utils/calendarEvent.js`), sem endpoint público. Limitação aceita: o evento salvo no celular não acompanha cancelamento ou remarcação.
 - [x] Assinatura mensal pelo Asaas (cartão ou Pix), com bloqueio de quem não paga na API e no banco (RLS).
 - [x] Painel admin para acompanhar as barbearias e ajustar o status da assinatura.
 

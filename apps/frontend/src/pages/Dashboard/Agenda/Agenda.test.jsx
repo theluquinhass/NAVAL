@@ -41,7 +41,7 @@ function renderAgenda(path = '/dashboard/agenda') {
     return render(
         <MemoryRouter initialEntries={[path]}>
             <FeedbackProvider>
-                <ProfileContext.Provider value={{ profile: { slug: 'barbearia-teste' } }}>
+                <ProfileContext.Provider value={{ profile: { slug: 'barbearia-teste', name: 'Barbearia Teste' } }}>
                     <Agenda />
                 </ProfileContext.Provider>
             </FeedbackProvider>
@@ -161,5 +161,40 @@ describe('Agenda – faltas', () => {
         await act(async () => { fireEvent.click(undo) })
 
         expect(screen.getByRole('status').textContent).toContain('já foi ocupado')
+    })
+})
+
+describe('Agenda – enviar confirmação pelo WhatsApp', () => {
+    const base = { status: 'confirmed', customer_phone: '(84) 99999-1234', service: { id: 'svc-1', name: 'Corte degradê', price: '35.00', duration: 30 } }
+    const future = { ...base, id: 'f1', customer_name: 'Bia Lima', starts_at: '2999-01-10T13:00:00.000Z', ends_at: '2999-01-10T13:30:00.000Z' }
+    const past = { ...base, id: 'p1', customer_name: 'Ana', starts_at: '2020-01-10T13:00:00.000Z', ends_at: '2020-01-10T13:30:00.000Z' }
+
+    it('abre o WhatsApp do cliente com a confirmação e o link da agenda', async () => {
+        scheduling.getAppointments.mockResolvedValue([future])
+        renderAgenda()
+
+        const link = await screen.findByRole('link', { name: /Enviar confirmação para Bia Lima/ })
+        const href = new URL(link.getAttribute('href'))
+        expect(href.origin + href.pathname).toBe('https://wa.me/5584999991234')
+        expect(link.getAttribute('target')).toBe('_blank')
+
+        const text = href.searchParams.get('text')
+        expect(text).toContain('Olá, Bia! Seu horário na Barbearia Teste está confirmado.')
+        expect(text).toContain('Serviço: Corte degradê')
+        const calendar = new URL(text.slice(text.indexOf('https://calendar.google.com')))
+        expect(calendar.searchParams.get('dates')).toBe('29990110T130000Z/29990110T133000Z')
+    })
+
+    it('não oferece o envio para horário passado, cancelado, com falta ou telefone inválido', async () => {
+        scheduling.getAppointments.mockResolvedValue([
+            past,
+            { ...future, id: 'c1', customer_name: 'Caio', status: 'cancelled' },
+            { ...future, id: 'n1', customer_name: 'Duda', status: 'no_show' },
+            { ...future, id: 'i1', customer_name: 'Edu', customer_phone: '1234' }
+        ])
+        renderAgenda()
+
+        expect(await screen.findByText('Edu')).toBeTruthy()
+        expect(screen.queryByRole('link', { name: /Enviar confirmação/ })).toBeNull()
     })
 })

@@ -93,6 +93,38 @@ describe('Booking page', () => {
         })
     })
 
+    it('oferece adicionar o horário confirmado ao calendário do celular', async () => {
+        const slot = '2026-12-01T13:30:00.000Z'
+        getPublicAvailability.mockImplementation(async (_slug, _date, serviceId) => ({
+            barbershop: { name: 'Barbearia do Tiago' },
+            services: [SERVICE],
+            slots: serviceId ? [slot] : []
+        }))
+        createAppointment.mockResolvedValue({ id: 'appointment-1' })
+
+        renderBooking()
+
+        fireEvent.click(await screen.findByRole('radio', { name: /Corte degradê/ }))
+        fireEvent.click(await screen.findByRole('button', { name: '10:30' }))
+        fireEvent.change(screen.getByLabelText('Seu nome'), { target: { value: 'Ana Souza' } })
+        fireEvent.change(screen.getByLabelText('Telefone (WhatsApp)'), { target: { value: '(84) 99999-1234' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
+
+        const icsLink = await screen.findByRole('link', { name: /Adicionar ao calendário/ })
+        expect(icsLink.getAttribute('download')).toBe('agendamento.ics')
+        const ics = decodeURIComponent(icsLink.getAttribute('href').split(',')[1])
+        expect(ics).toContain('\r\nUID:appointment-1@naval\r\n')
+        expect(ics).toContain('\r\nDTSTART:20261201T133000Z\r\n')
+        // 30-minute service.
+        expect(ics).toContain('\r\nDTEND:20261201T140000Z\r\n')
+        expect(ics).toContain('\r\nTRIGGER:-PT60M\r\n')
+
+        const google = new URL(screen.getByRole('link', { name: /Google Agenda/ }).getAttribute('href'))
+        expect(google.hostname).toBe('calendar.google.com')
+        expect(google.searchParams.get('dates')).toBe('20261201T133000Z/20261201T140000Z')
+        expect(google.searchParams.get('text')).toBe('Corte degradê – Barbearia do Tiago')
+    })
+
     it('asks for another time when the slot was taken in the meantime', async () => {
         const slot = '2026-12-01T13:30:00.000Z'
         getPublicAvailability.mockImplementation(async (_slug, _date, serviceId) => ({
