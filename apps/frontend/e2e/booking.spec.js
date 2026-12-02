@@ -51,6 +51,12 @@ test('cliente agenda um horário pela página pública', async ({ page }) => {
     expect(requests.appointments).toHaveLength(1)
     expect(requests.appointments[0]).toMatchObject({ customerName: 'Ana Souza', serviceId: SERVICE.id })
     expect(requests.appointments[0].startsAt).toMatch(/T19:00:00\.000Z$/)
+
+    const ics = page.getByRole('link', { name: 'Adicionar ao calendário' })
+    await expect(ics).toBeVisible()
+    await expect(ics).toHaveAttribute('download', 'agendamento.ics')
+    await expect(ics).toHaveAttribute('href', /^data:text\/calendar/)
+    await expect(page.getByRole('link', { name: 'Google Agenda' })).toHaveAttribute('href', /^https:\/\/calendar\.google\.com\//)
 })
 
 test('cliente é avisado quando o horário acabou de ser ocupado', async ({ page }) => {
