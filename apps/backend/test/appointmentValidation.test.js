@@ -95,3 +95,28 @@ test('rejects non-object payloads', () => {
         assert.ok(validateAppointmentPayload(body).error)
     }
 })
+
+test('exige DDD quando pedido: aceita com DDD, +55, 0 do DDD e celular sem o 9', () => {
+    for (const customerPhone of ['(11) 98765-4321', '11987654321', '+55 11 98765-4321', '(011) 98765-4321', '11 8765-4321', '(51) 3221-0000']) {
+        const result = validateAppointmentPayload({ ...validPayload, customerPhone }, { requireAreaCode: true })
+        assert.equal(result.error, undefined, customerPhone)
+    }
+})
+
+test('exige DDD quando pedido: recusa número sem DDD com mensagem clara', () => {
+    for (const customerPhone of ['98765-4321', '987654321', '8765-4321', '0 98765-4321']) {
+        const result = validateAppointmentPayload({ ...validPayload, customerPhone }, { requireAreaCode: true })
+        assert.equal(result.error, 'Informe o telefone com DDD. Ex.: (11) 98765-4321.', customerPhone)
+    }
+})
+
+test('sem a opção, número sem DDD continua aceito (o banco completa com o DDD da barbearia)', () => {
+    assert.equal(validateAppointmentPayload({ ...validPayload, customerPhone: '98765-4321' }).error, undefined)
+})
+
+test('aceita telefone começando com parêntese, como sugerido na tela de agendamento', () => {
+    for (const customerPhone of ['(84) 99999-1234', '(011) 98765-4321']) {
+        assert.equal(validateAppointmentPayload({ ...validPayload, customerPhone }).error, undefined, customerPhone)
+    }
+    assert.match(validateAppointmentPayload({ ...validPayload, customerPhone: ')84 99999-1234' }).error, /customerPhone/)
+})

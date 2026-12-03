@@ -137,3 +137,25 @@ test('a plain authResolved property cannot bypass authentication', async () => {
     assert.equal(getUserCalls, 1)
     assert.equal(req.user.id, 'user-1')
 })
+
+test('agendamento público exige DDD; o do painel não', async () => {
+    const { postPublicAppointmentController, postPrivateAppointmentController } = await import('../src/controllers/schedulingController.js')
+    const body = {
+        customerName: 'Ana',
+        customerPhone: '98765-4321',
+        serviceId: '8d8c9f3a-59f0-4d8c-9f0a-112233445566',
+        startsAt: '2026-12-10T13:00:00.000Z'
+    }
+
+    publicCalls.length = 0
+    const publicRes = response()
+    await postPublicAppointmentController({ params: { slug: 'naval' }, body }, publicRes)
+    assert.equal(publicRes.statusCode, 400)
+    assert.equal(publicRes.body.code, 'VALIDATION_ERROR')
+    assert.equal(publicRes.body.error, 'Informe o telefone com DDD. Ex.: (11) 98765-4321.')
+    assert.equal(publicCalls.length, 0)
+
+    const privateRes = response()
+    await postPrivateAppointmentController({ accessToken: 't', user: { id: 'user-1' }, body }, privateRes)
+    assert.equal(privateRes.statusCode, 201)
+})

@@ -1,13 +1,18 @@
+import { AREA_CODE_REQUIRED_MESSAGE, PHONE_CHARACTERS_PATTERN, hasBrAreaCode } from './phone.js'
 import { isStrictIsoDateTime, isUuid } from './shared.js'
 
 const ALLOWED_FIELDS = new Set(['customerName', 'customerPhone', 'serviceId', 'startsAt'])
-const PHONE_CHARACTERS_PATTERN = /^\+?[0-9][0-9().\s-]*[0-9]$/
 const MIN_PHONE_DIGITS = 7
 const MAX_PHONE_DIGITS = 15
 const MAX_PHONE_LENGTH = 25
 const MAX_CUSTOMER_NAME_LENGTH = 100
 
-export function validateAppointmentPayload(body) {
+/**
+ * @param {unknown} body
+ * @param {{ requireAreaCode?: boolean }} [options] public bookings require the
+ *   DDD: the customer may live anywhere in Brazil, so it is never guessed.
+ */
+export function validateAppointmentPayload(body, { requireAreaCode = false } = {}) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return { error: 'O corpo da requisição deve ser um objeto.' }
     }
@@ -49,6 +54,9 @@ export function validateAppointmentPayload(body) {
         phoneDigits > MAX_PHONE_DIGITS
     ) {
         return { error: `O campo customerPhone deve conter entre ${MIN_PHONE_DIGITS} e ${MAX_PHONE_DIGITS} dígitos e usar somente caracteres de telefone válidos.` }
+    }
+    if (requireAreaCode && !hasBrAreaCode(normalizedPhone)) {
+        return { error: AREA_CODE_REQUIRED_MESSAGE }
     }
 
     if (!isUuid(serviceId)) {

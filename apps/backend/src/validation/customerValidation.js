@@ -1,3 +1,5 @@
+import { PHONE_CHARACTERS_PATTERN } from './phone.js'
+
 const ALLOWED_FIELDS = new Set(['name', 'phone'])
 
 function validatePayload(body) {
@@ -20,7 +22,7 @@ function validatePayload(body) {
     }
     const phone = body.phone.trim()
     const digits = phone.replace(/\D/g, '')
-    if (phone.length > 25 || !/^\+?[0-9][0-9().\s-]*[0-9]$/.test(phone) || digits.length < 7 || digits.length > 15) {
+    if (phone.length > 25 || !PHONE_CHARACTERS_PATTERN.test(phone) || digits.length < 7 || digits.length > 15) {
         return { error: 'Informe um telefone válido com 7 a 15 dígitos.' }
     }
 

@@ -6,6 +6,7 @@ import { createAppointment, getPublicAvailability } from '../../services/schedul
 import { addMinutes, appointmentEvent, buildIcs, googleCalendarUrl, icsDataUrl } from '../../utils/calendarEvent.js'
 import { addDays, fortalezaToday, formatMoney, getErrorMessage, TIME_ZONE } from '../../utils/dashboard.js'
 import './booking.css'
+import { AREA_CODE_REQUIRED_MESSAGE, hasBrAreaCode } from '../../utils/phone.js'
 
 const QUICK_DAYS = 7
 const DEFAULT_DURATION_MINUTES = 30
@@ -140,6 +141,7 @@ export default function Booking() {
     const [startsAt, setStartsAt] = useState('')
     const [customerName, setCustomerName] = useState('')
     const [customerPhone, setCustomerPhone] = useState('')
+    const [phoneMissingAreaCode, setPhoneMissingAreaCode] = useState(false)
     // The first availability request (which also loads the catalog) starts on mount.
     const [loading, setLoading] = useState(true)
     const [submitting, setSubmitting] = useState(false)
@@ -177,6 +179,13 @@ export default function Booking() {
 
     async function handleSubmit(event) {
         event.preventDefault()
+        // Customers come from all over Brazil: the DDD is never guessed.
+        if (!hasBrAreaCode(customerPhone)) {
+            setPhoneMissingAreaCode(true)
+            setSubmitError(AREA_CODE_REQUIRED_MESSAGE)
+            document.getElementById('booking-phone')?.focus()
+            return
+        }
         setSubmitting(true)
         setSubmitError('')
         try {
@@ -337,7 +346,25 @@ export default function Booking() {
                             </div>
                             <div className="booking-field">
                                 <label htmlFor="booking-phone">Telefone (WhatsApp)</label>
-                                <input id="booking-phone" type="tel" inputMode="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} autoComplete="tel" placeholder="(84) 99999-1234" required />
+                                <input
+                                    id="booking-phone"
+                                    type="tel"
+                                    inputMode="tel"
+                                    value={customerPhone}
+                                    onChange={(event) => {
+                                        setCustomerPhone(event.target.value)
+                                        if (phoneMissingAreaCode) {
+                                            setPhoneMissingAreaCode(false)
+                                            setSubmitError('')
+                                        }
+                                    }}
+                                    autoComplete="tel"
+                                    placeholder="(11) 98765-4321"
+                                    aria-invalid={phoneMissingAreaCode || undefined}
+                                    aria-describedby="booking-phone-hint"
+                                    required
+                                />
+                                <small id="booking-phone-hint" className="booking-field__hint">Com DDD. Usamos para confirmar seu horário.</small>
                             </div>
                             <button className="ui-button ui-button--primary ui-button--block booking-submit" type="submit" disabled={submitting || !startsAt}>
                                 {submitting ? 'Confirmando...' : 'Confirmar agendamento'}

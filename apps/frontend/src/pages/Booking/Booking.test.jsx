@@ -93,6 +93,27 @@ describe('Booking page', () => {
         })
     })
 
+    it('pede o DDD antes de enviar quando o telefone vem sem ele', async () => {
+        const slot = '2026-12-01T13:30:00.000Z'
+        getPublicAvailability.mockImplementation(async (_slug, _date, serviceId) => ({
+            barbershop: { name: 'Barbearia do Tiago' },
+            services: [SERVICE],
+            slots: serviceId ? [slot] : []
+        }))
+        renderBooking()
+
+        fireEvent.click(await screen.findByRole('radio', { name: /Corte degradê/ }))
+        fireEvent.click(await screen.findByRole('button', { name: '10:30' }))
+        fireEvent.change(screen.getByLabelText('Seu nome'), { target: { value: 'Ana Souza' } })
+        fireEvent.change(screen.getByLabelText('Telefone (WhatsApp)'), { target: { value: '99999-1234' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
+
+        expect((await screen.findByRole('alert')).textContent).toContain('Informe o telefone com DDD. Ex.: (11) 98765-4321.')
+        expect(screen.getByLabelText('Telefone (WhatsApp)').getAttribute('aria-invalid')).toBe('true')
+        expect(createAppointment).not.toHaveBeenCalled()
+        expect(screen.getByText('Com DDD. Usamos para confirmar seu horário.')).toBeTruthy()
+    })
+
     it('oferece adicionar o horário confirmado ao calendário do celular', async () => {
         const slot = '2026-12-01T13:30:00.000Z'
         getPublicAvailability.mockImplementation(async (_slug, _date, serviceId) => ({

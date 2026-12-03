@@ -127,7 +127,7 @@ export async function getPublicAvailabilityController(req, res) {
 }
 
 export async function postPublicAppointmentController(req, res) {
-    const validation = validateAppointmentPayload(req.body)
+    const validation = validateAppointmentPayload(req.body, { requireAreaCode: true })
     if (validation.error) return validationError(res, validation.error)
 
     try {

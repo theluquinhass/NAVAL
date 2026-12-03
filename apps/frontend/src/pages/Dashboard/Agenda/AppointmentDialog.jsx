@@ -3,6 +3,7 @@ import DatePicker from '../../../components/DatePicker.jsx'
 import { listServices } from '../../../services/servicesApi.js'
 import { createPrivateAppointment, getPublicAvailability } from '../../../services/schedulingApi.js'
 import { formatMoney, getErrorMessage, toFortalezaIso } from '../../../utils/dashboard.js'
+import { PHONE_CHARACTERS_PATTERN } from '../../../utils/phone.js'
 import { AGENDA_ERROR_MESSAGES } from './agendaMessages.js'
 import { formatTime, shiftDate } from './agendaDateTime.js'
 
@@ -18,7 +19,7 @@ function validateForm(form, today, slots) {
     else if (name.length > 100) errors.customerName = 'Use no máximo 100 caracteres.'
 
     if (!phone) errors.customerPhone = 'Informe o telefone do cliente.'
-    else if (phone.length > 25 || !/^\+?[0-9][0-9().\s-]*[0-9]$/.test(phone) || phoneDigits < 7 || phoneDigits > 15) {
+    else if (phone.length > 25 || !PHONE_CHARACTERS_PATTERN.test(phone) || phoneDigits < 7 || phoneDigits > 15) {
         errors.customerPhone = 'Informe um telefone válido com 7 a 15 dígitos.'
     }
 
