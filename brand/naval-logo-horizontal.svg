@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 88">
+  <rect width="296" height="88" rx="18" fill="#1A1815"/>
+  <rect x="16" y="16" width="56" height="56" rx="12" fill="#E0AC4E"/>
+  <path d="M30.5 59V29h7l13 18.5V29h6v30h-7L37.5 40.5V59z" fill="#1A1815"/>
+  <text x="96" y="57" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" letter-spacing="9" fill="#F6F3EE">NAVAL</text>
+</svg>
