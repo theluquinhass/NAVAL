@@ -103,7 +103,9 @@ export async function getCustomerDetailsController(req, res) {
             getCustomerAppointments(req.accessToken, req.user.id, req.params.id),
             getCustomerReturnInfo(req.accessToken, req.user.id, req.params.id)
         ])
-        return res.status(200).json({ customer, appointments, returnInfo })
+        // When the customer asked to stop reminders: shown as proof in the panel.
+        const { reminders_opt_out_at: remindersOptOutAt = null, ...customerData } = customer
+        return res.status(200).json({ customer: customerData, appointments, returnInfo: { ...returnInfo, remindersOptOutAt } })
     } catch (error) {
         return handleCustomerError(error, res, 'buscar')
     }

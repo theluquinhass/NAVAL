@@ -149,6 +149,7 @@ test('settings include the default template', async () => {
 
     assert.equal(settings.returnIntervalDays, 30)
     assert.match(settings.defaultTemplate, /\{link\}/)
+    assert.match(settings.optOutNotice, /não quiser mais receber/)
 })
 
 const NOW = new Date('2026-11-29T15:00:00Z')

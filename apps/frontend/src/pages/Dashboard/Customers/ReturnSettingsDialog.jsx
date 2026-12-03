@@ -6,7 +6,7 @@ import { getReturnReminderSettings, updateReturnReminderSettings } from '../../.
 import { getErrorMessage } from '../../../utils/dashboard.js'
 import ReminderTemplatePicker from './ReminderTemplatePicker.jsx'
 import { bookingLink } from './returnReminder.js'
-import { CUSTOM_TEMPLATE_ID, ensureLink, matchPreset, presetTemplates, unknownField } from './reminderTemplates.js'
+import { CUSTOM_TEMPLATE_ID, DEFAULT_OPT_OUT_NOTICE, ensureLink, matchPreset, presetTemplates, unknownField } from './reminderTemplates.js'
 
 const MAX_TEMPLATE_LENGTH = 600
 const SAMPLE_CUSTOMER = 'João Silva'
@@ -26,6 +26,7 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
     const profile = useProfile()
     const [state, setState] = useState('loading')
     const [defaultTemplate, setDefaultTemplate] = useState('')
+    const [optOutNotice, setOptOutNotice] = useState(DEFAULT_OPT_OUT_NOTICE)
     const [days, setDays] = useState('30')
     const [selectedId, setSelectedId] = useState('amigavel')
     const [customText, setCustomText] = useState('')
@@ -41,6 +42,7 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
                 const current = settings.reminderTemplate ?? settings.defaultTemplate
                 const matched = matchPreset(current, presetTemplates(settings.defaultTemplate))
                 setDefaultTemplate(settings.defaultTemplate)
+                if (settings.optOutNotice) setOptOutNotice(settings.optOutNotice)
                 setDays(String(settings.returnIntervalDays))
                 setSelectedId(matched)
                 setCustomText(matched === CUSTOM_TEMPLATE_ID ? current : '')
@@ -124,6 +126,7 @@ export default function ReturnSettingsDialog({ onClose, onSaved }) {
                         selectedId={selectedId}
                         customText={customText}
                         sample={sample}
+                        optOutNotice={optOutNotice}
                         onSelect={handleSelect}
                         onCustomChange={(text) => { setCustomText(text); setError('') }}
                     />

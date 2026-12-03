@@ -250,8 +250,9 @@ Estimativa da equipe: 5 a 7 dias com testes, contando a entrada de Faltou e do t
 
 - Nenhum envio automático. Cada aviso exige uma ação do barbeiro e registra quem avisou e quando.
 - Recusa de avisos por cliente, respeitada na fila e na API.
-- A mensagem padrão oferece a opção de não receber mais avisos.
-- **A confirmar com o responsável por LGPD:** a base legal do contato (por exemplo, legítimo interesse na relação de atendimento) e o tempo de guarda de `customer_reminders`.
+- Toda mensagem termina com uma frase fixa de como parar de receber (`REMINDER_OPT_OUT_NOTICE`), fora do texto editável; a API recusa registrar aviso sem ela.
+- Cada recusa ou reativação fica em `customer_opt_out_events` (quem registrou e quando), gravada por trigger; `customers.reminders_opt_out_at` mostra a data da recusa atual no painel.
+- **A confirmar com o responsável por LGPD:** a base legal do contato (por exemplo, legítimo interesse na relação de atendimento) e o tempo de guarda de `customer_reminders`. Ver `docs/compliance/diagnostico.md`.
 
 ## 12. Fora da v1
 

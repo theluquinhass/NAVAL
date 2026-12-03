@@ -1,7 +1,7 @@
 import { createUserClient } from '../config/supabase.js'
 import { getBarbershopIdForAuthenticatedUser } from './barbershopService.js'
 import { DEFAULT_PAGINATION } from '../validation/shared.js'
-import { DEFAULT_REMINDER_TEMPLATE } from '../validation/returnReminderValidation.js'
+import { DEFAULT_REMINDER_TEMPLATE, REMINDER_OPT_OUT_NOTICE } from '../validation/returnReminderValidation.js'
 
 const STATUS_FUNCTION = 'customer_return_statuses'
 const REMINDERS_TABLE = 'customer_reminders'
@@ -100,7 +100,7 @@ export async function setCustomerOptOut(token, userId, customerId, remindersOptO
         .update({ reminders_opt_out: remindersOptOut })
         .eq('id', customerId)
         .eq('profile_id', profileId)
-        .select('id, remindersOptOut:reminders_opt_out')
+        .select('id, remindersOptOut:reminders_opt_out, remindersOptOutAt:reminders_opt_out_at')
         .maybeSingle()
 
     if (error) throw new Error('CUSTOMER_OPT_OUT_FAILED', { cause: error })
@@ -152,7 +152,7 @@ export async function recordReminder(token, userId, customerId, payload) {
 }
 
 function withDefaultTemplate(settings) {
-    return { ...settings, defaultTemplate: DEFAULT_REMINDER_TEMPLATE }
+    return { ...settings, defaultTemplate: DEFAULT_REMINDER_TEMPLATE, optOutNotice: REMINDER_OPT_OUT_NOTICE }
 }
 
 export async function getReturnReminderSettings(token, userId) {

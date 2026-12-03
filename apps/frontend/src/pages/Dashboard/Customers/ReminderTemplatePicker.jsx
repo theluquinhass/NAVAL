@@ -6,7 +6,7 @@ const MAX_TEMPLATE_LENGTH = 600
 
 // Lets the owner pick a ready-made message (shown already filled in) or write
 // their own, inserting the per-customer fields with buttons instead of typing {nome}.
-export default function ReminderTemplatePicker({ presets, selectedId, customText, sample, onSelect, onCustomChange }) {
+export default function ReminderTemplatePicker({ presets, selectedId, customText, sample, optOutNotice, onSelect, onCustomChange }) {
     const textareaRef = useRef(null)
     const pendingCaret = useRef(null)
 
@@ -34,6 +34,9 @@ export default function ReminderTemplatePicker({ presets, selectedId, customText
         <fieldset className="template-picker">
             <legend>Mensagem que o cliente recebe</legend>
             <p className="template-picker__hint">O nome do cliente, os dias e o link de agendamento são preenchidos sozinhos.</p>
+            <p className="template-picker__hint template-picker__opt-out">
+                Toda mensagem termina com esta frase, que não pode ser mudada: “{optOutNotice}”
+            </p>
             {presets.map((preset) => (
                 <label key={preset.id} className="template-option">
                     <input

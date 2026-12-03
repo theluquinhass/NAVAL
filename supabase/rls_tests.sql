@@ -684,6 +684,46 @@ begin
     raise notice 'OK opt-out do próprio cliente';
 end $$;
 
+do $$
+declare
+    v_event record;
+    v_at timestamptz;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    select opted_out, recorded_by into strict v_event
+      from public.customer_opt_out_events
+     where customer_id = 'dddddddd-0000-4000-8000-000000000001';
+    if not v_event.opted_out or v_event.recorded_by <> '11111111-1111-4111-8111-111111111111' then
+        raise exception 'FALHOU registro de recusa: %', v_event;
+    end if;
+    select reminders_opt_out_at into v_at from public.customers
+     where id = 'dddddddd-0000-4000-8000-000000000001';
+    if v_at is null then
+        raise exception 'FALHOU registro de recusa: reminders_opt_out_at vazio';
+    end if;
+    raise notice 'OK recusa registra quem e quando';
+end $$;
+
+select rls_test.expect_visible('customer_opt_out_events / owner B', 'public.customer_opt_out_events',
+    '22222222-2222-4222-8222-222222222222', 0);
+
+select rls_test.expect_blocked(
+    'customer_opt_out_events insert direto',
+    $$insert into public.customer_opt_out_events (profile_id, customer_id, opted_out)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000001', false)$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'customer_opt_out_events delete / append-only',
+    $$delete from public.customer_opt_out_events$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'customers reminders_opt_out_at forjado (sem grant de coluna)',
+    $$update public.customers set reminders_opt_out_at = now() - interval '1 year'
+       where id = 'dddddddd-0000-4000-8000-000000000001'$$,
+    '11111111-1111-4111-8111-111111111111');
+
 select rls_test.expect_blocked(
     'barbershops return_interval_days fora de 1..365',
     $$update public.barbershops set return_interval_days = 0 where id = 'aaaaaaaa-0000-4000-8000-000000000001'$$,

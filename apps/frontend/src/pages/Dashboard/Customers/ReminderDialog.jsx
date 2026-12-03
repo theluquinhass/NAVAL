@@ -6,6 +6,7 @@ import { getCustomerDetails, recordCustomerReminder } from '../../../services/cu
 import { getReturnReminderSettings } from '../../../services/profileApi.js'
 import { getErrorMessage, newIdempotencyKey } from '../../../utils/dashboard.js'
 import { bookingLink, renderReminderMessage, sendBlockReason, whatsappUrl } from './returnReminder.js'
+import { DEFAULT_OPT_OUT_NOTICE, withOptOutNotice } from './reminderTemplates.js'
 
 const MAX_MESSAGE_LENGTH = 1000
 
@@ -18,6 +19,7 @@ export default function ReminderDialog({ customerId, customerName, onClose, onRe
     const [phase, setPhase] = useState('loading')
     const [info, setInfo] = useState(null)
     const [message, setMessage] = useState('')
+    const [optOutNotice, setOptOutNotice] = useState(DEFAULT_OPT_OUT_NOTICE)
     const [error, setError] = useState('')
 
     useEffect(() => {
@@ -31,6 +33,7 @@ export default function ReminderDialog({ customerId, customerName, onClose, onRe
                     setPhase('blocked')
                     return
                 }
+                if (settings.optOutNotice) setOptOutNotice(settings.optOutNotice)
                 setMessage(renderReminderMessage(settings.reminderTemplate ?? settings.defaultTemplate, {
                     name: details.customer?.name ?? customerName,
                     barbershop: profile?.name,
@@ -51,7 +54,7 @@ export default function ReminderDialog({ customerId, customerName, onClose, onRe
         setPhase('saving')
         setError('')
         try {
-            await recordCustomerReminder(customerId, { message: message.trim(), idempotencyKey })
+            await recordCustomerReminder(customerId, { message: fullMessage, idempotencyKey })
             onRecorded()
         } catch (requestError) {
             setError(getErrorMessage(requestError, 'Não foi possível registrar o aviso.'))
@@ -60,7 +63,10 @@ export default function ReminderDialog({ customerId, customerName, onClose, onRe
     }
 
     const trimmed = message.trim()
-    const link = info?.whatsappNumber ? whatsappUrl(info.whatsappNumber, trimmed) : '#'
+    // The owner edits only their text; the opt-out line is always appended.
+    const fullMessage = withOptOutNotice(trimmed, optOutNotice)
+    const maxEditableLength = MAX_MESSAGE_LENGTH - optOutNotice.length - 2
+    const link = info?.whatsappNumber ? whatsappUrl(info.whatsappNumber, fullMessage) : '#'
 
     return (
         <Dialog title={`Chamar ${customerName} para agendar`} titleId="reminder-dialog-title" onClose={onClose} wide>
@@ -94,12 +100,15 @@ export default function ReminderDialog({ customerId, customerName, onClose, onRe
                         <textarea
                             id="reminder-message"
                             rows={6}
-                            maxLength={MAX_MESSAGE_LENGTH}
+                            maxLength={maxEditableLength}
                             value={message}
                             onChange={(event) => setMessage(event.target.value)}
-                            aria-describedby="reminder-message-count"
+                            aria-describedby="reminder-message-count reminder-opt-out"
                         />
-                        <small id="reminder-message-count">{message.length}/{MAX_MESSAGE_LENGTH} caracteres · você pode editar antes de enviar</small>
+                        <small id="reminder-message-count">{message.length}/{maxEditableLength} caracteres · você pode editar antes de enviar</small>
+                        <p id="reminder-opt-out" className="reminder-dialog__opt-out">
+                            <span>Sempre vai no final, sem poder mudar:</span> {optOutNotice}
+                        </p>
                     </div>
                     <div className="ui-dialog__actions">
                         <button type="button" className="ui-button ui-button--secondary" onClick={onClose}>Cancelar</button>

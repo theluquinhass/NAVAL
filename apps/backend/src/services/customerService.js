@@ -43,7 +43,7 @@ export async function getCustomer(token, userId, customerId) {
     const { supabase, profileId } = await getContext(token, userId)
     const { data, error } = await supabase
         .from(CUSTOMERS_TABLE)
-        .select('id, name, phone, created_at, updated_at')
+        .select('id, name, phone, created_at, updated_at, reminders_opt_out_at')
         .eq('id', customerId)
         .eq('profile_id', profileId)
         .maybeSingle()

@@ -7,8 +7,10 @@ export const MAX_TEMPLATE_LENGTH = 600
 export const MAX_REMINDER_MESSAGE_LENGTH = 1000
 export const TEMPLATE_PLACEHOLDERS = ['nome', 'negocio', 'dias', 'link']
 export const DEFAULT_REMINDER_TEMPLATE = 'Oi, {nome}! Aqui é {negocio}. Já faz {dias} dias desde o seu último atendimento. '
-    + 'Quer marcar um novo horário? É só escolher aqui: {link}. '
-    + 'Se preferir não receber avisos, responda esta mensagem.'
+    + 'Quer marcar um novo horário? É só escolher aqui: {link}.'
+// Closes every reminder and cannot be edited by the owner: the customer must
+// always have an easy way to stop (LGPD, art. 18; legitimate interest, art. 10).
+export const REMINDER_OPT_OUT_NOTICE = 'Se não quiser mais receber avisos, é só responder esta mensagem.'
 export const APPOINTMENT_STATUS_TRANSITIONS = ['no_show', 'confirmed', 'cancelled']
 
 function isPlainObject(value) {
@@ -74,6 +76,9 @@ export function validateReminderPayload(body) {
     const message = body.message.trim()
     if (message.length > MAX_REMINDER_MESSAGE_LENGTH) {
         return { error: `A mensagem deve ter no máximo ${MAX_REMINDER_MESSAGE_LENGTH} caracteres.` }
+    }
+    if (!message.endsWith(REMINDER_OPT_OUT_NOTICE)) {
+        return { error: 'A mensagem precisa terminar com o aviso de como parar de receber.' }
     }
     if (!isUuid(body.idempotencyKey)) {
         return { error: 'Chave de idempotência inválida.' }
