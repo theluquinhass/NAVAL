@@ -41,6 +41,7 @@ mock.module('../src/config/supabase.js', {
 
 mock.module('../src/services/schedulingService.js', {
     namedExports: {
+        getPublicBarbershopSummary: async () => ({ name: 'Barbearia', slug: 'barbearia' }),
         createPrivateAppointment: (...args) => {
             serviceCalls.push(args)
             return createAppointmentImplementation(...args)

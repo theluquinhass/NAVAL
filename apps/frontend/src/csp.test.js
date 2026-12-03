@@ -6,9 +6,15 @@ import { describe, expect, it } from 'vitest'
 const root = new URL('../', import.meta.url)
 const indexHtml = readFileSync(new URL('index.html', root), 'utf8')
 const nginxConf = readFileSync(new URL('nginx.conf', root), 'utf8')
-const csp = nginxConf.match(/add_header Content-Security-Policy "([^"]+)"/)?.[1] ?? ''
+const policies = [...nginxConf.matchAll(/add_header Content-Security-Policy "([^"]+)"/g)].map((match) => match[1])
+const csp = policies[0] ?? ''
 
 describe('Content-Security-Policy do nginx', () => {
+    it('usa a mesma política em todas as rotas do app', () => {
+        expect(policies.length).toBeGreaterThan(0)
+        expect(new Set(policies).size, 'as CSPs do nginx.conf divergiram').toBe(1)
+    })
+
     it('libera exatamente os scripts inline do index.html (pelo hash)', () => {
         const inline = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1])
         expect(inline.length).toBeGreaterThan(0)

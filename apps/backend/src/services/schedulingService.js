@@ -85,6 +85,12 @@ async function getPublicBarbershop(slug) {
     return data[0]
 }
 
+/** Name and slug of a barbershop's public page (for link previews). */
+export async function getPublicBarbershopSummary(slug) {
+    const barbershop = await getPublicBarbershop(slug)
+    return { name: barbershop.name, slug: barbershop.slug ?? slug }
+}
+
 export async function getPublicBookingData(slug, date, serviceId) {
     const supabase = createPublicClient()
     const barbershop = await getPublicBarbershop(slug)

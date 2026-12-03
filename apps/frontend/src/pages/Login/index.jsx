@@ -5,8 +5,10 @@ import { supabase } from '../../lib/supabase.js'
 import { getAuthErrorMessage } from '../../utils/authErrors.js'
 import { FORGOT_PASSWORD_PATH } from '../../routes/authPaths.js'
 import '../../styles/auth.css'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 export default function Login() {
+    usePageTitle('Entrar')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')

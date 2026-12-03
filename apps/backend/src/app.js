@@ -74,6 +74,7 @@ const bookingWriteLimit = createRateLimit({ windowMs: MINUTE, max: 10 })
 const bookingReadLimit = createRateLimit({ windowMs: MINUTE, max: 120 })
 app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit : bookingWriteLimit)(req, res, next))
 app.use('/webhooks', createRateLimit({ windowMs: MINUTE, max: 120 }))
+app.use('/share', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
 
 app.use(publicBookingRoutes)

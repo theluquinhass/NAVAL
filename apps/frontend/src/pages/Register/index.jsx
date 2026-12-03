@@ -4,8 +4,10 @@ import PasswordField from '../../components/PasswordField.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { getAuthErrorMessage } from '../../utils/authErrors.js'
 import '../../styles/auth.css'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 export default function Register() {
+    usePageTitle('Criar conta')
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')

@@ -7,6 +7,7 @@ import { addMinutes, appointmentEvent, buildIcs, googleCalendarUrl, icsDataUrl }
 import { addDays, fortalezaToday, formatMoney, getErrorMessage, TIME_ZONE } from '../../utils/dashboard.js'
 import './booking.css'
 import { AREA_CODE_REQUIRED_MESSAGE, hasBrAreaCode } from '../../utils/phone.js'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 const QUICK_DAYS = 7
 const DEFAULT_DURATION_MINUTES = 30
@@ -155,6 +156,7 @@ export default function Booking() {
 
     const selectedService = services.find((service) => service.id === serviceId)
     const barbershopName = data?.barbershop?.name
+    usePageTitle(barbershopName ? `Agendar na ${barbershopName}` : 'Agendamento')
     const quickDays = Array.from({ length: QUICK_DAYS }, (_, index) => dayChip(addDays(today, index), index))
 
     useEffect(() => {

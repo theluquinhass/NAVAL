@@ -1,14 +1,10 @@
-import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 import '../../styles/auth.css'
 
 // Fallback for any unknown URL (e.g. a mistyped booking link).
 export default function NotFound() {
-    useEffect(() => {
-        const previous = document.title
-        document.title = 'Página não encontrada · NAVAL'
-        return () => { document.title = previous }
-    }, [])
+    usePageTitle('Página não encontrada')
 
     return (
         <main className="auth-page">

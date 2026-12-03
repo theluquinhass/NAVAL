@@ -5,10 +5,12 @@ import { getAuthErrorMessage } from '../../utils/authErrors.js'
 import { resetPasswordRedirectUrl } from '../../routes/authPaths.js'
 import AuthCardBrand from './AuthCardBrand.jsx'
 import '../../styles/auth.css'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 // Step 1 of the password recovery: e-mails a link that opens /redefinir-senha.
 // The answer never says whether the e-mail has an account.
 export default function ForgotPassword() {
+    usePageTitle('Recuperar senha')
     const [email, setEmail] = useState('')
     const [sentTo, setSentTo] = useState('')
     const [error, setError] = useState('')

@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
+import { dashboardPageTitle, usePageTitle } from '../../hooks/usePageTitle.js'
 import Header from './Header.jsx'
 import Sidebar from './Sidebar.jsx'
 import SubscriptionBanner from '../billing/SubscriptionBanner.jsx'
@@ -12,6 +13,8 @@ function matchesMobileQuery() {
 }
 
 export default function DashboardLayout({ children }) {
+    const { pathname } = useLocation()
+    usePageTitle(dashboardPageTitle(pathname))
     const [isMobile, setIsMobile] = useState(matchesMobileQuery)
     const [isSidebarOpen, setIsSidebarOpen] = useState(false)
     const sidebarRef = useRef(null)
