@@ -189,6 +189,10 @@ Se a versão nova trouxer migrations, aplique-as no Supabase **antes ou junto** 
 4. Cancelar o plano em Configurações → Assinatura e reativar com cartão (o retorno passa por `/api/billing/return`).
 5. Abrir `/admin/barbershops` com a conta admin.
 
+## Suporte aos donos
+
+O item **Suporte** do menu lateral abre o WhatsApp da equipe NAVAL com a mensagem já preenchida (barbearia, link e e-mail da conta). Para trocar o número, edite `SUPPORT_WHATSAPP_NUMBER` em `apps/frontend/src/utils/support.js` (só dígitos, com 55 e DDD) e publique o frontend de novo.
+
 ## O que já está protegido
 
 - Limite de requisições por IP: agendamento público (10/min para criar, 120/min para consultar), webhook (120/min) e checkout (20/min). As respostas acima do limite são `429 RATE_LIMITED`.

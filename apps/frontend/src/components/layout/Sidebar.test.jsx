@@ -63,4 +63,18 @@ describe('Sidebar', () => {
         expect(await screen.findByText('Tela de login')).toBeTruthy()
         expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
     })
+
+    it('mostra o suporte pelo WhatsApp já com os dados da barbearia', () => {
+        renderSidebar({ id: 'u1', email: 'ze@barbearia.com', app_metadata: {} })
+
+        const link = screen.getByRole('link', { name: 'Falar com o suporte do NAVAL pelo WhatsApp' })
+        const url = new URL(link.getAttribute('href'))
+        expect(url.origin + url.pathname).toBe('https://wa.me/5584996590488')
+        expect(url.searchParams.get('text')).toContain('Barbearia: Barbearia do Zé')
+        expect(url.searchParams.get('text')).toContain('/book/ze')
+        expect(url.searchParams.get('text')).toContain('E-mail da conta: ze@barbearia.com')
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+        expect(link.textContent).toBe('Suporte')
+    })
 })

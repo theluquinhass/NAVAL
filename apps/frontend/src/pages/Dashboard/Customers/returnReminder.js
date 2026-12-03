@@ -82,6 +82,5 @@ export function renderReminderMessage(template, values) {
     return template.replace(/\{(nome|negocio|dias|link)\}/g, (_, key) => replacements[key])
 }
 
-export function whatsappUrl(number, message) {
-    return `https://wa.me/${number}?text=${encodeURIComponent(message)}`
-}
+// Moved to utils/whatsapp.js; re-exported so existing imports keep working.
+export { whatsappUrl } from '../../../utils/whatsapp.js'

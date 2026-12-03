@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useProfile } from '../../hooks/useProfile.js'
 import { supabase } from '../../lib/supabase.js'
+import { supportWhatsappUrl } from '../../utils/support.js'
 import Icon from '../ui/Icon.jsx'
 
 const SETTINGS_PATHS = ['/dashboard/settings', '/dashboard/business']
@@ -115,6 +116,21 @@ export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLi
                 >
                     <Icon name="settings" className="dashboard-sidebar__icon" /><span>Configurações</span>
                 </NavLink>
+                <a
+                    className="dashboard-sidebar__link"
+                    href={supportWhatsappUrl({
+                        barbershop: profile?.name,
+                        slug: profile?.slug,
+                        email: user?.email,
+                        origin: window.location.origin
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Falar com o suporte do NAVAL pelo WhatsApp"
+                    onClick={onClose}
+                >
+                    <Icon name="whatsapp" className="dashboard-sidebar__icon" /><span>Suporte</span>
+                </a>
                 {isAdmin && (
                     <NavLink to="/admin/barbershops" className={({ isActive }) => linkClass(isActive)} onClick={onClose}>
                         <Icon name="users" className="dashboard-sidebar__icon" /><span>Admin</span>
