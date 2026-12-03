@@ -383,6 +383,16 @@ test('cancelar tolera assinatura já apagada no Asaas e recusa quando não há o
     await assert.rejects(service.cancelSubscription('token', 'user-1'), { message: 'NOTHING_TO_CANCEL' })
 })
 
+test('se o Asaas falhar ao apagar a assinatura, não marca como cancelada (a cobrança seguiria)', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 500 } })
+
+    await assert.rejects(service.cancelSubscription('token', 'user-1'), { message: 'ASAAS_REQUEST_FAILED' })
+
+    assert.equal(called('store.update').length, 0)
+})
+
 test('status mostra o link da fatura em aberto quando está pendente', async () => {
     state.row = ownerRow({ status: 'pending', has_asaas_subscription: true })
     state.ids = { asaas_subscription_id: 'sub_1' }
