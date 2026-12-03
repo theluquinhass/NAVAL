@@ -1,6 +1,6 @@
 import { createUserClient } from '../config/supabase.js'
 import { getBarbershopIdForAuthenticatedUser } from './barbershopService.js'
-import { sumCents, toCents } from './money.js'
+import { netPaidCents } from './paymentBalance.js'
 
 const APPOINTMENT_COLUMNS = 'id, customer_name, customer_phone, starts_at, ends_at, status, service:services(id, name, price, duration)'
 
@@ -27,7 +27,7 @@ export function statusTransitionError(appointment, status, now) {
 }
 
 // Net amount still paid for the appointment (payments minus refunds), in cents.
-async function netPaidCents(supabase, profileId, appointmentId) {
+async function appointmentNetPaidCents(supabase, profileId, appointmentId) {
     const { data, error } = await supabase
         .from('payments')
         .select('amount, refunds:payment_refunds(amount)')
@@ -35,10 +35,7 @@ async function netPaidCents(supabase, profileId, appointmentId) {
         .eq('profile_id', profileId)
 
     if (error) throw new Error('APPOINTMENT_STATUS_FAILED', { cause: error })
-    return (data ?? []).reduce(
-        (total, payment) => total + toCents(payment.amount) - sumCents(payment.refunds ?? [], 'amount'),
-        0
-    )
+    return netPaidCents(data)
 }
 
 // Cancels/restores an upcoming appointment or marks a started one as no-show.
@@ -61,7 +58,7 @@ export async function updateAppointmentStatus(token, userId, appointmentId, stat
     const transitionError = statusTransitionError(appointment, status, now)
     if (transitionError) throw new Error(transitionError)
 
-    if (status === 'cancelled' && await netPaidCents(supabase, profileId, appointmentId) > 0) {
+    if (status === 'cancelled' && await appointmentNetPaidCents(supabase, profileId, appointmentId) > 0) {
         throw new Error('APPOINTMENT_HAS_PAYMENT')
     }
 

@@ -87,10 +87,15 @@ export async function getAppointmentsController(req, res) {
     }
     const paginationValidation = validatePagination(req.query)
     if (paginationValidation.error) return validationError(res, paginationValidation.error)
+    const { unpaid } = req.query
+    if (unpaid !== undefined && unpaid !== 'true') {
+        return validationError(res, 'Filtro de pagamento inválido. Use unpaid=true.')
+    }
 
     try {
         const result = await listAppointments(
-            req.accessToken, req.user.id, from, to, paginationValidation.pagination, { withCount: true }
+            req.accessToken, req.user.id, from, to, paginationValidation.pagination,
+            { withCount: true, unpaid: unpaid === 'true' }
         )
         const rows = Array.isArray(result) ? result : result?.rows ?? []
         const count = Array.isArray(result) ? result.length : result?.count

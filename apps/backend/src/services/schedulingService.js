@@ -2,6 +2,7 @@ import { createPublicClient, createUserClient } from '../config/supabase.js'
 import { getBarbershopIdForAuthenticatedUser, getBarbershopIdForUser } from './barbershopService.js'
 import { isWithinWorkingHours, weekdayIndexForDate } from './workingHoursRules.js'
 import { DEFAULT_PAGINATION } from '../validation/shared.js'
+import { unpaidAppointments } from './paymentBalance.js'
 
 const HOURS_TABLE = 'barbershop_working_hours'
 const APPOINTMENTS_TABLE = 'appointments'
@@ -214,16 +215,30 @@ export async function createPrivateAppointment(supabase, userId, payload) {
     return data
 }
 
+const APPOINTMENT_LIST_COLUMNS = 'id, customer_name, customer_phone, starts_at, ends_at, status, service:services(id, name, price, duration)'
+
+/**
+ * Appointments in [from, to). options.unpaid: only confirmed ones with no net
+ * payment yet (Finance > "Registrar pagamento" picks from these).
+ */
 export async function listAppointments(token, userId, from, to, pagination = DEFAULT_PAGINATION, options = {}) {
     const profileId = await getBarbershopIdForUser(token, userId)
-    const { data, error, count } = await createUserClient(token)
+    const columns = options.unpaid
+        ? `${APPOINTMENT_LIST_COLUMNS}, payments(amount, refunds:payment_refunds(amount))`
+        : APPOINTMENT_LIST_COLUMNS
+    let query = createUserClient(token)
         .from(APPOINTMENTS_TABLE)
-        .select('id, customer_name, customer_phone, starts_at, ends_at, status, service:services(id, name, price, duration)', { count: 'exact' })
+        .select(columns, { count: 'exact' })
         .eq('profile_id', profileId)
         .gte('starts_at', from)
         .lt('starts_at', to)
+    if (options.unpaid) query = query.eq('status', 'confirmed')
+    const { data, error, count } = await query
         .order('starts_at')
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
     if (error) throw new Error('APPOINTMENTS_READ_FAILED', { cause: error })
-    return options.withCount ? { rows: data ?? [], count } : data
+    const rows = options.unpaid ? unpaidAppointments(data) : data ?? []
+    if (!options.withCount) return rows
+    // With the payment filter the total is what this page returns.
+    return { rows, count: options.unpaid ? rows.length : count }
 }

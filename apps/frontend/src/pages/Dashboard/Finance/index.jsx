@@ -75,7 +75,9 @@ export default function Finance() {
         if (periodInvalid) return undefined
 
         let active = true
-        getAppointments(from, to)
+        // Only appointments still waiting for payment; reloaded after each
+        // payment or refund (refreshKey), so a paid one leaves the list at once.
+        getAppointments(from, to, { unpaid: true })
             .then((result) => {
                 if (!active) return
                 setAppointments(result)
@@ -88,7 +90,7 @@ export default function Finance() {
             })
 
         return () => { active = false }
-    }, [from, to, periodInvalid])
+    }, [from, to, periodInvalid, refreshKey])
 
     function notify(text) {
         setMessage(text)

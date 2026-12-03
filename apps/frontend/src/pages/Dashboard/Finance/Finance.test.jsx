@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../services/financeApi.js', () => ({
@@ -94,5 +94,32 @@ describe('Financeiro', () => {
         const [payload] = financeApi.createRefund.mock.calls[0]
         expect(payload.paymentId).toBe(PAYMENT.id)
         expect(payload.idempotencyKey).toMatch(UUID)
+    })
+
+    it('lista só agendamentos sem pagamento e tira da lista o que acabou de ser pago', async () => {
+        const lucas = { id: 'a1', starts_at: '2026-12-03T10:00:00.000Z', customer_name: 'Lucas Caetano', status: 'confirmed' }
+        const ana = { id: 'a2', starts_at: '2026-12-03T11:00:00.000Z', customer_name: 'Ana', status: 'confirmed' }
+        financeApi.getFinanceOverview.mockResolvedValue(OVERVIEW)
+        schedulingApi.getAppointments.mockResolvedValueOnce([lucas, ana]).mockResolvedValue([ana])
+        render(<Finance />)
+        await screen.findByRole('heading', { name: 'Pagamentos' })
+
+        expect(schedulingApi.getAppointments.mock.calls[0][2]).toEqual({ unpaid: true })
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+        const select = screen.getByLabelText('Agendamento (opcional)')
+        await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(3))
+        expect(screen.getByText(/A lista mostra só agendamentos ainda sem pagamento/)).toBeTruthy()
+
+        fireEvent.change(screen.getByLabelText('Valor recebido (R$)'), { target: { value: '35' } })
+        fireEvent.change(select, { target: { value: 'a1' } })
+        financeApi.createPayment.mockResolvedValueOnce({ id: 'p9' })
+        fireEvent.click(screen.getAllByRole('button', { name: 'Registrar pagamento' }).at(-1))
+        await screen.findByText('Pagamento registrado.')
+
+        await waitFor(() => expect(schedulingApi.getAppointments).toHaveBeenCalledTimes(2))
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+        const reopened = screen.getByLabelText('Agendamento (opcional)')
+        await waitFor(() => expect(within(reopened).getAllByRole('option').map((option) => option.textContent))
+            .toEqual(['Sem agendamento vinculado', expect.stringContaining('Ana')]))
     })
 })
