@@ -7,6 +7,9 @@ import Register from './pages/Register'
 import Setup from './pages/Setup'
 import Booking from './pages/Booking'
 import Subscribe from './pages/Subscribe'
+import NotFound from './pages/NotFound'
+import ForgotPassword from './pages/PasswordRecovery/ForgotPassword.jsx'
+import ResetPassword from './pages/PasswordRecovery/ResetPassword.jsx'
 import ProtectedRoute from './routes/ProtectedRoute'
 import GuestRoute from './routes/GuestRoute'
 import ProfileRoute from './routes/ProfileRoute'
@@ -15,6 +18,7 @@ import ProductsRoute from './routes/ProductsRoute'
 import SubscriptionRoute from './routes/SubscriptionRoute.jsx'
 import AdminRoute from './routes/AdminRoute.jsx'
 import DashboardLayout from './components/layout/DashboardLayout.jsx'
+import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from './routes/authPaths.js'
 
 const AdminBarbershops = lazy(() => import('./pages/Admin/Barbershops'))
 const AdminBarbershopDetail = lazy(() => import('./pages/Admin/Barbershops/Detail.jsx'))
@@ -63,6 +67,10 @@ function App() {
             </Route>
             <Route path='/admin/barbershops' element={<AdminPage><AdminBarbershops /></AdminPage>} />
             <Route path='/admin/barbershops/:id' element={<AdminPage><AdminBarbershopDetail /></AdminPage>} />
+            <Route path={FORGOT_PASSWORD_PATH} element={<GuestRoute><ForgotPassword /></GuestRoute>} />
+            {/* Not a GuestRoute: the e-mail link arrives with a recovery session. */}
+            <Route path={RESET_PASSWORD_PATH} element={<ResetPassword />} />
+            <Route path='*' element={<NotFound />} />
         </Routes>
     )
 }

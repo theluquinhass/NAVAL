@@ -36,4 +36,9 @@ describe('Login', () => {
 
         expect((await screen.findByRole('alert')).textContent).toBe('Não foi possível entrar. Tente novamente.')
     })
+
+    it('leva para a recuperação de senha', () => {
+        render(<MemoryRouter><Login /></MemoryRouter>)
+        expect(screen.getByRole('link', { name: 'Esqueci minha senha' }).getAttribute('href')).toBe('/recuperar-senha')
+    })
 })

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>Confirme seu cadastro no NAVAL</title>
+<style>
+  @media only screen and (max-width: 480px) {
+    .px { padding-left: 22px !important; padding-right: 22px !important; }
+    .h1 { font-size: 26px !important; line-height: 32px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#F4EFE6;-webkit-text-size-adjust:100%;">
+<!-- Preheader: the preview line shown after the subject in the inbox. -->
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F4EFE6;">Falta um clique para ativar sua conta e montar a agenda online da sua barbearia.&#8202;&#847;&zwnj;&nbsp;&#8202;&#847;&zwnj;&nbsp;&#8202;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F4EFE6;">
+<tr><td align="center" style="padding:32px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+
+    <!-- Header: graphite rail with the gold N mark -->
+    <tr><td class="px" style="background-color:#1A1815;border-radius:16px 16px 0 0;padding:28px 36px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td width="44" height="44" align="center" valign="middle" style="background-color:#E0AC4E;border-radius:10px;font-family:Georgia, 'Times New Roman', serif;font-size:24px;font-weight:bold;color:#1A1815;">N</td>
+        <td style="padding-left:14px;font-family:Georgia, 'Times New Roman', serif;font-size:20px;font-weight:bold;letter-spacing:4px;color:#F6F3EE;">NAVAL</td>
+      </tr></table>
+    </td></tr>
+    <tr><td height="4" style="background-color:#E0AC4E;font-size:0;line-height:0;">&nbsp;</td></tr>
+
+    <!-- Body -->
+    <tr><td class="px" style="background-color:#FFFFFF;padding:40px 36px 32px 36px;">
+      <p style="margin:0 0 10px 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:16px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#94570F;">Bem-vindo ao NAVAL</p>
+      <h1 class="h1" style="margin:0 0 16px 0;font-family:Georgia, 'Times New Roman', serif;font-size:30px;line-height:36px;font-weight:bold;color:#1A1815;">Confirme seu e&#8209;mail para começar</h1>
+      <p style="margin:0 0 28px 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:26px;color:#3D3830;">Que bom ter você aqui! Confirme o endereço <strong>{{ .Email }}</strong> para ativar sua conta e deixar a agenda online da sua barbearia pronta para receber clientes.</p>
+
+      <!-- Bulletproof button -->
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px 0;"><tr>
+        <td align="center" bgcolor="#E0AC4E" style="border-radius:10px;">
+          <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:16px 32px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:bold;color:#1A1815;text-decoration:none;border-radius:10px;">Confirmar meu e-mail &rarr;</a>
+        </td>
+      </tr></table>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #E6DED1;">
+        <tr><td style="padding:24px 0 6px 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;line-height:18px;font-weight:bold;color:#1A1815;">O que acontece agora</td></tr>
+        <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td width="28" valign="top" style="padding:0 0 10px 0;font-family:Georgia, 'Times New Roman', serif;font-size:15px;line-height:22px;color:#94570F;font-weight:bold;">1.</td>
+<td valign="top" style="padding:0 0 10px 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#3D3830;">Cadastre os serviços e os horários de atendimento.</td></tr><tr><td width="28" valign="top" style="padding:0 0 10px 0;font-family:Georgia, 'Times New Roman', serif;font-size:15px;line-height:22px;color:#94570F;font-weight:bold;">2.</td>
+<td valign="top" style="padding:0 0 10px 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#3D3830;">Compartilhe o link de agendamento no WhatsApp e no Instagram.</td></tr><tr><td width="28" valign="top" style="padding:0 0 10px 0;font-family:Georgia, 'Times New Roman', serif;font-size:15px;line-height:22px;color:#94570F;font-weight:bold;">3.</td>
+<td valign="top" style="padding:0 0 10px 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#3D3830;">Acompanhe agenda, clientes e financeiro em um só painel.</td></tr></table></td></tr>
+      </table>
+
+      <p style="margin:12px 0 0 0;padding:14px 16px;background-color:#FBF7F0;border-left:3px solid #E0AC4E;border-radius:4px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;line-height:20px;color:#3D3830;">Não criou uma conta no NAVAL? Pode ignorar este e-mail: nenhuma conta será ativada sem a confirmação.</p>
+
+      <p style="margin:24px 0 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#7A7266;">O botão não funcionou? Copie e cole este endereço no navegador:<br>
+        <a href="{{ .ConfirmationURL }}" style="color:#94570F;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+    </td></tr>
+
+    <!-- Footer -->
+    <tr><td class="px" style="background-color:#FFFFFF;border-top:1px solid #E6DED1;border-radius:0 0 16px 16px;padding:20px 36px 28px 36px;">
+      <p style="margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#7A7266;">
+        <strong style="color:#1A1815;">NAVAL</strong> · Gestão e agendamento online para barbearias<br>
+        Você recebeu este e-mail porque esta ação foi pedida em <a href="https://appnaval.com" style="color:#94570F;text-decoration:none;">appnaval.com</a>. É uma mensagem automática; não é preciso responder.
+      </p>
+    </td></tr>
+
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

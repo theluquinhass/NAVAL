@@ -131,9 +131,10 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
 
 ## 3. Supabase Auth (humano)
 
-1. Em **Authentication → URL Configuration**: Site URL = `https://<domínio>` e Redirect URLs com `https://<domínio>/**` (o link de redefinição de senha volta para `/login`).
-2. Configure um SMTP próprio: o SMTP padrão do Supabase envia poucos e-mails por hora.
-3. Dê o papel de admin à sua conta (veja "Painel admin" no README).
+1. Em **Authentication → URL Configuration**: Site URL = `https://<domínio>` e Redirect URLs com `https://<domínio>/redefinir-senha` (o link de redefinição de senha abre a tela de nova senha).
+2. Configure um SMTP próprio (ex.: Resend, remetente `nao-responda@<domínio>`): o SMTP padrão do Supabase envia poucos e-mails por hora.
+3. Em **Emails → Templates**, cole os modelos do NAVAL de [`supabase/email-templates/`](../supabase/email-templates/README.md) (cadastro, redefinição de senha, troca de e-mail), com os assuntos listados lá.
+4. Dê o papel de admin à sua conta (veja "Painel admin" no README).
 
 ## 4. Variáveis de ambiente
 

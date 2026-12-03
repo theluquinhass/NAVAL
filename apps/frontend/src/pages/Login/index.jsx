@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import PasswordField from '../../components/PasswordField.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { getAuthErrorMessage } from '../../utils/authErrors.js'
+import { FORGOT_PASSWORD_PATH } from '../../routes/authPaths.js'
 import '../../styles/auth.css'
 
 export default function Login() {
@@ -69,8 +70,8 @@ export default function Login() {
                 </form>
 
                 <div className="auth-links">
-                    <span>Ainda não tem conta?</span>
-                    <Link to="/register">Criar conta</Link>
+                    <Link to={FORGOT_PASSWORD_PATH}>Esqueci minha senha</Link>
+                    <span>Ainda não tem conta? <Link to="/register">Criar conta</Link></span>
                 </div>
             </section>
         </main>

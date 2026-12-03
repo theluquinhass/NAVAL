@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { supabase } from '../../../lib/supabase.js'
+import { resetPasswordRedirectUrl } from '../../../routes/authPaths.js'
 import { getAuthErrorMessage } from '../../../utils/authErrors.js'
 import Feedback from './SettingsFeedback.jsx'
 
@@ -18,7 +19,7 @@ export default function AccountPanel({ activeTab }) {
         setSending(true)
         try {
             const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-                redirectTo: `${window.location.origin}/login`
+                redirectTo: resetPasswordRedirectUrl()
             })
             if (error) throw error
             setFeedback({ type: 'success', text: 'Enviamos um link de redefinição para o e-mail da conta.' })
