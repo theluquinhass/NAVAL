@@ -51,6 +51,7 @@ mock.module('../src/services/returnReminderService.js', {
 mock.module('../src/services/customerService.js', {
     namedExports: {
         createCustomer: async () => ({}),
+        eraseCustomer: recorded('erase', undefined),
         getCustomer: async () => ({ id: 'c1', name: 'Ana' }),
         getCustomerAppointments: async () => [],
         updateCustomer: async () => ({})
@@ -182,4 +183,21 @@ test('PATCH /appointments/:id/status maps domain errors to HTTP', async () => {
 
     assert.equal((await request('PATCH', `/appointments/${CUSTOMER}/status`, { status: 'deleted' })).status, 400)
     assert.equal((await request('PATCH', '/appointments/x/status', { status: 'no_show' })).status, 400)
+})
+
+test('DELETE /customers/:id exclui o cliente e responde 204', async () => {
+    const response = await fetch(`${baseUrl}/customers/${CUSTOMER}`, {
+        method: 'DELETE', headers: { authorization: 'Bearer valid-token' }
+    })
+    assert.equal(response.status, 204)
+    assert.deepEqual(calls, [['erase']])
+})
+
+test('DELETE /customers/:id valida o id e traduz cliente de outra barbearia em 404', async () => {
+    assert.equal((await request('DELETE', '/customers/not-a-uuid')).status, 400)
+
+    behavior.erase = async () => { throw new Error('CUSTOMER_NOT_FOUND') }
+    const missing = await request('DELETE', `/customers/${CUSTOMER}`)
+    assert.equal(missing.status, 404)
+    assert.equal(missing.body.code, 'CUSTOMER_NOT_FOUND')
 })

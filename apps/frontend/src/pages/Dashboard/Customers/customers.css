@@ -117,3 +117,5 @@
   .customers__history-item { flex-wrap: wrap; }
   .customers__status { margin-left: 1.3rem; }
 }
+.customers__profile-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.customers__erase { color: var(--color-danger); }

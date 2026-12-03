@@ -17,6 +17,7 @@ import productRoutes from './routes/productRoutes.js'
 import dashboardRoutes from './routes/dashboardRoutes.js'
 import billingRoutes, { webhookRouter } from './routes/billingRoutes.js'
 import adminRoutes from './routes/adminRoutes.js'
+import accountRoutes from './routes/accountRoutes.js'
 import requireSubscription from './middlewares/requireSubscription.js'
 import adminAuthMiddleware from './middlewares/adminAuthMiddleware.js'
 import { getBillingAccess } from './services/billingAccessService.js'
@@ -81,6 +82,7 @@ const bookingReadLimit = createRateLimit({ windowMs: MINUTE, max: 120 })
 app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit : bookingWriteLimit)(req, res, next))
 app.use('/webhooks', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
+app.use('/account', createRateLimit({ windowMs: MINUTE, max: 10 }))
 
 app.use(publicBookingRoutes)
 app.use(webhookRouter)
@@ -113,6 +115,8 @@ app.get('/profile', authMiddleware, async (req, res) => {
 
 })
 app.use(authMiddleware, billingRoutes)
+// Export and account deletion stay reachable for a blocked owner (LGPD, art. 18).
+app.use(authMiddleware, accountRoutes)
 app.use(authMiddleware, barbershopRoutes)
 
 // Mounted on /admin only, and before the subscription-gated routers (they are

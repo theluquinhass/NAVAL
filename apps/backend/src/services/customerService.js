@@ -66,3 +66,17 @@ export async function getCustomerAppointments(token, userId, customerId) {
     if (error) throw new Error('CUSTOMER_HISTORY_FAILED', { cause: error })
     return data ?? []
 }
+
+/**
+ * Erases one customer on the owner's request (LGPD, art. 18, VI). Past
+ * appointments stay, without name and phone; reminders and opt-out records go.
+ */
+export async function eraseCustomer(token, customerId) {
+    const supabase = createUserClient(token)
+    const { error } = await supabase.rpc('customers_erase', { p_customer_id: customerId })
+    if (!error) return
+    if (error.code === 'P0002') {
+        throw new Error(error.message === 'BARBERSHOP_NOT_FOUND' ? 'BARBERSHOP_NOT_FOUND' : 'CUSTOMER_NOT_FOUND', { cause: error })
+    }
+    throw new Error('CUSTOMER_ERASE_FAILED', { cause: error })
+}

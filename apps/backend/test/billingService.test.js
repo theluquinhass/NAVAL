@@ -545,3 +545,39 @@ test('assinatura de checkout que não é o pendente da barbearia não é ligada'
     }
     assert.equal(called('store.update').length, 0)
 })
+
+test('exclusão de conta para a assinatura e o checkout pendente no Asaas', async () => {
+    state.row = ownerRow({ status: 'canceled', has_access: true })
+    state.ids = { asaas_subscription_id: 'sub_1', asaas_checkout_id: 'chk_1' }
+
+    await service.stopBillingForAccountDeletion('token')
+
+    assert.equal(called('asaas.cancelCheckout')[0][1], 'chk_1')
+    assert.equal(called('asaas.deleteSubscription')[0][1], 'sub_1')
+})
+
+test('exclusão de conta sem nada no Asaas não chama o Asaas, nem exige a configuração', async () => {
+    state.configured = false
+    state.row = ownerRow({ status: 'pending' })
+    state.ids = {}
+
+    await service.stopBillingForAccountDeletion('token')
+
+    assert.equal(calls.length, 0)
+})
+
+test('exclusão de conta com assinatura no Asaas e sem configuração é recusada', async () => {
+    state.configured = false
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+
+    await assert.rejects(service.stopBillingForAccountDeletion('token'), { message: 'BILLING_NOT_CONFIGURED' })
+})
+
+test('falha do Asaas ao apagar a assinatura interrompe a exclusão da conta', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 500 } })
+
+    await assert.rejects(service.stopBillingForAccountDeletion('token'), { message: 'ASAAS_REQUEST_FAILED' })
+})

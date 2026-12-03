@@ -70,6 +70,7 @@ mock.module('../src/services/billingService.js', {
         getBilling: recorded('getBilling'),
         startCheckout: recorded('startCheckout'),
         cancelSubscription: recorded('cancelSubscription'),
+        stopBillingForAccountDeletion: recorded('stopBillingForAccountDeletion'),
         handleWebhookEvent: recorded('handleWebhookEvent'),
         fortalezaToday: () => '2026-11-29'
     }

@@ -11,6 +11,11 @@ vi.mock('../../services/billingApi.js', () => ({
     cancelSubscription: vi.fn()
 }))
 
+vi.mock('../../services/accountApi.js', () => ({
+    exportAccount: vi.fn(),
+    deleteAccount: vi.fn()
+}))
+
 const billingApi = await import('../../services/billingApi.js')
 const { default: Subscribe, POLL_INTERVAL_MS } = await import('./index.jsx')
 const { default: SubscriptionRoute } = await import('../../routes/SubscriptionRoute.jsx')

@@ -257,6 +257,25 @@ export async function cancelSubscription(token, userId) {
 }
 
 /**
+ * Before an account is deleted: stops every future charge in Asaas (the
+ * subscription and any open card checkout). Without the Asaas settings a
+ * remote subscription cannot be stopped, so deletion must not go ahead
+ * (charging after the account is gone would be an undue charge, CDC art. 42).
+ * Asaas keeps its own customer and payment records (fiscal obligations).
+ */
+export async function stopBillingForAccountDeletion(token) {
+    const supabase = createUserClient(token)
+    const row = await getOwnerBillingRow(supabase)
+    if (!row) return
+    const ids = await readAsaasIds(supabase, row.barbershop_id)
+    if (!ids.asaas_subscription_id && !ids.asaas_checkout_id) return
+
+    const asaas = requireAsaas()
+    if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
+    if (ids.asaas_subscription_id) await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
+}
+
+/**
  * A subscription NAVAL has not seen may come from a reactivation checkout:
  * Asaas creates it after the owner registers the card and tags it with the
  * checkout id. Attach it to the barbershop waiting for that checkout.

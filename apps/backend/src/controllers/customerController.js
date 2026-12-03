@@ -1,5 +1,6 @@
 import {
     createCustomer as createCustomerRecord,
+    eraseCustomer,
     getCustomer as getCustomerRecord,
     getCustomerAppointments,
     updateCustomer as updateCustomerRecord
@@ -141,7 +142,19 @@ export async function postCustomerReminderController(req, res) {
     }
 }
 
+export async function deleteCustomerController(req, res) {
+    if (!validateCustomerId(req.params.id)) return invalidCustomerId(res)
+
+    try {
+        await eraseCustomer(req.accessToken, req.params.id)
+        return res.status(204).end()
+    } catch (error) {
+        return handleCustomerError(error, res, 'excluir')
+    }
+}
+
 export default {
+    deleteCustomerController,
     getCustomersController,
     postCustomerController,
     putCustomerController,

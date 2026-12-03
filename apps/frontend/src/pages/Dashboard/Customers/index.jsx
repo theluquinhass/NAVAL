@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-    createCustomer,
-    getCustomerDetails,
-    listCustomers,
-    setCustomerOptOut,
-    updateCustomer
-} from '../../../services/customersApi.js'
+import { createCustomer, deleteCustomer, getCustomerDetails, listCustomers, setCustomerOptOut, updateCustomer } from '../../../services/customersApi.js'
 import { formatDateTime, getErrorMessage } from '../../../utils/dashboard.js'
 import { useLatestRequest } from '../../../hooks/useLatestRequest.js'
 import Icon from '../../../components/ui/Icon.jsx'
@@ -217,6 +211,27 @@ export default function Customers() {
         }
     }
 
+    // LGPD, art. 18, VI: the customer asked to be erased. Past appointments
+    // stay in the agenda and finance, without name and phone.
+    async function eraseCustomer(customer) {
+        const accepted = await confirm({
+            title: `Excluir ${customer.name}?`,
+            message: 'Nome, telefone, avisos e preferências deste cliente são apagados. Os atendimentos e pagamentos continuam no histórico, como “Cliente removido”. Não dá para desfazer.',
+            confirmLabel: 'Excluir cliente',
+            tone: 'danger'
+        })
+        if (!accepted) return
+        try {
+            await deleteCustomer(customer.id)
+            setSelectedId('')
+            setDetails(null)
+            notify('Cliente excluído.')
+            loadCustomers(search, filter)
+        } catch (error) {
+            notify(getErrorMessage(error, 'Não foi possível excluir o cliente.'), { tone: 'error' })
+        }
+    }
+
     function handleReminderRecorded() {
         setReminderTarget(null)
         notify('Aviso registrado. O cliente sai da fila por 7 dias.')
@@ -333,7 +348,10 @@ export default function Customers() {
                                     <h2 id="customer-details-title">{selectedCustomer.name}</h2>
                                     <p>{selectedCustomer.phone}</p>
                                 </div>
-                                <button className="dashboard-management__secondary" type="button" onClick={() => openEditForm(selectedCustomer)}>Editar</button>
+                                <div className="customers__profile-actions">
+                                    <button className="dashboard-management__secondary" type="button" onClick={() => openEditForm(selectedCustomer)}>Editar</button>
+                                    <button className="dashboard-management__secondary customers__erase" type="button" onClick={() => eraseCustomer(selectedCustomer)}>Excluir</button>
+                                </div>
                             </div>
                             {selectedDetails && (
                                 <ReturnInfoBlock

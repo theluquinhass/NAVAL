@@ -10,7 +10,8 @@ vi.mock('../../../services/customersApi.js', () => ({
     updateCustomer: vi.fn(),
     getCustomerDetails: vi.fn(),
     setCustomerOptOut: vi.fn(),
-    recordCustomerReminder: vi.fn()
+    recordCustomerReminder: vi.fn(),
+    deleteCustomer: vi.fn()
 }))
 vi.mock('../../../services/profileApi.js', () => ({
     getReturnReminderSettings: vi.fn(),
@@ -255,5 +256,37 @@ describe('Customers – configurar aviso de retorno', () => {
 
         expect((await within(dialog).findByRole('alert')).textContent).toContain('“{cliente}” não é preenchido automaticamente')
         expect(profileApi.updateReturnReminderSettings).not.toHaveBeenCalled()
+    })
+
+    it('exclui o cliente depois de confirmar e tira ele da tela', async () => {
+        customersApi.listCustomers
+            .mockResolvedValueOnce({ customers: [ANA], dueCount: 1 })
+            .mockResolvedValue({ customers: [], dueCount: 0 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(ANA))
+        customersApi.deleteCustomer.mockResolvedValue()
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Excluir' }))
+
+        const dialog = await screen.findByRole('alertdialog', { name: 'Excluir Ana Souza?' })
+        expect(dialog.textContent).toContain('Cliente removido')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir cliente' }))
+
+        await waitFor(() => expect(customersApi.deleteCustomer).toHaveBeenCalledWith(ANA.id))
+        expect(await screen.findByText('Cliente excluído.')).toBeTruthy()
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ana Souza' })).toBeNull())
+    })
+
+    it('não exclui quando o dono cancela a confirmação', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(ANA))
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Excluir' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
+
+        expect(customersApi.deleteCustomer).not.toHaveBeenCalled()
     })
 })
