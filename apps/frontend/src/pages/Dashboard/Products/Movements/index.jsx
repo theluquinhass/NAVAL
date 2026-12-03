@@ -4,6 +4,7 @@ import { listMovements, listProducts, recordMovement } from '../../../../service
 import { formatDateTime, formatMoney, getErrorMessage } from '../../../../utils/dashboard.js'
 import '../../management.css'
 import '../products.css'
+import { NOTE_PRIVACY_HINT } from '../../../../utils/notePrivacy.js'
 
 const emptyMovement = { productId: '', movementType: 'entry', quantity: '', direction: '1', reason: '', note: '' }
 const MOVEMENT_LABELS = {
@@ -110,7 +111,8 @@ function MovementForm({ products, initialProductId, onCancel, onSaved }) {
                 <input id="movement-reason" name="reason" type="text" maxLength={500} value={form.reason} onChange={change} />
             </label>
             <label className="dashboard-management__field products-form__wide" htmlFor="movement-note">Observação (opcional)
-                <input id="movement-note" name="note" type="text" maxLength={500} value={form.note} onChange={change} />
+                <input id="movement-note" name="note" type="text" maxLength={500} aria-describedby="movement-note-hint" value={form.note} onChange={change} />
+                <small id="movement-note-hint" className="dashboard-management__field-hint">{NOTE_PRIVACY_HINT}</small>
             </label>
             {form.movementType === 'entry' && (
                 <p className="products-form__wide products-movement-hint">

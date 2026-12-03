@@ -7,6 +7,7 @@ import {
     newIdempotencyKey,
     toFortalezaIso
 } from '../../../../utils/dashboard.js'
+import { NOTE_PRIVACY_HINT } from '../../../../utils/notePrivacy.js'
 
 let saleRowSequence = 0
 
@@ -150,7 +151,8 @@ export default function SaleForm({ products, productsError, onCancel, onSaved })
                         <input id="sale-date" name="soldAt" type="datetime-local" required value={form.soldAt} onChange={changeForm} />
                     </label>
                     <label className="dashboard-management__field" htmlFor="sale-note">Observação (opcional)
-                        <input id="sale-note" name="note" type="text" maxLength={500} value={form.note} onChange={changeForm} />
+                        <input id="sale-note" name="note" type="text" maxLength={500} aria-describedby="sale-note-hint" value={form.note} onChange={changeForm} />
+                        <small id="sale-note-hint" className="dashboard-management__field-hint">{NOTE_PRIVACY_HINT}</small>
                     </label>
                     <p className="finance-sale-total">Total calculado no servidor: <strong>{formatMoney(total)}</strong></p>
                     {error && <p role="alert">{error}</p>}
