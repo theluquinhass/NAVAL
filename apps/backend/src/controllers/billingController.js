@@ -82,14 +82,22 @@ export async function asaasWebhookController(req, res) {
     }
 }
 
-// Public: Asaas sends the owner here after the checkout (it only accepts https
-// URLs). Fixed destination, so it cannot be abused as an open redirect.
+// Public: Asaas sends the owner here when they leave the card checkout without
+// finishing (it only accepts https URLs), back to the billing tab to try again.
+// Fixed destination, so it cannot be abused as an open redirect.
 export function checkoutReturnController(req, res) {
     return res.redirect(302, `${getAppOrigin()}/dashboard/settings?tab=billing`)
 }
 
+// Asaas sends the owner here after a successful payment (Pix, card on the
+// invoice or the reactivation checkout). Fixed target: no open redirect.
+export function paymentReturnController(req, res) {
+    return res.redirect(302, `${getAppOrigin()}/dashboard`)
+}
+
 export default {
     checkoutReturnController,
+    paymentReturnController,
     getBillingController,
     postCheckoutController,
     postCancelController,

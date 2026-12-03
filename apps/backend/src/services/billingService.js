@@ -3,7 +3,7 @@ import { getAsaasConfig, getCheckoutReturnUrl, isBillingConfigured } from '../co
 import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
 import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceSubscriptionIfUnchanged, updateSubscription } from './billingStore.js'
-import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from './billingRules.js'
+import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
@@ -110,10 +110,43 @@ export async function getBilling(token) {
     }
 }
 
-async function readBarbershopName(supabase, barbershopId) {
-    const { data, error } = await supabase.from('barbershops').select('name').eq('id', barbershopId).maybeSingle()
+// The Asaas customer is the person paying (the CPF/CNPJ holder): the barber
+// registered in the profile, falling back to the barbershop name.
+async function readCustomerName(supabase, barbershopId) {
+    const { data, error } = await supabase.from('barbershops').select('name, barber_name').eq('id', barbershopId).maybeSingle()
     if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
-    return data?.name ?? 'Barbearia'
+    return data?.barber_name?.trim() || data?.name?.trim() || 'Barbearia'
+}
+
+// Creates the Asaas customer, or refreshes the name/document of the existing
+// one (customers created earlier carried the barbershop name). The refresh is
+// best effort: it must never block the owner from subscribing.
+async function ensureCustomer(asaas, supabase, { barbershopId, customerId, cpfCnpj, email }) {
+    const name = await readCustomerName(supabase, barbershopId)
+    if (!customerId) {
+        return (await asaas.createCustomer({ name, cpfCnpj, email: email || undefined, externalReference: barbershopId })).id
+    }
+    try {
+        await asaas.updateCustomer(customerId, { name, cpfCnpj })
+    } catch (error) {
+        console.error('[billing] customer update failed', customerId, error.message, error.cause?.status ?? '')
+    }
+    return customerId
+}
+
+// After paying on the Asaas invoice (Pix or card), the owner is sent back to
+// the dashboard. Asaas only accepts redirect URLs on the domain registered in
+// the account; if it refuses one, subscribing must still work without it.
+async function createSubscriptionReturningToApp(asaas, subscription) {
+    const successUrl = paymentSuccessUrl(getCheckoutReturnUrl())
+    if (!successUrl) return asaas.createSubscription(subscription)
+    try {
+        return await asaas.createSubscription({ ...subscription, callback: { successUrl, autoRedirect: true } })
+    } catch (error) {
+        if (error.message !== 'ASAAS_REQUEST_FAILED' || error.cause?.status !== 400) throw error
+        console.error('[billing] subscription callback refused; creating without redirect', error.cause?.message ?? '')
+        return asaas.createSubscription(subscription)
+    }
 }
 
 // Canceled but still inside the paid period, paying by card: the owner
@@ -165,14 +198,14 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
     }
     if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
 
-    const customerId = ids.asaas_customer_id ?? (await asaas.createCustomer({
-        name: await readBarbershopName(supabase, barbershopId),
+    const customerId = await ensureCustomer(asaas, supabase, {
+        barbershopId,
+        customerId: ids.asaas_customer_id,
         cpfCnpj,
-        email: user.email || undefined,
-        externalReference: barbershopId
-    })).id
+        email: user.email
+    })
 
-    const subscription = await asaas.createSubscription({
+    const subscription = await createSubscriptionReturningToApp(asaas, {
         customer: customerId,
         billingType,
         value: SUBSCRIPTION_PRICE,

@@ -391,7 +391,16 @@ markers as (
                 and def ilike '%trial%') = 1
         and exists (select 1 from columns_
                      where table_name = 'billing_events' and column_name = 'barbershop_id')
-            as m202612020001
+            as m202612020001,
+
+        -- 202612030001_canonical_br_phone.sql
+        (select count(*) from functions_
+          where proname = 'normalize_br_phone'
+            and def ilike '%between ''6'' and ''9''%') = 1
+        and exists (select 1 from pg_trigger
+                     where tgname = 'customers_complete_phone'
+                       and tgrelid = 'public.customers'::regclass)
+            as m202612030001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -422,7 +431,8 @@ expected(version, file_name, applied) as (
         ('202611290007', '202611290007_grant_barbershops_read_to_service_role.sql', (select m202611290007 from markers)),
         ('202611300001', '202611300001_subscription_enforcement.sql', (select m202611300001 from markers)),
         ('202612010001', '202612010001_revoke_api_table_maintenance_privileges.sql', (select m202612010001 from markers)),
-        ('202612020001', '202612020001_billing_trial.sql', (select m202612020001 from markers))
+        ('202612020001', '202612020001_billing_trial.sql', (select m202612020001 from markers)),
+        ('202612030001', '202612030001_canonical_br_phone.sql', (select m202612030001 from markers))
     ) as v(version, file_name, applied)
 )
 select

@@ -176,6 +176,13 @@ test('retorno do Checkout é público e leva para a aba de assinatura do app', a
     assert.equal(calls.length, 0)
 })
 
+test('retorno de pagamento confirmado é público e leva para o painel', async () => {
+    const response = await fetch(`${baseUrl}/billing/return/paid?next=https://evil.test`, { redirect: 'manual' })
+    assert.equal(response.status, 302)
+    assert.equal(response.headers.get('location'), 'https://app.naval.test/dashboard')
+    assert.equal(calls.length, 0)
+})
+
 test('cancelamento devolve o novo status', async () => {
     const response = await request('/billing/cancel', { method: 'POST', headers: AUTH })
     assert.equal(response.status, 200)

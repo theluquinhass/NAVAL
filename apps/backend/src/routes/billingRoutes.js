@@ -14,5 +14,6 @@ export const webhookRouter = express.Router()
 webhookRouter.post('/webhooks/asaas', controller.asaasWebhookController)
 // Public: the owner's browser comes back from the Asaas Checkout without a token.
 webhookRouter.get('/billing/return', controller.checkoutReturnController)
+webhookRouter.get('/billing/return/paid', controller.paymentReturnController)
 
 export default router

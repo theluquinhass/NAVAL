@@ -125,10 +125,15 @@ export function appointmentEvent({ id, barbershop, service, startsAt, endsAt }) 
  * @param {string | null | undefined} phone
  * @returns {string | null} international number for wa.me, or null
  */
+// Mirrors public.normalize_br_phone() (migration 202612030001): drops the
+// trunk zero and +55, and adds the 9 to a mobile typed without it.
 export function brWhatsappNumber(phone) {
-    let digits = String(phone ?? '').replace(/\D/g, '')
+    let digits = String(phone ?? '').replace(/\D/g, '').replace(/^0+/, '')
     if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
         digits = digits.slice(2)
+    }
+    if (digits.length === 10 && /[6-9]/.test(digits[2])) {
+        digits = `${digits.slice(0, 2)}9${digits.slice(2)}`
     }
     return digits.length === 10 || digits.length === 11 ? `55${digits}` : null
 }

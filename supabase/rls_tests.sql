@@ -1158,6 +1158,82 @@ begin
     raise notice 'OK anon/authenticated sem TRUNCATE, TRIGGER ou REFERENCES';
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- Phone numbers: one customer per real number (+55, missing 9, trunk 0,
+-- missing DDD filled with the barbershop's DDD). Shop A phone is +55 85 ...
+-- ---------------------------------------------------------------------------
+
+set local role postgres;
+
+do $$
+declare
+    v_case record;
+    v_got text;
+begin
+    for v_case in
+        select * from (values
+            ('84996590488',        '84996590488'),
+            ('8496590488',         '84996590488'),
+            ('+55 84 99659-0488',  '84996590488'),
+            ('5584996590488',      '84996590488'),
+            ('558496590488',       '84996590488'),
+            ('(084) 99659-0488',   '84996590488'),
+            ('084 9659-0488',      '84996590488'),
+            ('(84) 3221-0000',     '8432210000'),
+            ('+55 84 3221-0000',   '8432210000'),
+            ('99659-0488',         null),
+            ('12345',              null),
+            ('8412345',            null)
+        ) as t(input, expected)
+    loop
+        v_got := public.normalize_br_phone(v_case.input);
+        if v_got is distinct from v_case.expected then
+            raise exception 'FALHOU normalize_br_phone(%): esperava %, vi %', v_case.input, v_case.expected, v_got;
+        end if;
+    end loop;
+    raise notice 'OK telefone normalizado (+55, sem 9, 0 do DDD, fixo, inválido)';
+end $$;
+
+do $$
+declare
+    v_shop constant uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
+    v_customer uuid;
+    v_count bigint;
+    v_linked bigint;
+    v_phone text;
+begin
+    -- Typed without DDD: gets the barbershop's DDD (85).
+    insert into public.customers (profile_id, name, phone)
+    values (v_shop, 'Tel Sem DDD', '99659-0488')
+    returning id, phone into v_customer, v_phone;
+    if v_phone is distinct from '85996590488' then
+        raise exception 'FALHOU DDD da barbearia no cliente: %', v_phone;
+    end if;
+
+    -- The same person booking with and without the 9, with +55 and without DDD.
+    insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    values
+        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel A', '8596590488',        '2027-02-01T13:00:00Z', '2027-02-01T13:30:00Z', 'confirmed'),
+        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel B', '+55 85 99659-0488', '2027-02-02T13:00:00Z', '2027-02-02T13:30:00Z', 'confirmed'),
+        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel C', '9659-0488',         '2027-02-03T13:00:00Z', '2027-02-03T13:30:00Z', 'confirmed');
+
+    select count(*) into v_count from public.customers
+     where profile_id = v_shop and phone_normalized = '85996590488';
+    select count(*) into v_linked from public.appointments
+     where profile_id = v_shop and customer_id = v_customer and starts_at >= '2027-02-01';
+    if v_count <> 1 or v_linked <> 3 then
+        raise exception 'FALHOU mesmo cliente para variações do número: % clientes, % agendamentos ligados', v_count, v_linked;
+    end if;
+
+    select customer_phone into v_phone from public.appointments
+     where profile_id = v_shop and starts_at = '2027-02-03T13:00:00Z';
+    if v_phone is distinct from '8596590488' then
+        raise exception 'FALHOU DDD da barbearia no agendamento: %', v_phone;
+    end if;
+    raise notice 'OK agendamentos com e sem 9, +55 e sem DDD caem no mesmo cliente';
+end $$;
+
 set local role postgres;
 -- Nothing is persisted: the whole suite is a transaction that is always
 -- rolled back, so it can be rerun against the same local database.

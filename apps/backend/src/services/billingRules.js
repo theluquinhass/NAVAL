@@ -135,13 +135,23 @@ const CHECKOUT_ITEM_IMAGE = 'iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAt1B
  * creates charges for the first time on firstChargeOn (end of the paid period).
  * @param {{ barbershopId: string, firstChargeOn: string, returnUrl: string }} input
  */
+/**
+ * Where Asaas sends the owner after a successful payment: the API route that
+ * redirects to the dashboard. returnUrl is getCheckoutReturnUrl() (or null).
+ * @param {string|null} returnUrl
+ */
+export function paymentSuccessUrl(returnUrl) {
+    return returnUrl ? `${returnUrl}/paid` : null
+}
+
 export function buildReactivationCheckout({ barbershopId, firstChargeOn, returnUrl }) {
     return {
         billingTypes: ['CREDIT_CARD'],
         chargeTypes: ['RECURRENT'],
         minutesToExpire: 60,
         externalReference: barbershopId,
-        callback: { successUrl: returnUrl, cancelUrl: returnUrl },
+        // Card saved: dashboard. Gave up: back to the billing tab to try again.
+        callback: { successUrl: paymentSuccessUrl(returnUrl), cancelUrl: returnUrl },
         items: [{
             name: 'Assinatura NAVAL',
             description: 'Plano mensal',

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOneMonth, adminStatusPatch, adminTrialPatch, MAX_TRIAL_DAYS, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
+import { addOneMonth, adminStatusPatch, paymentSuccessUrl, adminTrialPatch, MAX_TRIAL_DAYS, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
 import { isValidCnpj, isValidCpf, validateCheckoutPayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
 
 test('addOneMonth respeita o fim do mês', () => {
@@ -153,6 +153,16 @@ test('checkout de reativação só cadastra o cartão e cobra no fim do período
     assert.ok(checkout.items[0].name.length <= 30)
     assert.match(checkout.items[0].imageBase64, /^iVBORw0KGgo/)
     assert.equal(checkout.externalReference, 'shop-1')
+    // Card saved: back to the dashboard. Gave up: back to the billing tab.
+    assert.deepEqual(checkout.callback, {
+        successUrl: 'https://api.test/billing/return/paid',
+        cancelUrl: 'https://api.test/billing/return'
+    })
+})
+
+test('endereço de retorno após pagar aponta para a rota que leva ao painel', () => {
+    assert.equal(paymentSuccessUrl('https://api.test/billing/return'), 'https://api.test/billing/return/paid')
+    assert.equal(paymentSuccessUrl(null), null)
 })
 
 test('ligar assinatura do checkout reativa e limpa o checkout pendente', () => {

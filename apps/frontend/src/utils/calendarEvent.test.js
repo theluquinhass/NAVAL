@@ -132,7 +132,11 @@ describe('brWhatsappNumber', () => {
         ['84 3421-1234', '558434211234'],
         ['+55 84 99999-1234', '5584999991234'],
         ['5584999991234', '5584999991234'],
-        ['558434211234', '558434211234']
+        ['558434211234', '558434211234'],
+        // Same rule as normalize_br_phone(): mobile without the 9, trunk zero.
+        ['84 9659-0488', '5584996590488'],
+        ['558496590488', '5584996590488'],
+        ['(084) 99659-0488', '5584996590488']
     ])('normaliza %s para %s', (phone, expected) => {
         expect(brWhatsappNumber(phone)).toBe(expected)
     })

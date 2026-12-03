@@ -23,7 +23,7 @@ const userClient = {
             select() { return this },
             eq() { return this },
             async maybeSingle() {
-                if (table === 'barbershops') return { data: { name: 'Barbearia do Zé' }, error: null }
+                if (table === 'barbershops') return { data: state.shop, error: null }
                 return { data: state.ids, error: null }
             }
         }
@@ -54,7 +54,21 @@ mock.module('../src/services/asaasClient.js', {
     namedExports: {
         createAsaasClient: () => ({
             createCustomer: asaasCall('createCustomer', { id: 'cus_new' }),
-            createSubscription: asaasCall('createSubscription', { id: 'sub_new' }),
+            updateCustomer: async (id, customer) => {
+                calls.push(['asaas.updateCustomer', id, customer])
+                if (state.asaasErrors.updateCustomer) throw state.asaasErrors.updateCustomer
+                return { id }
+            },
+            createSubscription: async (body) => {
+                calls.push(['asaas.createSubscription', body])
+                if (state.failFirstSubscription) {
+                    const error = state.failFirstSubscription
+                    state.failFirstSubscription = null
+                    throw error
+                }
+                if (state.asaasErrors.createSubscription) throw state.asaasErrors.createSubscription
+                return { id: 'sub_new' }
+            },
             listSubscriptionPayments: asaasCall('listSubscriptionPayments', () => state.payments ?? ({
                 data: [
                     { id: 'pay_old', status: 'RECEIVED', invoiceUrl: 'https://asaas.test/i/old' },
@@ -96,7 +110,7 @@ after(() => mock.restoreAll())
 
 beforeEach(() => {
     calls.length = 0
-    state = { row: ownerRow(), ids: {}, configured: true, asaasErrors: {}, storedRow: null, processed: false, storeError: null, payments: null, applyUpdates: false,
+    state = { shop: { name: 'Barbearia do Zé', barber_name: 'José da Silva' }, row: ownerRow(), ids: {}, configured: true, asaasErrors: {}, storedRow: null, processed: false, storeError: null, payments: null, applyUpdates: false,
         lostRace: false, returnUrl: 'https://api.naval.test/billing/return', remoteSubscription: { id: 'sub_x', checkoutSession: null }, checkoutRow: null }
 })
 
@@ -109,7 +123,7 @@ test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o
 
     assert.deepEqual(result, { checkoutUrl: 'https://asaas.test/i/pay_1' })
     assert.deepEqual(called('asaas.createCustomer')[0][1], {
-        name: 'Barbearia do Zé', cpfCnpj: '52998224725', email: 'dono@example.com', externalReference: SHOP
+        name: 'José da Silva', cpfCnpj: '52998224725', email: 'dono@example.com', externalReference: SHOP
     })
     const subscription = called('asaas.createSubscription')[0][1]
     assert.equal(subscription.value, 35)
@@ -120,6 +134,51 @@ test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o
         status: 'pending', asaas_customer_id: 'cus_new', asaas_subscription_id: 'sub_new', billing_type: 'PIX', canceled_at: null
     }])
     assert.equal(called('asaas.deleteSubscription').length, 0)
+})
+
+test('assinatura nova volta para o painel automaticamente depois do pagamento', async () => {
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.deepEqual(called('asaas.createSubscription')[0][1].callback, {
+        successUrl: 'https://api.naval.test/billing/return/paid',
+        autoRedirect: true
+    })
+})
+
+test('se o Asaas recusar o endereço de retorno, cria a assinatura sem redirecionamento', async () => {
+    let attempts = 0
+    state.asaasErrors.createSubscription = null
+    state.failFirstSubscription = Object.assign(new Error('ASAAS_REQUEST_FAILED'), { cause: { status: 400, message: 'domínio não cadastrado' } })
+    const originalError = console.error
+    console.error = () => { attempts += 1 }
+    try {
+        await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+    } finally {
+        console.error = originalError
+    }
+
+    const created = called('asaas.createSubscription').map(([, body]) => body)
+    assert.equal(created.length, 2)
+    assert.ok(created[0].callback)
+    assert.equal(created[1].callback, undefined)
+    assert.equal(called('store.replace')[0][3].asaas_subscription_id, 'sub_new')
+    assert.equal(attempts, 1)
+})
+
+test('sem URL pública de retorno, a assinatura é criada sem redirecionamento', async () => {
+    state.returnUrl = null
+
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.equal(called('asaas.createSubscription')[0][1].callback, undefined)
+})
+
+test('sem nome do barbeiro, o cliente do Asaas usa o nome da barbearia', async () => {
+    state.shop = { name: 'Barbearia do Zé', barber_name: '   ' }
+
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.equal(called('asaas.createCustomer')[0][1].name, 'Barbearia do Zé')
 })
 
 test('se o banco não salvar o checkout, apaga a assinatura recém-criada no Asaas e repassa o erro', async () => {
@@ -148,6 +207,22 @@ test('refazer checkout pendente apaga a assinatura antiga e reaproveita o client
 
     assert.deepEqual(called('asaas.deleteSubscription')[0][1], 'sub_old')
     assert.equal(called('asaas.createCustomer').length, 0)
+    assert.equal(called('asaas.createSubscription')[0][1].customer, 'cus_old')
+    // A customer created before (e.g. with the barbershop name) gets the barber's name.
+    assert.deepEqual(called('asaas.updateCustomer')[0].slice(1), ['cus_old', { name: 'José da Silva', cpfCnpj: '52998224725' }])
+})
+
+test('falha ao atualizar o nome do cliente no Asaas não impede a assinatura', async () => {
+    state.ids = { asaas_customer_id: 'cus_old' }
+    state.asaasErrors.updateCustomer = Object.assign(new Error('ASAAS_REQUEST_FAILED'), { cause: { status: 400 } })
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+    } finally {
+        console.error = originalError
+    }
+
     assert.equal(called('asaas.createSubscription')[0][1].customer, 'cus_old')
 })
 
@@ -200,7 +275,7 @@ test('reativar com cartão no período pago abre o Checkout do Asaas cobrando s�
     assert.equal(checkout.items[0].value, 35)
     assert.equal(checkout.externalReference, SHOP)
     assert.deepEqual(checkout.callback, {
-        successUrl: 'https://api.naval.test/billing/return',
+        successUrl: 'https://api.naval.test/billing/return/paid',
         cancelUrl: 'https://api.naval.test/billing/return'
     })
     // Nothing is charged or reactivated until Asaas confirms the card.
