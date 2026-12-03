@@ -82,6 +82,9 @@ describe('Booking page', () => {
         fireEvent.click(await screen.findByRole('button', { name: '10:30' }))
         fireEvent.change(screen.getByLabelText('Seu nome'), { target: { value: 'Ana Souza' } })
         fireEvent.change(screen.getByLabelText('Telefone (WhatsApp)'), { target: { value: '(84) 99999-1234' } })
+        const honeypot = document.querySelector('input[name="website"]')
+        expect(honeypot.tabIndex).toBe(-1)
+        expect(honeypot.closest('[aria-hidden="true"]')).toBeTruthy()
         fireEvent.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
 
         expect(await screen.findByRole('heading', { name: 'Agendamento confirmado!' })).toBeTruthy()
@@ -89,7 +92,9 @@ describe('Booking page', () => {
             customerName: 'Ana Souza',
             customerPhone: '(84) 99999-1234',
             serviceId: SERVICE.id,
-            startsAt: slot
+            startsAt: slot,
+            // Honeypot: invisible to people, always sent empty by them.
+            website: ''
         })
     })
 

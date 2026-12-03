@@ -142,6 +142,8 @@ export default function Booking() {
     const [customerName, setCustomerName] = useState('')
     const [customerPhone, setCustomerPhone] = useState('')
     const [phoneMissingAreaCode, setPhoneMissingAreaCode] = useState(false)
+    // Honeypot: hidden field that only form-filling bots fill in.
+    const [website, setWebsite] = useState('')
     // The first availability request (which also loads the catalog) starts on mount.
     const [loading, setLoading] = useState(true)
     const [submitting, setSubmitting] = useState(false)
@@ -189,7 +191,7 @@ export default function Booking() {
         setSubmitting(true)
         setSubmitError('')
         try {
-            const appointment = await createAppointment(slug, { customerName, customerPhone, serviceId, startsAt })
+            const appointment = await createAppointment(slug, { customerName, customerPhone, serviceId, startsAt, website })
             const barbershop = barbershopName || 'barbearia'
             const service = selectedService?.name || 'Serviço'
             setConfirmation({
@@ -365,6 +367,10 @@ export default function Booking() {
                                     required
                                 />
                                 <small id="booking-phone-hint" className="booking-field__hint">Com DDD. Usamos para confirmar seu horário.</small>
+                            </div>
+                            <div className="booking-honeypot" aria-hidden="true">
+                                <label htmlFor="booking-website">Site (deixe em branco)</label>
+                                <input id="booking-website" name="website" type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} />
                             </div>
                             <button className="ui-button ui-button--primary ui-button--block booking-submit" type="submit" disabled={submitting || !startsAt}>
                                 {submitting ? 'Confirmando...' : 'Confirmar agendamento'}

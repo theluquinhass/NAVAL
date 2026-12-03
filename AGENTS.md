@@ -93,6 +93,7 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 - Dinheiro: entra como string/número com até 2 casas (`validateMoney`), cálculos em centavos (`toCents`/`fromCents`/`sumCents` em `services/money.js`).
 - Novas rotas autenticadas: registre em `app.js` com `authMiddleware` antes do handler 404. Rotas do painel também passam por `requireSubscription` (402 `SUBSCRIPTION_REQUIRED` sem assinatura); `/profile` e `/billing*` ficam fora para o dono bloqueado conseguir pagar. O banco aplica a mesma regra (migration `202611300001`): RPCs sem assinatura lançam SQLSTATE `PT402`, que os controllers traduzem com `isSubscriptionRequiredError`/`respondSubscriptionRequired` de `middlewares/requireSubscription.js`. O `/admin` é montado antes dos routers com assinatura.
 - Rotas públicas e de pagamento têm limite de requisições por IP (`middlewares/rateLimit.js`, montado em `app.js`; 429 `RATE_LIMITED`).
+- Agendamento público: exige DDD, tem honeypot (`website`, 400 `BOOKING_REJECTED`) e no máximo 3 agendamentos futuros por telefone e barbearia (trigger da migration `202612030002`, SQLSTATE `PT429` → 429 `BOOKING_LIMIT_REACHED`). URLs desconhecidas respondem 404 antes da autenticação (`middlewares/knownRoutes.js`).
 
 **Frontend**
 - React 19 com componentes de função e hooks; react-router-dom 7; CSS próprio por página (sem Tailwind, sem biblioteca de UI).

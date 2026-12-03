@@ -5,6 +5,7 @@ import { createUserClient } from './config/supabase.js'
 import authMiddleware from './middlewares/authMiddleware.js'
 import { requestTiming } from './middlewares/timing.js'
 import { createRateLimit } from './middlewares/rateLimit.js'
+import { rejectUnknownRoutes } from './middlewares/knownRoutes.js'
 import { findProfileForUser } from './services/barbershopService.js'
 import barbershopRoutes from './routes/barbershopRoutes.js'
 import serviceRoutes from './routes/serviceRoutes.js'
@@ -105,6 +106,11 @@ app.get('/profile', authMiddleware, async (req, res) => {
     })
 
 })
+// Unknown URLs answer 404 before authentication (not 401).
+app.use(rejectUnknownRoutes(
+    [billingRoutes, barbershopRoutes, serviceRoutes, schedulingRoutes, customerRoutes, financeRoutes, productRoutes, dashboardRoutes],
+    ['admin']
+))
 app.use(authMiddleware, billingRoutes)
 app.use(authMiddleware, barbershopRoutes)
 

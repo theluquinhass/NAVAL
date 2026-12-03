@@ -400,7 +400,13 @@ markers as (
         and exists (select 1 from pg_trigger
                      where tgname = 'customers_complete_phone'
                        and tgrelid = 'public.customers'::regclass)
-            as m202612030001
+            as m202612030001,
+
+        -- 202612030002_public_booking_phone_limit.sql
+        exists (select 1 from pg_trigger
+                 where tgname = 'appointments_limit_public_per_phone'
+                   and tgrelid = 'public.appointments'::regclass)
+            as m202612030002
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -432,7 +438,8 @@ expected(version, file_name, applied) as (
         ('202611300001', '202611300001_subscription_enforcement.sql', (select m202611300001 from markers)),
         ('202612010001', '202612010001_revoke_api_table_maintenance_privileges.sql', (select m202612010001 from markers)),
         ('202612020001', '202612020001_billing_trial.sql', (select m202612020001 from markers)),
-        ('202612030001', '202612030001_canonical_br_phone.sql', (select m202612030001 from markers))
+        ('202612030001', '202612030001_canonical_br_phone.sql', (select m202612030001 from markers)),
+        ('202612030002', '202612030002_public_booking_phone_limit.sql', (select m202612030002 from markers))
     ) as v(version, file_name, applied)
 )
 select

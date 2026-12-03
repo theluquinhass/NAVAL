@@ -8,6 +8,10 @@ import { addServerTiming } from './timing.js'
 // has already handled the request (it is mounted for several route groups).
 const AUTH_RESOLVED = Symbol('authResolved')
 
+export const UNAUTHORIZED = { error: 'Faça login para continuar.', code: 'UNAUTHORIZED' }
+export const SESSION_EXPIRED = { error: 'Sua sessão expirou. Entre novamente.', code: 'SESSION_EXPIRED' }
+export const AUTH_UNAVAILABLE = { error: 'Não foi possível validar o login agora. Tente novamente.', code: 'AUTH_UNAVAILABLE' }
+
 const authMiddleware = async (req, res, next) => {
     if (req[AUTH_RESOLVED]) return next()
     req[AUTH_RESOLVED] = true
@@ -15,9 +19,7 @@ const authMiddleware = async (req, res, next) => {
     const token = req.headers.authorization
 
     if (!token || !token.startsWith('Bearer '))
-        return res.status(401).json({
-            error: 'Acesso negado'
-        })
+        return res.status(401).json(UNAUTHORIZED)
 
     const jwt = token.split(' ')[1]
     const started = performance.now()
@@ -25,9 +27,7 @@ const authMiddleware = async (req, res, next) => {
     const jwtExpiry = getTokenExpiryMs(jwt)
     if (jwtExpiry !== null && jwtExpiry <= Date.now() + 1_000) {
         addServerTiming(res, 'auth', performance.now() - started)
-        return res.status(401).json({
-            error: 'Token Invalido ou expirado!'
-        })
+        return res.status(401).json(SESSION_EXPIRED)
     }
 
     try {
@@ -36,9 +36,7 @@ const authMiddleware = async (req, res, next) => {
             const { data, error } = await supabase.auth.getUser(jwt)
             if (error) {
                 addServerTiming(res, 'auth', performance.now() - started)
-                return res.status(401).json({
-                    error: 'Token Invalido ou expirado!'
-                })
+                return res.status(401).json(SESSION_EXPIRED)
             }
             user = { id: data.user.id, email: data.user.email ?? null }
             cacheUser(jwt, user)
@@ -50,9 +48,7 @@ const authMiddleware = async (req, res, next) => {
         next()
     } catch (error) {
         addServerTiming(res, 'auth', performance.now() - started)
-        return res.status(500).json({
-            error: 'Falha na comunicacao com o supabase'
-        })
+        return res.status(503).json(AUTH_UNAVAILABLE)
     }
 }
 export default authMiddleware

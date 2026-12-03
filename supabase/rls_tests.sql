@@ -1099,6 +1099,50 @@ select rls_test.expect_blocked('anon appointment insert / telefone > 25',
         from rls_test.ctx c$$,
     null::uuid, '23514');
 
+-- Anti-spam: the public link accepts at most 3 future bookings per phone and
+-- barbershop (any variant of the number counts as the same phone).
+do $$
+begin
+    insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    select 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+           'Spam ' || v.n, v.phone,
+           (c.test_date + interval '6 day' + v.at) at time zone 'America/Fortaleza',
+           (c.test_date + interval '6 day' + v.at + interval '30 minutes') at time zone 'America/Fortaleza',
+           'confirmed'
+      from rls_test.ctx c
+     cross join (values (1, '85 95555-0101', time '09:00'),
+                        (2, '+55 85 95555-0101', time '10:00'),
+                        (3, '085955550101', time '11:00')) as v(n, phone, at);
+    raise notice 'OK anon até 3 agendamentos futuros por telefone';
+end $$;
+select rls_test.expect_blocked('anon 4º agendamento futuro do mesmo telefone',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'aaaaaaaa-0000-4000-8000-000000000001',
+             'cccccccc-0000-4000-8000-000000000001', 'Spam 4', '(85) 95555-0101',
+             (c.test_date + interval '6 day' + time '12:00') at time zone 'America/Fortaleza',
+             (c.test_date + interval '6 day' + time '12:30') at time zone 'America/Fortaleza',
+             'confirmed'
+        from rls_test.ctx c$$,
+    null::uuid, 'PT429');
+
+set local role authenticated;
+do $$
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    -- The owner can still book the same customer from the dashboard.
+    insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    select 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+           'Spam 5', '85 95555-0101',
+           (c.test_date + interval '6 day' + time '16:00') at time zone 'America/Fortaleza',
+           (c.test_date + interval '6 day' + time '16:30') at time zone 'America/Fortaleza',
+           'confirmed'
+      from rls_test.ctx c;
+    raise notice 'OK dono agenda além do limite pelo painel';
+end $$;
+
 set local role postgres;
 do $$
 begin
