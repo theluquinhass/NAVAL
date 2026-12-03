@@ -5,6 +5,7 @@ import { createUserClient } from './config/supabase.js'
 import authMiddleware from './middlewares/authMiddleware.js'
 import { requestTiming } from './middlewares/timing.js'
 import { createRateLimit } from './middlewares/rateLimit.js'
+import { createAccessLog } from './middlewares/accessLog.js'
 import { findProfileForUser } from './services/barbershopService.js'
 import barbershopRoutes from './routes/barbershopRoutes.js'
 import serviceRoutes from './routes/serviceRoutes.js'
@@ -65,6 +66,12 @@ app.use(requestTiming)
 app.get('/health', (req, res) => {
     return res.status(200).json({ status: 'ok' })
 })
+
+// Access records kept for 6 months (Marco Civil, art. 15). Registered after
+// /health so the container health checks do not fill the log.
+if (process.env.ACCESS_LOG_DIR) {
+    app.use(createAccessLog({ dir: process.env.ACCESS_LOG_DIR }))
+}
 
 // Public and payment endpoints: limit abuse (fake bookings filling the
 // agenda, webhook floods, checkout spam that calls Asaas).

@@ -77,7 +77,10 @@ sudo apt update && sudo apt install -y caddy
 ```
 app.seudominio.com.br {
     encode zstd gzip
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:8080 {
+        # Porta de origem do cliente para o registro de acesso (Decreto 12.975/2026).
+        header_up X-Client-Port {remote_port}
+    }
 }
 ```
 
@@ -198,6 +201,15 @@ O item **Suporte** do menu lateral abre o WhatsApp da equipe NAVAL com a mensage
 - Limite de requisições por IP: agendamento público (10/min para criar, 120/min para consultar), webhook (120/min) e checkout (20/min). As respostas acima do limite são `429 RATE_LIMITED`.
 - nginx: `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS, corpo de até 1 MB.
 - Containers com usuário sem privilégios, sistema de arquivos só leitura e `no-new-privileges`. A API não fica exposta no host.
+
+## Registros de acesso (Marco Civil, art. 15)
+
+A API grava um registro por requisição (data e hora UTC, IP, porta de origem, método, rota sem query, status e conta) em arquivos diários `access-AAAA-MM-DD.jsonl` no volume `access-logs` (`/var/log/naval` no container). Arquivos com mais de 186 dias são apagados sozinhos, na subida e uma vez por dia.
+
+- São sigilosos: só abra no servidor, quando houver ordem judicial ou incidente. Ex.: `docker compose -f compose.prod.yaml exec api sh -c 'grep "203.0.113.7" /var/log/naval/access-2026-12-03.jsonl'`.
+- A porta de origem só chega certa se o Caddy enviar `X-Client-Port` (seção 1.3).
+- Se o log da subida mostrar `ACCESS_LOG_DIR vazio`, os registros não estão sendo guardados.
+- Inclua o volume no backup do servidor, se houver: os registros precisam sobreviver 6 meses.
 
 ## Pendências conhecidas (depois do primeiro deploy)
 
