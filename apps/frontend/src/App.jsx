@@ -8,6 +8,7 @@ import Setup from './pages/Setup'
 import Booking from './pages/Booking'
 import Subscribe from './pages/Subscribe'
 import NotFound from './pages/NotFound'
+import LegalPage from './pages/Legal'
 import ForgotPassword from './pages/PasswordRecovery/ForgotPassword.jsx'
 import ResetPassword from './pages/PasswordRecovery/ResetPassword.jsx'
 import ProtectedRoute from './routes/ProtectedRoute'
@@ -50,6 +51,11 @@ function App() {
             <Route path='/register' element={<GuestRoute> <Register /> </GuestRoute>} />
             <Route path='/login' element={<GuestRoute> <Login /> </GuestRoute>} />
             <Route path='/book/:slug' element={<Booking />} />
+            {/* Public legal documents (also reachable while signed in). */}
+            <Route path='/termos' element={<LegalPage documentId='terms' />} />
+            <Route path='/termos/tratamento-de-dados' element={<LegalPage documentId='data-processing' />} />
+            <Route path='/privacidade' element={<LegalPage documentId='privacy' />} />
+            <Route path='/privacidade/agendamento' element={<LegalPage documentId='booking-notice' />} />
             <Route path='/setup' element={<ProtectedRoute><SetupRoute><Setup /></SetupRoute></ProtectedRoute>} />
             <Route path='/assinatura' element={<ProtectedRoute><ProfileRoute><Subscribe /></ProfileRoute></ProtectedRoute>} />
             <Route path='/dashboard' element={<ProtectedRoute><ProfileRoute><SubscriptionRoute><DashboardLayout /></SubscriptionRoute></ProfileRoute></ProtectedRoute>}>
