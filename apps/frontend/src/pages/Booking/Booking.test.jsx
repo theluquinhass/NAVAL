@@ -111,7 +111,21 @@ describe('Booking page', () => {
         expect((await screen.findByRole('alert')).textContent).toContain('Informe o telefone com DDD. Ex.: (11) 98765-4321.')
         expect(screen.getByLabelText('Telefone (WhatsApp)').getAttribute('aria-invalid')).toBe('true')
         expect(createAppointment).not.toHaveBeenCalled()
-        expect(screen.getByText('Com DDD. Usamos para confirmar seu horário.')).toBeTruthy()
+        expect(screen.getByText('Com DDD. A barbearia usa para falar com você sobre o horário.')).toBeTruthy()
+    })
+
+    it('avisa no formulário quem cuida dos dados e como parar os avisos', async () => {
+        getPublicAvailability.mockResolvedValue({
+            barbershop: { name: 'Barbearia do Tiago' },
+            services: [{ id: 'service-1', name: 'Corte degradê', duration: 30, price: '35.00' }],
+            slots: []
+        })
+        renderBooking()
+
+        const notice = (await screen.findByRole('link', { name: 'Saiba como seus dados são usados' }))
+        expect(notice.getAttribute('href')).toBe('/privacidade/agendamento')
+        expect(notice.closest('p').textContent).toContain('Seus dados vão para Barbearia do Tiago, que usa o NAVAL')
+        expect(notice.closest('p').textContent).toContain('responder para não receber mais')
     })
 
     it('oferece adicionar o horário confirmado ao calendário do celular', async () => {
