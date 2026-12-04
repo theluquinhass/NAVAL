@@ -45,7 +45,8 @@ describe('LegalPage', () => {
 
         expect(screen.getByRole('heading', { level: 1, name: 'Termos de Uso do NAVAL' })).toBeTruthy()
         expect((await screen.findByRole('note')).textContent).toContain('Minuta em revisão')
-        expect(screen.getAllByText(/\[PREENCHER: CPF do responsável/).length).toBeGreaterThan(0)
+        expect(screen.getAllByText(/123\.801\.404-64/).length).toBeGreaterThan(0)
+        expect(screen.queryByText(/\[PREENCHER: CPF/)).toBeNull()
         expect(screen.getByText(/R\$ 35,00\/mês/)).toBeTruthy()
     })
 

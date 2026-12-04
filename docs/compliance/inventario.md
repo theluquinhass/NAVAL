@@ -1,7 +1,7 @@
 # Inventário de tratamento de dados (LGPD, art. 37)
 
 > Modelo simplificado para agente de pequeno porte (Res. CD/ANPD 2/2022). Minuta elaborada com apoio de IA; revisar com advogado. Atualize sempre que surgir um dado, uma finalidade ou um fornecedor novo.
-> Última revisão: 04/12/2026. Controlador: [PREENCHER: nome completo do responsável pelo NAVAL], CPF [PREENCHER].
+> Última revisão: 04/12/2026. Controlador: Lucas Caetano Salustio Ferreira, CPF 123.801.404-64.
 
 ## 1. NAVAL como controlador
 
@@ -30,10 +30,9 @@
 
 | Fornecedor | Dados | País | Mecanismo de transferência | Contrato |
 |---|---|---|---|---|
-| Supabase | Todos os de banco e login | [PREENCHER: EUA (us-east-2) ou Brasil (sa-east-1)] | [PREENCHER: cláusulas-padrão da ANPD, se fora do Brasil] | [PREENCHER: link do DPA] |
-| [PREENCHER: servidor] | Tráfego e registros de acesso | [PREENCHER] | [PREENCHER] | [PREENCHER] |
-| Resend | Nome e e-mail do barbeiro (confirmação da assinatura); nome e telefone do cliente, serviço e horário (aviso de novo agendamento) | EUA | [PREENCHER: cláusulas-padrão da ANPD] | [PREENCHER: link do DPA do Resend] |
-| [PREENCHER: e-mail do login] | E-mail do barbeiro (cadastro, senha) | [PREENCHER] | [PREENCHER] | [PREENCHER] |
+| Supabase | Todos os de banco e login | Brasil (São Paulo, `sa-east-1`) | Não se aplica | [PREENCHER: link do DPA] |
+| [PREENCHER: nome do provedor de hospedagem] | Tráfego e registros de acesso | Brasil | Não se aplica | [PREENCHER] |
+| Resend | Nome e e-mail do barbeiro (cadastro, senha, confirmação da assinatura); nome e telefone do cliente, serviço e horário (aviso de novo agendamento) | EUA | [PREENCHER: cláusulas-padrão da ANPD] | [PREENCHER: link do DPA do Resend] |
 | Asaas | Nome, CPF/CNPJ e e-mail do barbeiro | Brasil | Não se aplica | Termos do Asaas |
 
 ## 4. Medidas de segurança (art. 46)
@@ -43,4 +42,4 @@
 - HTTPS (Caddy), cabeçalhos de segurança no nginx, containers sem privilégios e só leitura.
 - Limite de requisições nas rotas públicas e de pagamento.
 - Registros de acesso com permissão 600, em volume próprio.
-- Backups: [PREENCHER: plano do Supabase, frequência e prazo].
+- Backups: **não há** no plano atual do Supabase (diagnóstico, achado 20). [PREENCHER: rotina de backup adotada, frequência, onde fica e prazo]

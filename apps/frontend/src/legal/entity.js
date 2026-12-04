@@ -6,11 +6,11 @@ import { SUPPORT_WHATSAPP_NUMBER } from '../utils/support.js'
 // Fill these in before publishing the legal pages; while a value is null the
 // documents show "[PREENCHER: ...]" and the footer hides the identification.
 export const PROVIDER = Object.freeze({
-    name: null, // nome completo do responsável
-    document: null, // CPF (ou CNPJ, se abrir MEI/empresa)
-    address: null, // endereço físico (pode ser comercial ou virtual; ver diagnóstico, achado 18)
-    email: null, // e-mail de atendimento
-    privacyEmail: null // canal de privacidade (LGPD, art. 41); pode ser o mesmo e-mail
+    name: 'Lucas Caetano Salustio Ferreira', // nome completo do responsável
+    document: '123.801.404-64', // CPF (ou CNPJ, se abrir MEI/empresa)
+    address: 'Rua José Roque, 438, Parelhas/RN', // endereço físico (pode ser comercial ou virtual; ver diagnóstico, achado 18)
+    email: 'appnaval@contato.com', // e-mail de atendimento
+    privacyEmail: 'appnaval@contato.com' // canal de privacidade (LGPD, art. 41); pode ser o mesmo e-mail
 })
 
 const PLACEHOLDERS = {

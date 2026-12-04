@@ -34,12 +34,12 @@ O NAVAL **não** usa esses dados para fins próprios: não vende, não aluga, n�
 
 | Fornecedor | Para quê | Onde os dados ficam |
 |---|---|---|
-| Supabase | Banco de dados e login | [PREENCHER: região do banco de dados; hoje Estados Unidos (Ohio)] |
-| [PREENCHER: provedor do servidor] | Servidor onde o NAVAL roda | [PREENCHER: país] |
+| Supabase | Banco de dados e login | Brasil (São Paulo) |
+| [PREENCHER: nome do provedor de hospedagem] | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
 | Resend | Aviso por e-mail ao barbeiro de cada agendamento feito pela página (nome e telefone do cliente, serviço e horário), quando o barbeiro deixa o aviso ligado | Estados Unidos |
 | Asaas | Cobrança da assinatura (só dados do barbeiro, não dos clientes) | Brasil |
 
-Quando um fornecedor guarda dados fora do Brasil, isso é uma transferência internacional de dados. O NAVAL só usa fornecedores que ofereçam as garantias exigidas pela LGPD (arts. 33 a 36) e pela regulamentação da ANPD. [PREENCHER: mecanismo usado com cada fornecedor estrangeiro, por exemplo as cláusulas-padrão contratuais da ANPD]
+O banco de dados e o servidor ficam no Brasil. O único fornecedor que trata dados fora do Brasil é o **Resend** (Estados Unidos), e só nos e-mails de aviso de agendamento. Isso é uma transferência internacional de dados, feita com as garantias exigidas pela LGPD (arts. 33 a 36) e pela Resolução CD/ANPD 19/2024. [PREENCHER: mecanismo usado com o Resend, por exemplo as cláusulas-padrão contratuais da ANPD; confirmar com advogado]
 
 Se trocarmos ou incluirmos um fornecedor que trate dados dos seus clientes, atualizaremos esta lista e avisaremos você.
 
@@ -48,7 +48,7 @@ Se trocarmos ou incluirmos um fornecedor que trate dados dos seus clientes, atua
 - Conexão criptografada (HTTPS) entre o navegador e o NAVAL.
 - Isolamento por barbearia no banco de dados e acesso ao painel só com login e senha.
 - Registros de acesso guardados por 6 meses, em ambiente restrito, e apagados depois.
-- Backups feitos pelo provedor do banco de dados. [PREENCHER: frequência e prazo de guarda dos backups do plano contratado]
+- [PREENCHER: cópias de segurança. Hoje o plano do banco de dados não inclui backup automático; descrever aqui a rotina de backup quando ela existir]
 
 ## 7. Incidentes de segurança
 

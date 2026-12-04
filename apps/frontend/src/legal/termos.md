@@ -38,9 +38,11 @@ O NAVAL é uma ferramenta. Quem presta o serviço de barbearia, combina preços 
 
 ## 5. Teste grátis
 
-Quando o NAVAL oferecer um período de teste grátis, a data em que ele termina aparece no painel. Durante o teste não há cobrança. Se você assinar antes do fim do teste, a primeira cobrança só acontece quando o teste acabar.
+O NAVAL pode liberar, a seu critério e para barbearias específicas, um período de teste grátis. Não é uma oferta aberta a todos.
 
-[PREENCHER: regras do teste grátis se ele virar oferta pública, por exemplo duração, se pede cartão e se há aviso antes da primeira cobrança]
+- O teste não pede cartão nem gera cobrança. A data em que ele termina aparece no painel.
+- Quando o teste acaba, o acesso é bloqueado. **Nada é cobrado automaticamente:** para continuar, você mesmo assina o plano.
+- Se você assinar antes do fim do teste, a primeira cobrança só acontece quando o teste acabar.
 
 ## 6. Mudança de preço
 

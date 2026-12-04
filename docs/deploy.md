@@ -18,7 +18,7 @@ A API só é alcançada pelo prefixo `/api`. Por isso, em produção:
 
 ## 1. Servidor (VPS) e domínio (humano)
 
-Use um VPS com **Ubuntu 24.04 LTS**, 2 vCPU e **4 GB de RAM** (o build do frontend no Docker passa de 1 GB), em uma região na **costa leste dos EUA**: o Supabase do projeto fica em `us-east-2` (Ohio) e cada ação do painel faz várias consultas ao banco, então a API precisa ficar perto dele. Exemplos: Hetzner (Ashburn), DigitalOcean (Nova York), Vultr (Nova Jersey). Crie o servidor já com a sua chave SSH.
+Use um VPS com **Ubuntu 24.04 LTS**, 2 vCPU e **4 GB de RAM** (o build do frontend no Docker passa de 1 GB), **no Brasil (São Paulo)**: o Supabase do projeto fica em `sa-east-1` (São Paulo), cada ação do painel faz várias consultas ao banco, então a API precisa ficar perto dele, e manter servidor e banco no Brasil evita transferência internacional de dados (LGPD, arts. 33 a 36). Crie o servidor já com a sua chave SSH.
 
 No seu provedor de domínio, crie um registro **A** `app.seudominio.com.br` → IP do servidor.
 

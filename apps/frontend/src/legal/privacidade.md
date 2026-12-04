@@ -41,16 +41,15 @@ São itens necessários para o site funcionar ou que só guardam uma preferênci
 | Fornecedor | Para quê | País |
 |---|---|---|
 | Asaas | Cobrança da assinatura (nome, CPF ou CNPJ, e-mail) | Brasil |
-| Supabase | Banco de dados e login | [PREENCHER: hoje Estados Unidos (Ohio)] |
-| [PREENCHER: provedor do servidor] | Servidor onde o NAVAL roda e onde ficam os registros de acesso | [PREENCHER: país] |
-| Resend | Confirmação da assinatura e aviso de novo agendamento (nome e e-mail) | Estados Unidos |
-| [PREENCHER: serviço de e-mail do login, se não for o Resend] | E-mails de cadastro e de senha | [PREENCHER: país] |
+| Supabase | Banco de dados e login | Brasil (São Paulo) |
+| [PREENCHER: nome do provedor de hospedagem] | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
+| Resend | E-mails de cadastro, de senha, de confirmação da assinatura e de aviso de novo agendamento (nome e e-mail) | Estados Unidos |
 
 Não vendemos dados. Também podemos fornecer dados a autoridades quando a lei ou uma ordem judicial exigir.
 
 ## 5. Transferência internacional
 
-Alguns fornecedores guardam dados fora do Brasil. Nesses casos, usamos os mecanismos da LGPD (arts. 33 a 36) e da Resolução CD/ANPD 19/2024. [PREENCHER: mecanismo usado com cada fornecedor estrangeiro, por exemplo as cláusulas-padrão contratuais da ANPD]
+O banco de dados e o servidor ficam no Brasil. Só os e-mails saem do país: o Resend, que os envia, fica nos Estados Unidos. Para essa transferência usamos os mecanismos da LGPD (arts. 33 a 36) e da Resolução CD/ANPD 19/2024. [PREENCHER: mecanismo usado com o Resend, por exemplo as cláusulas-padrão contratuais da ANPD; confirmar com advogado]
 
 ## 6. Por quanto tempo guardamos
 

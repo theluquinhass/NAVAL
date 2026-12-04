@@ -95,7 +95,7 @@ describe('npm run legal:snapshot', () => {
     })
 
     it('recusa texto com itens a preencher, documento ou data inválidos', () => {
-        setup({ 'termos.md': '# Termos\n\nCPF {{fornecedor.documento}}\n', 'tratamento-de-dados.md': '# Anexo\n' })
+        setup({ 'termos.md': '# Termos\n\nAviso com [PREENCHER: prazo] de antecedência.\n', 'tratamento-de-dados.md': '# Anexo\n' })
         expect(run('terms', '2026-12-15').output).toContain('para preencher')
         expect(run('cookies', '2026-12-15').output).toContain('terms ou privacy')
         expect(run('terms', '15/12/2026').output).toContain('AAAA-MM-DD')

@@ -25,7 +25,7 @@ Ao final do agendamento, você pode salvar o horário na agenda do seu celular. 
 
 ## Onde os dados ficam e por quanto tempo
 
-Os dados ficam no banco de dados do NAVAL ([PREENCHER: país; hoje Estados Unidos]), com acesso só da barbearia onde você agendou. Se a barbearia ativar o aviso por e-mail, ela recebe seu nome, telefone, serviço e horário num e-mail enviado pelo Resend, serviço de e-mail com servidores nos Estados Unidos. Ficam guardados enquanto a barbearia usar o NAVAL, até ela excluir o seu cadastro ou até você pedir a exclusão.
+Os dados ficam no banco de dados do NAVAL, no Brasil, com acesso só da barbearia onde você agendou. Se a barbearia ativar o aviso por e-mail, ela recebe seu nome, telefone, serviço e horário num e-mail enviado pelo Resend, serviço de e-mail com servidores nos Estados Unidos. Ficam guardados enquanto a barbearia usar o NAVAL, até ela excluir o seu cadastro ou até você pedir a exclusão.
 
 ## Seus direitos
 
