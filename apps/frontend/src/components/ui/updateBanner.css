@@ -1,0 +1,33 @@
+/* Fixed at the bottom so it never covers the header or the form being edited. */
+.update-banner {
+  position: fixed;
+  z-index: 60;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  display: flex;
+  max-width: 34rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-inline: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--color-rail-accent) 55%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--color-rail);
+  color: var(--color-rail-foreground);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--font-size-sm);
+}
+
+.update-banner__button {
+  min-height: var(--tap-target);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-rail-accent);
+  color: #1A1815;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}

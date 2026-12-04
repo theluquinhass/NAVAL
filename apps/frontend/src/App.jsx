@@ -19,6 +19,7 @@ import ProductsRoute from './routes/ProductsRoute'
 import SubscriptionRoute from './routes/SubscriptionRoute.jsx'
 import AdminRoute from './routes/AdminRoute.jsx'
 import DashboardLayout from './components/layout/DashboardLayout.jsx'
+import UpdateBanner from './components/ui/UpdateBanner.jsx'
 import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from './routes/authPaths.js'
 
 const AdminBarbershops = lazy(() => import('./pages/Admin/Barbershops'))
@@ -46,6 +47,7 @@ function AdminPage({ children }) {
 
 function App() {
     return (
+        <>
         <Routes>
             <Route path='/' element={<GuestRoute><LandingPage /></GuestRoute>} />
             <Route path='/register' element={<GuestRoute> <Register /> </GuestRoute>} />
@@ -83,6 +85,8 @@ function App() {
             <Route path={RESET_PASSWORD_PATH} element={<ResetPassword />} />
             <Route path='*' element={<NotFound />} />
         </Routes>
+        <UpdateBanner />
+        </>
     )
 }
 export default App
