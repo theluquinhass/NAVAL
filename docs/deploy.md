@@ -185,6 +185,7 @@ Se a versão nova trouxer migrations, aplique-as no Supabase **antes ou junto** 
 1. Na conta de produção do Asaas: **Integrações → Webhooks → Adicionar**.
 2. URL `https://<domínio>/api/webhooks/asaas`, o mesmo `ASAAS_WEBHOOK_TOKEN`, envio sequencial, fila de sincronização ativada, seu e-mail para alertas.
 3. Eventos: `PAYMENT_CREATED`, `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`.
+4. **Reembolso em 7 dias** (botão "Desistir e receber o reembolso"): a chave da API precisa poder estornar cobranças. Deixe **saldo** na conta do Asaas: o estorno integral de Pix logo após o recebimento é recusado quando o saldo não cobre as taxas, que o Asaas não devolve. Se o estorno falhar, o plano já fica cancelado e o barbeiro vê que a devolução está garantida. Confira em Asaas → Cobranças e estorne à mão se ele não tentar de novo. Cada reembolso feito fica em `billing_events` com id `naval-refund:<id do pagamento>`.
 
 ## 7. Teste de ponta a ponta
 

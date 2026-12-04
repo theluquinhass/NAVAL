@@ -3,9 +3,10 @@ import SubscribeForm from '../../../components/billing/SubscribeForm.jsx'
 import Dialog from '../../../components/ui/Dialog.jsx'
 import Icon from '../../../components/ui/Icon.jsx'
 import { useSetBilling } from '../../../hooks/useProfile.js'
-import { cancelSubscription, getBilling } from '../../../services/billingApi.js'
+import { useToast } from '../../../components/ui/feedbackContext.js'
+import { cancelSubscription, getBilling, getRefundEligibility, requestRefund } from '../../../services/billingApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, billingSummary, canCancel, formatDateOnly, safePaymentUrl } from '../../../utils/billing.js'
+import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, REFUND_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, billingSummary, canCancel, formatDateOnly, safePaymentUrl } from '../../../utils/billing.js'
 import Feedback from './SettingsFeedback.jsx'
 
 function CancelDialog({ details, canceling, onConfirm, onClose }) {
@@ -26,6 +27,27 @@ function CancelDialog({ details, canceling, onConfirm, onClose }) {
     )
 }
 
+function formatRefundValue(value) {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value))
+}
+
+// Withdrawal within 7 days (CDC, art. 49; Terms, item 7).
+function RefundDialog({ refund, refunding, onConfirm, onClose }) {
+    return (
+        <Dialog title="Desistir e receber o reembolso?" titleId="billing-refund-title" onClose={onClose}>
+            <p>O plano é cancelado agora, sem novas cobranças, e devolvemos <strong>{formatRefundValue(refund.value)}</strong> pelo mesmo meio de pagamento.</p>
+            <p>O acesso ao painel e à sua página de agendamento termina hoje. Seus dados ficam guardados, e você pode baixá-los ou assinar de novo quando quiser.</p>
+            <p>No cartão, o estorno aparece na fatura conforme o prazo do banco. No Pix, o valor volta para a conta que pagou.</p>
+            <div className="ui-dialog__actions">
+                <button className="ui-button ui-button--secondary" type="button" onClick={onClose}>Continuar com o plano</button>
+                <button className="ui-button ui-button--danger" type="button" disabled={refunding} onClick={onConfirm}>
+                    {refunding ? 'Devolvendo...' : 'Desistir e receber o reembolso'}
+                </button>
+            </div>
+        </Dialog>
+    )
+}
+
 export default function BillingPanel({ activeTab }) {
     const setBilling = useSetBilling()
     const [details, setDetails] = useState(null)
@@ -34,6 +56,10 @@ export default function BillingPanel({ activeTab }) {
     const [confirming, setConfirming] = useState(false)
     const [canceling, setCanceling] = useState(false)
     const [feedback, setFeedback] = useState(null)
+    const [refund, setRefund] = useState(null)
+    const [confirmingRefund, setConfirmingRefund] = useState(false)
+    const [refunding, setRefunding] = useState(false)
+    const notify = useToast()
     const [paymentUrl, setPaymentUrl] = useState(null)
     const [cardCheckout, setCardCheckout] = useState(null)
     // The submit button unmounts when the card step opens; move focus with it.
@@ -53,6 +79,17 @@ export default function BillingPanel({ activeTab }) {
             .catch((error) => { if (active) setLoadError(getErrorMessage(error, 'Não foi possível carregar a assinatura.')) })
         return () => { active = false }
     }, [isActiveTab, reloadKey])
+
+    // Only an owner who paid can be refunded; the API checks the 7 days.
+    const hasPaid = ['active', 'past_due', 'canceled'].includes(details?.status)
+    useEffect(() => {
+        if (!isActiveTab || !hasPaid) return undefined
+        let active = true
+        getRefundEligibility()
+            .then((result) => { if (active) setRefund(result?.eligible ? result : null) })
+            .catch(() => { if (active) setRefund(null) })
+        return () => { active = false }
+    }, [isActiveTab, hasPaid, reloadKey])
 
     useEffect(() => {
         const target = focusTarget.current
@@ -101,6 +138,24 @@ export default function BillingPanel({ activeTab }) {
             setConfirming(false)
         } finally {
             setCanceling(false)
+        }
+    }
+
+    async function handleRefund() {
+        setRefunding(true)
+        try {
+            const updated = await requestRefund()
+            setRefund(null)
+            setConfirmingRefund(false)
+            notify(`Pronto: o plano foi cancelado e devolvemos ${formatRefundValue(refund.value)}.`)
+            // Access ends today, so the panel moves to the subscription screen.
+            applyBilling(updated)
+        } catch (error) {
+            setConfirmingRefund(false)
+            setFeedback({ type: 'error', text: getErrorMessage(error, 'Não foi possível concluir o reembolso.', REFUND_ERROR_MESSAGES) })
+            setReloadKey((key) => key + 1)
+        } finally {
+            setRefunding(false)
         }
     }
 
@@ -176,6 +231,18 @@ export default function BillingPanel({ activeTab }) {
                         </div>
                     )}
 
+                    {refund && (
+                        <div className="billing-refund">
+                            <h3>Mudou de ideia?</h3>
+                            <p>
+                                Até <strong>{formatDateOnly(refund.until)}</strong> você pode desistir do NAVAL e receber de volta os {formatRefundValue(refund.value)} do primeiro pagamento.
+                            </p>
+                            <button className="ui-button ui-button--secondary" type="button" onClick={() => setConfirmingRefund(true)}>
+                                Desistir e receber o reembolso
+                            </button>
+                        </div>
+                    )}
+
                     {cardCheckout && (
                         <div className="billing-waiting">
                             <h3 className="billing-waiting__title" ref={cardTitleRef} tabIndex={-1}>Último passo: cadastrar o cartão</h3>
@@ -212,6 +279,10 @@ export default function BillingPanel({ activeTab }) {
 
             {confirming && details && (
                 <CancelDialog details={details} canceling={canceling} onConfirm={handleCancel} onClose={() => setConfirming(false)} />
+            )}
+
+            {confirmingRefund && refund && (
+                <RefundDialog refund={refund} refunding={refunding} onConfirm={handleRefund} onClose={() => setConfirmingRefund(false)} />
             )}
         </section>
     )

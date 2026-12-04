@@ -60,3 +60,8 @@
 .subscribe-summary ul { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-5); }
 .subscribe-summary p { margin: 0; }
 .subscribe-summary a { color: var(--color-primary); font-weight: var(--font-weight-medium); }
+
+/* Withdrawal within 7 days */
+.billing-refund { display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-secondary); }
+.billing-refund h3 { margin: 0; font-size: var(--font-size-base); }
+.billing-refund p { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); }

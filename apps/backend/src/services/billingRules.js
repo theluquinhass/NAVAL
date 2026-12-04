@@ -179,3 +179,38 @@ export function checkoutLinkPatch(subscription) {
         asaas_checkout_id: null
     }
 }
+
+// Right of withdrawal (CDC, art. 49): 7 days. NAVAL refunds the first payment
+// of the account in full when the owner gives up within that period.
+export const WITHDRAWAL_DAYS = 7
+const PAID_STATUSES = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH']
+// Money that already left (or is leaving) the paid state: refunds and chargebacks.
+const REVERSED_STATUS = /^(REFUND|CHARGEBACK|AWAITING_CHARGEBACK)/
+
+function latestDate(...dates) {
+    return dates.filter(Boolean).map((date) => String(date).slice(0, 10)).sort().at(-1) ?? null
+}
+
+/**
+ * The payment the owner may get back by giving up, or null. Only the very
+ * first paid charge of the Asaas customer qualifies (a returning customer has
+ * no new withdrawal), and only within 7 days counted from the latest of its
+ * creation, payment and confirmation dates (the reading most favorable to the
+ * consumer).
+ * @param {Array<{ id: string, status: string, value: number, dateCreated?: string, paymentDate?: string, confirmedDate?: string, clientPaymentDate?: string, deleted?: boolean }>} payments
+ * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
+ * @returns {{ paymentId: string, value: number, paidOn: string, until: string }|null}
+ */
+export function firstPaymentRefund(payments, today) {
+    const settled = (payments ?? []).filter((payment) => !payment.deleted
+        && (PAID_STATUSES.includes(payment.status) || REVERSED_STATUS.test(payment.status ?? '')))
+    if (settled.length !== 1) return null
+
+    const [payment] = settled
+    if (!PAID_STATUSES.includes(payment.status)) return null
+    const paidOn = latestDate(payment.dateCreated, payment.paymentDate, payment.confirmedDate, payment.clientPaymentDate)
+    if (!paidOn) return null
+    const until = addDays(paidOn, WITHDRAWAL_DAYS)
+    if (today > until) return null
+    return { paymentId: payment.id, value: Number(payment.value), paidOn, until }
+}

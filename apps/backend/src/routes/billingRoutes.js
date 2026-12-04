@@ -8,6 +8,9 @@ const router = express.Router()
 router.get('/billing', controller.getBillingController)
 router.post('/billing/checkout', controller.postCheckoutController)
 router.post('/billing/cancel', controller.postCancelController)
+// Withdrawal within 7 days (CDC, art. 49): full refund of the first payment.
+router.get('/billing/refund', controller.getRefundController)
+router.post('/billing/refund', controller.postRefundController)
 
 export const webhookRouter = express.Router()
 // Public: Asaas authenticates with the asaas-access-token header.

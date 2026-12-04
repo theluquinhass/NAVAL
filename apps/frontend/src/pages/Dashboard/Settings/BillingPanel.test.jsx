@@ -6,7 +6,9 @@ import { ProfileContext } from '../../../contexts/profileContext.js'
 vi.mock('../../../services/billingApi.js', () => ({
     getBilling: vi.fn(),
     startCheckout: vi.fn(),
-    cancelSubscription: vi.fn()
+    cancelSubscription: vi.fn(),
+    getRefundEligibility: vi.fn().mockResolvedValue({ eligible: false }),
+    requestRefund: vi.fn()
 }))
 
 const billingApi = await import('../../../services/billingApi.js')
@@ -33,6 +35,7 @@ function renderPanel(activeTab = 'billing') {
 afterEach(() => {
     vi.useRealTimers()
     vi.clearAllMocks()
+    billingApi.getRefundEligibility.mockResolvedValue({ eligible: false })
 })
 
 describe('Configurações – Assinatura', () => {
@@ -186,5 +189,46 @@ describe('Configurações – Assinatura', () => {
 
         expect(await screen.findByText('Sua conta não paga mensalidade.')).toBeTruthy()
         expect(screen.queryByRole('button', { name: 'Cancelar plano' })).toBeNull()
+    })
+
+    it('nos 7 dias, oferece desistir, devolve o primeiro pagamento e encerra o acesso', async () => {
+        billingApi.getBilling.mockResolvedValue(ACTIVE)
+        billingApi.getRefundEligibility.mockResolvedValue({ eligible: true, until: '2026-12-10', value: '35.00' })
+        billingApi.requestRefund.mockResolvedValue({ ...CANCELED, hasAccess: false, currentPeriodEnd: '2026-12-04' })
+        const { setBilling } = renderPanel()
+
+        expect(await screen.findByText(/Até/)).toBeTruthy()
+        expect(screen.getByText(/10\/12\/2026/)).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'Desistir e receber o reembolso' }))
+
+        const dialog = screen.getByRole('dialog', { name: 'Desistir e receber o reembolso?' })
+        expect(dialog.textContent).toMatch(/R\$\s35,00/)
+        expect(dialog.textContent).toContain('termina hoje')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Desistir e receber o reembolso' }))
+
+        await waitFor(() => expect(billingApi.requestRefund).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(setBilling).toHaveBeenCalledWith({ status: 'canceled', hasAccess: false, currentPeriodEnd: '2026-12-04' }))
+        expect(screen.queryByRole('button', { name: 'Desistir e receber o reembolso' })).toBeNull()
+    })
+
+    it('fora do prazo não mostra o reembolso', async () => {
+        billingApi.getBilling.mockResolvedValue(ACTIVE)
+        renderPanel()
+
+        expect(await screen.findByText('Ativa')).toBeTruthy()
+        await waitFor(() => expect(billingApi.getRefundEligibility).toHaveBeenCalled())
+        expect(screen.queryByRole('button', { name: 'Desistir e receber o reembolso' })).toBeNull()
+    })
+
+    it('se o Asaas falhar no estorno, explica que o plano já foi cancelado e a devolução está garantida', async () => {
+        billingApi.getBilling.mockResolvedValue(ACTIVE)
+        billingApi.getRefundEligibility.mockResolvedValue({ eligible: true, until: '2026-12-10', value: '35.00' })
+        billingApi.requestRefund.mockRejectedValue({ response: { status: 502, data: { error: 'x' } } })
+        renderPanel()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Desistir e receber o reembolso' }))
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desistir e receber o reembolso' }))
+
+        expect((await screen.findByRole('alert')).textContent).toContain('devolução está garantida')
     })
 })

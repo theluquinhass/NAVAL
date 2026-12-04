@@ -78,7 +78,9 @@ mock.module('../src/services/asaasClient.js', {
             deleteSubscription: asaasCall('deleteSubscription', { deleted: true }),
             createCheckout: asaasCall('createCheckout', { id: 'chk_new', link: 'https://asaas.test/checkout/chk_new' }),
             cancelCheckout: asaasCall('cancelCheckout', { status: 'CANCELED' }),
-            getSubscription: asaasCall('getSubscription', () => state.remoteSubscription)
+            getSubscription: asaasCall('getSubscription', () => state.remoteSubscription),
+            listCustomerPayments: asaasCall('listCustomerPayments', () => ({ data: state.customerPayments ?? [] })),
+            refundPayment: asaasCall('refundPayment', { id: 'pay_1', status: 'REFUNDED' })
         })
     }
 })
@@ -580,4 +582,90 @@ test('falha do Asaas ao apagar a assinatura interrompe a exclusão da conta', as
     state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 500 } })
 
     await assert.rejects(service.stopBillingForAccountDeletion('token'), { message: 'ASAAS_REQUEST_FAILED' })
+})
+
+function paidToday(overrides = {}) {
+    const today = service.fortalezaToday()
+    return { id: 'pay_1', status: 'RECEIVED', value: 35, dateCreated: today, paymentDate: today, ...overrides }
+}
+
+test('reembolso: mostra o prazo enquanto o primeiro pagamento tem até 7 dias', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday()]
+
+    const refund = await service.getRefundEligibility('token')
+
+    assert.equal(refund.eligible, true)
+    assert.equal(refund.value, '35.00')
+    assert.equal(refund.until > service.fortalezaToday(), true)
+    assert.equal(called('asaas.listCustomerPayments')[0][1], 'cus_1')
+})
+
+test('reembolso: sem cliente no Asaas, conta isenta ou cobrança desligada não há o que devolver', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = {}
+    assert.deepEqual(await service.getRefundEligibility('token'), { eligible: false })
+
+    state.row = ownerRow({ status: 'exempt', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1' }
+    assert.deepEqual(await service.getRefundEligibility('token'), { eligible: false })
+
+    state.configured = false
+    state.row = ownerRow({ status: 'active', has_access: true })
+    assert.deepEqual(await service.getRefundEligibility('token'), { eligible: false })
+    assert.equal(called('asaas.listCustomerPayments').length, 0)
+})
+
+test('reembolso: para a cobrança, cancela, devolve o pagamento e encerra o acesso hoje', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-01' })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1', asaas_checkout_id: 'chk_1' }
+    state.customerPayments = [paidToday()]
+
+    await service.refundFirstPayment('token', 'user-1')
+
+    const order = calls.map(([name]) => name).filter((name) => /asaas\.(cancelCheckout|deleteSubscription|refundPayment)|store\.(update|record)/.test(name))
+    assert.deepEqual(order, ['asaas.cancelCheckout', 'asaas.deleteSubscription', 'store.update', 'asaas.refundPayment', 'store.update', 'store.record'])
+    const [firstUpdate, secondUpdate] = called('store.update')
+    assert.equal(firstUpdate[2].status, 'canceled')
+    assert.ok(firstUpdate[2].canceled_at)
+    assert.deepEqual(secondUpdate[2], { current_period_end: service.fortalezaToday() })
+    assert.equal(called('asaas.refundPayment')[0][1], 'pay_1')
+    assert.equal(called('store.record')[0][1], 'naval-refund:pay_1')
+})
+
+test('reembolso fora do prazo ou repetido é recusado sem mexer no Asaas', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday({ status: 'REFUNDED' })]
+
+    await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'NOT_REFUNDABLE' })
+    assert.equal(called('asaas.deleteSubscription').length + called('asaas.refundPayment').length + called('store.update').length, 0)
+})
+
+test('se o estorno falhar, o plano fica cancelado e o pedido pode ser repetido', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday()]
+    state.asaasErrors.refundPayment = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 400, message: 'saldo insuficiente' } })
+
+    await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'REFUND_FAILED' })
+    assert.deepEqual(called('store.update').map(([, , patch]) => patch.status), ['canceled'])
+    assert.equal(called('store.record').length, 0)
+
+    // Retry: the plan is canceled now, the payment is still refundable.
+    state.row = ownerRow({ status: 'canceled', has_access: true })
+    state.asaasErrors = { deleteSubscription: new Error('ASAAS_REQUEST_FAILED', { cause: { status: 404 } }) }
+    await service.refundFirstPayment('token', 'user-1')
+    assert.equal(called('asaas.refundPayment').length, 2)
+})
+
+test('se o Asaas não parar a assinatura, não devolve nem cancela (evita cobrança depois do reembolso)', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday()]
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 500 } })
+
+    await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'ASAAS_REQUEST_FAILED' })
+    assert.equal(called('asaas.refundPayment').length + called('store.update').length, 0)
 })

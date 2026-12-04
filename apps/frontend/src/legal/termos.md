@@ -50,9 +50,10 @@ Quando o NAVAL oferecer um período de teste grátis, a data em que ele termina 
 
 A contratação é feita pela internet. Por isso você pode desistir em até **7 dias** contados da contratação, sem precisar explicar o motivo (Código de Defesa do Consumidor, art. 49).
 
-- Para desistir, cancele o plano no painel, em Configurações → Assinatura, e peça o reembolso pelo e-mail {{fornecedor.email}} ou pelo WhatsApp {{suporte.whatsapp}}, dentro desses 7 dias.
-- Devolvemos **o valor integral do primeiro pagamento**, pelo mesmo meio usado para pagar, assim que recebermos o pedido. No cartão, também pedimos ao Asaas o estorno junto à administradora. O prazo para o valor aparecer na fatura ou na conta depende do banco ou do cartão.
-- Ao desistir, o acesso ao painel termina.
+- Para desistir, use o botão **Desistir e receber o reembolso**, no painel, em Configurações → Assinatura. Ele aparece durante os 7 dias. Se preferir, peça pelo e-mail {{fornecedor.email}} ou pelo WhatsApp {{suporte.whatsapp}}.
+- Devolvemos **o valor integral do primeiro pagamento**, pelo mesmo meio usado para pagar, na hora do pedido. No cartão, o estorno é feito pelo Asaas junto à administradora. O prazo para o valor aparecer na fatura ou na conta depende do banco ou do cartão.
+- O direito vale para a primeira contratação. Quem assina de novo depois de cancelar não tem um novo prazo de arrependimento.
+- Ao desistir, a assinatura é cancelada sem novas cobranças e o acesso ao painel termina no mesmo dia.
 
 ## 8. Cancelamento
 

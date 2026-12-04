@@ -41,6 +41,8 @@ mock.module('../src/services/billingService.js', {
         cancelSubscription: async () => ({}),
         handleWebhookEvent: async () => ({}),
         fortalezaToday: () => '2026-12-03',
+        getRefundEligibility: async () => ({ eligible: false }),
+        refundFirstPayment: async () => ({}),
         stopBillingForAccountDeletion: async () => {
             calls.push(['stopBilling'])
             if (behavior.stopBilling) return behavior.stopBilling()

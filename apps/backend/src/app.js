@@ -84,6 +84,7 @@ app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit
 app.use('/webhooks', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
 app.use('/account', createRateLimit({ windowMs: MINUTE, max: 10 }))
+app.use('/billing/refund', createRateLimit({ windowMs: MINUTE, max: 10 }))
 
 app.use(publicBookingRoutes)
 app.use(publicLegalRouter)
