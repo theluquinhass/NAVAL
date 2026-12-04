@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
     DEFAULT_REMINDER_TEMPLATE,
+    REMINDER_OPT_OUT_NOTICE,
     validateAppointmentStatusPayload,
     validateOptOutPayload,
     validateReminderPayload,
@@ -49,11 +50,11 @@ test('settings require an integer interval between 1 and 365', () => {
 
 test('reminder payload needs a message and a uuid idempotency key', () => {
     assert.match(validateReminderPayload({ message: ' ', idempotencyKey: KEY }).error, /mensagem/)
-    assert.match(validateReminderPayload({ message: 'Oi', idempotencyKey: 'abc' }).error, /idempotência/)
+    assert.match(validateReminderPayload({ message: `Oi ${REMINDER_OPT_OUT_NOTICE}`, idempotencyKey: 'abc' }).error, /idempotência/)
     assert.match(validateReminderPayload({ message: 'a'.repeat(1001), idempotencyKey: KEY }).error, /1000/)
     assert.deepEqual(
-        validateReminderPayload({ message: ' Oi, Ana! ', idempotencyKey: KEY.toUpperCase() }),
-        { payload: { message: 'Oi, Ana!', idempotencyKey: KEY } }
+        validateReminderPayload({ message: ` Oi, Ana!\n\n${REMINDER_OPT_OUT_NOTICE} `, idempotencyKey: KEY.toUpperCase() }),
+        { payload: { message: `Oi, Ana!\n\n${REMINDER_OPT_OUT_NOTICE}`, idempotencyKey: KEY } }
     )
 })
 
@@ -64,4 +65,17 @@ test('opt-out and appointment status payloads are strict', () => {
     assert.deepEqual(validateAppointmentStatusPayload({ status: 'confirmed' }), { status: 'confirmed' })
     assert.deepEqual(validateAppointmentStatusPayload({ status: 'cancelled' }), { status: 'cancelled' })
     assert.match(validateAppointmentStatusPayload({ status: 'deleted' }).error, /cancelled/)
+})
+
+test('every recorded reminder must end with the fixed opt-out notice', () => {
+    assert.match(validateReminderPayload({ message: 'Oi, Ana! Volte logo.', idempotencyKey: KEY }).error, /parar de receber/)
+    assert.match(
+        validateReminderPayload({ message: `${REMINDER_OPT_OUT_NOTICE} Oi, Ana!`, idempotencyKey: KEY }).error,
+        /parar de receber/
+    )
+})
+
+test('the default template leaves the opt-out notice to the fixed text', () => {
+    assert.ok(!DEFAULT_REMINDER_TEMPLATE.includes(REMINDER_OPT_OUT_NOTICE))
+    assert.match(REMINDER_OPT_OUT_NOTICE, /não quiser mais receber/)
 })

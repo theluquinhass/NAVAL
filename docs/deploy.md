@@ -18,7 +18,7 @@ A API só é alcançada pelo prefixo `/api`. Por isso, em produção:
 
 ## 1. Servidor (VPS) e domínio (humano)
 
-Use um VPS com **Ubuntu 24.04 LTS**, 2 vCPU e **4 GB de RAM** (o build do frontend no Docker passa de 1 GB), em uma região na **costa leste dos EUA**: o Supabase do projeto fica em `us-east-2` (Ohio) e cada ação do painel faz várias consultas ao banco, então a API precisa ficar perto dele. Exemplos: Hetzner (Ashburn), DigitalOcean (Nova York), Vultr (Nova Jersey). Crie o servidor já com a sua chave SSH.
+Use um VPS com **Ubuntu 24.04 LTS**, 2 vCPU e **4 GB de RAM** (o build do frontend no Docker passa de 1 GB), **no Brasil (São Paulo)**: o Supabase do projeto fica em `sa-east-1` (São Paulo), cada ação do painel faz várias consultas ao banco, então a API precisa ficar perto dele, e manter servidor e banco no Brasil evita transferência internacional de dados (LGPD, arts. 33 a 36). Crie o servidor já com a sua chave SSH.
 
 No seu provedor de domínio, crie um registro **A** `app.seudominio.com.br` → IP do servidor.
 
@@ -77,7 +77,10 @@ sudo apt update && sudo apt install -y caddy
 ```
 app.seudominio.com.br {
     encode zstd gzip
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:8080 {
+        # Porta de origem do cliente para o registro de acesso (Decreto 12.975/2026).
+        header_up X-Client-Port {remote_port}
+    }
 }
 ```
 
@@ -123,7 +126,9 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
    select indexname from pg_indexes where tablename = 'barbershops' and indexname = 'barbershops_slug_key';
    ```
 4. **(humano)** Aplique, em ordem, as migrations pendentes de `supabase/migrations/`. As últimas são:
-   `202611290001` → `0002` → `0003` → `0004` → `0005` → `0006` → `0007` → `202611300001`.
+   `202611290001` → `0002` → `0003` → `0004` → `0005` → `0006` → `0007` → `202611300001` → `202612010001` → `202612020001` → `202612030001` → `0002` → `202612040001` → `0002` → `0003` → `0004`.
+   As três últimas (`202612040002` a `0004`) trazem a recusa de avisos registrada, a exclusão de cliente, a exportação, a exclusão de conta e o aceite dos Termos (ver `docs/compliance/diagnostico.md`).
+   **Antes de liberar a exclusão de conta em produção**, teste num projeto de homologação: ela apaga o usuário em `auth.users` com uma função `security definer`, e o teste local usa um `auth` simplificado.
 5. Rode o `verify_migrations.sql` de novo: tudo deve aparecer `APLICADA`.
 6. Localmente, antes de aplicar, a suíte `supabase/run_rls_tests.sh` deve terminar em `TODOS OS TESTES DE RLS PASSARAM`.
 
@@ -148,6 +153,7 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
 | `ASAAS_BASE_URL` | `https://api.asaas.com/v3` (vazio = sandbox, e a API avisa na subida) |
 | `ASAAS_WEBHOOK_TOKEN` | 32 a 255 caracteres, ex.: `openssl rand -hex 32` |
 | `API_PUBLIC_URL` | `https://<domínio>/api` |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Chave do Resend (permissão de envio, domínio verificado) e remetente. Envia a confirmação da assinatura e o aviso de novo agendamento ao dono; sem a chave, a API avisa na subida e não envia |
 
 `apps/frontend/.env`: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (públicas; nada de segredo em `VITE_*`). O `VITE_API_URL` já é `/api` no build de produção.
 
@@ -180,6 +186,7 @@ Se a versão nova trouxer migrations, aplique-as no Supabase **antes ou junto** 
 1. Na conta de produção do Asaas: **Integrações → Webhooks → Adicionar**.
 2. URL `https://<domínio>/api/webhooks/asaas`, o mesmo `ASAAS_WEBHOOK_TOKEN`, envio sequencial, fila de sincronização ativada, seu e-mail para alertas.
 3. Eventos: `PAYMENT_CREATED`, `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`.
+4. **Reembolso em 7 dias** (botão "Desistir e receber o reembolso"): a chave da API precisa poder estornar cobranças. Deixe **saldo** na conta do Asaas: o estorno integral de Pix logo após o recebimento é recusado quando o saldo não cobre as taxas, que o Asaas não devolve. Se o estorno falhar, o plano já fica cancelado e o barbeiro vê que a devolução está garantida. Confira em Asaas → Cobranças e estorne à mão se ele não tentar de novo. Cada reembolso feito fica em `billing_events` com id `naval-refund:<id do pagamento>`.
 
 ## 7. Teste de ponta a ponta
 
@@ -198,6 +205,15 @@ O item **Suporte** do menu lateral abre o WhatsApp da equipe NAVAL com a mensage
 - Limite de requisições por IP: agendamento público (10/min para criar, 120/min para consultar), webhook (120/min) e checkout (20/min). As respostas acima do limite são `429 RATE_LIMITED`.
 - nginx: `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS, corpo de até 1 MB.
 - Containers com usuário sem privilégios, sistema de arquivos só leitura e `no-new-privileges`. A API não fica exposta no host.
+
+## Registros de acesso (Marco Civil, art. 15)
+
+A API grava um registro por requisição (data e hora UTC, IP, porta de origem, método, rota sem query, status e conta) em arquivos diários `access-AAAA-MM-DD.jsonl` no volume `access-logs` (`/var/log/naval` no container). Arquivos com mais de 186 dias são apagados sozinhos, na subida e uma vez por dia.
+
+- São sigilosos: só abra no servidor, quando houver ordem judicial ou incidente. Ex.: `docker compose -f compose.prod.yaml exec api sh -c 'grep "203.0.113.7" /var/log/naval/access-2026-12-03.jsonl'`.
+- A porta de origem só chega certa se o Caddy enviar `X-Client-Port` (seção 1.3).
+- Se o log da subida mostrar `ACCESS_LOG_DIR vazio`, os registros não estão sendo guardados.
+- Inclua o volume no backup do servidor, se houver: os registros precisam sobreviver 6 meses.
 
 ## Pendências conhecidas (depois do primeiro deploy)
 

@@ -29,3 +29,8 @@ export async function setCustomerOptOut(id, remindersOptOut) {
 export async function recordCustomerReminder(id, payload) {
     return (await api.post(`/customers/${encodeURIComponent(id)}/reminders`, payload)).data.reminder
 }
+
+// Erases the customer; past appointments stay without name and phone.
+export async function deleteCustomer(id) {
+    await api.delete(`/customers/${encodeURIComponent(id)}`)
+}

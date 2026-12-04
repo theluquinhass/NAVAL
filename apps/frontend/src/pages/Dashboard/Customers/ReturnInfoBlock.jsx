@@ -42,7 +42,12 @@ export default function ReturnInfoBlock({ info, onCall, onResend, onToggleOptOut
                 <p>Em dia. O prazo de retorno é de {info.returnIntervalDays} dias.</p>
             )}
 
-            {info.returnStatus === 'opted_out' && <p>Este cliente pediu para não receber avisos.</p>}
+            {info.returnStatus === 'opted_out' && (
+                <p>
+                    Este cliente pediu para não receber avisos
+                    {info.remindersOptOutAt ? ` (registrado por você em ${formatShortDate(info.remindersOptOutAt)})` : ''}.
+                </p>
+            )}
 
             <label className="customers__opt-out">
                 <input

@@ -63,6 +63,8 @@
 .reminder-dialog__field { display: grid; gap: var(--space-2); color: var(--color-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .reminder-dialog__field textarea, .reminder-dialog__field input { width: 100%; min-height: var(--tap-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); font: inherit; font-weight: var(--font-weight-regular); line-height: var(--line-height-normal); resize: vertical; }
 .reminder-dialog__field small { color: var(--color-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); }
+.reminder-dialog__opt-out { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-secondary); color: var(--color-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); }
+.reminder-dialog__opt-out span { color: var(--color-muted); }
 .reminder-dialog__question { color: var(--color-foreground) !important; font-family: var(--font-family-display); font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
 .return-settings { display: grid; gap: var(--space-4); }
 .return-settings__preview { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-left: 3px solid var(--color-primary); border-radius: var(--radius-md); background: var(--color-surface-secondary); }
@@ -115,3 +117,5 @@
   .customers__history-item { flex-wrap: wrap; }
   .customers__status { margin-left: 1.3rem; }
 }
+.customers__profile-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.customers__erase { color: var(--color-danger); }

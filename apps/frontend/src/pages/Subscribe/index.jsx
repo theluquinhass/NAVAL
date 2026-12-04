@@ -7,6 +7,7 @@ import { useBilling, useRefreshProfile } from '../../hooks/useProfile.js'
 import { getBilling } from '../../services/billingApi.js'
 import { billingSummary, safePaymentUrl } from '../../utils/billing.js'
 import './subscribe.css'
+import DataRights from '../../components/account/DataRights.jsx'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 export const POLL_INTERVAL_MS = 5_000
@@ -126,6 +127,11 @@ export default function Subscribe() {
                 ) : (
                     <SubscribeForm onCheckout={handleCheckout} />
                 )}
+
+                <details className="subscribe-card__data">
+                    <summary>Baixar seus dados ou excluir a conta</summary>
+                    <DataRights />
+                </details>
 
                 <button className="ui-button ui-button--ghost subscribe-card__signout" type="button" onClick={() => signOut()}>
                     Sair da conta

@@ -10,7 +10,8 @@ vi.mock('../../../services/customersApi.js', () => ({
     updateCustomer: vi.fn(),
     getCustomerDetails: vi.fn(),
     setCustomerOptOut: vi.fn(),
-    recordCustomerReminder: vi.fn()
+    recordCustomerReminder: vi.fn(),
+    deleteCustomer: vi.fn()
 }))
 vi.mock('../../../services/profileApi.js', () => ({
     getReturnReminderSettings: vi.fn(),
@@ -21,6 +22,7 @@ const customersApi = await import('../../../services/customersApi.js')
 const profileApi = await import('../../../services/profileApi.js')
 const { default: Customers } = await import('./index.jsx')
 
+const OPT_OUT = 'Se não quiser mais receber avisos, é só responder esta mensagem.'
 const PROFILE = { name: 'Barbearia do Zé', slug: 'barbearia-do-ze' }
 const ANA = {
     id: '11111111-1111-4111-8111-111111111111', name: 'Ana Souza', phone: '(84) 99999-1234',
@@ -106,7 +108,8 @@ describe('Customers – aviso de retorno', () => {
         customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
         customersApi.getCustomerDetails.mockResolvedValue(details(ANA))
         profileApi.getReturnReminderSettings.mockResolvedValue({
-            returnIntervalDays: 30, reminderTemplate: null, defaultTemplate: 'Oi, {nome}! Aqui é {negocio}. Faz {dias} dias. Agende: {link}'
+            returnIntervalDays: 30, reminderTemplate: null, defaultTemplate: 'Oi, {nome}! Aqui é {negocio}. Faz {dias} dias. Agende: {link}',
+            optOutNotice: OPT_OUT
         })
         customersApi.recordCustomerReminder
             .mockRejectedValueOnce({ response: { status: 500, data: { error: 'falhou' } } })
@@ -122,7 +125,9 @@ describe('Customers – aviso de retorno', () => {
         expect(message.value).toBe(`Oi, Ana! Aqui é Barbearia do Zé. Faz 42 dias. Agende: ${window.location.origin}/book/barbearia-do-ze`)
 
         const whatsapp = within(dialog).getByRole('link', { name: 'Abrir WhatsApp' })
-        expect(whatsapp.getAttribute('href')).toBe(`https://wa.me/5584999991234?text=${encodeURIComponent(message.value)}`)
+        const sent = `${message.value}\n\n${OPT_OUT}`
+        expect(within(dialog).getByText(OPT_OUT)).toBeTruthy()
+        expect(whatsapp.getAttribute('href')).toBe(`https://wa.me/5584999991234?text=${encodeURIComponent(sent)}`)
         fireEvent.click(whatsapp)
 
         expect(within(dialog).getByText('Você enviou a mensagem?')).toBeTruthy()
@@ -132,7 +137,7 @@ describe('Customers – aviso de retorno', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
         const [firstCall, retryCall] = customersApi.recordCustomerReminder.mock.calls
         expect(firstCall[0]).toBe(ANA.id)
-        expect(firstCall[1].message).toBe(message.value)
+        expect(firstCall[1].message).toBe(sent)
         expect(retryCall[1].idempotencyKey).toBe(firstCall[1].idempotencyKey)
         expect(screen.getByRole('status').textContent).toContain('Aviso registrado')
     })
@@ -251,5 +256,37 @@ describe('Customers – configurar aviso de retorno', () => {
 
         expect((await within(dialog).findByRole('alert')).textContent).toContain('“{cliente}” não é preenchido automaticamente')
         expect(profileApi.updateReturnReminderSettings).not.toHaveBeenCalled()
+    })
+
+    it('exclui o cliente depois de confirmar e tira ele da tela', async () => {
+        customersApi.listCustomers
+            .mockResolvedValueOnce({ customers: [ANA], dueCount: 1 })
+            .mockResolvedValue({ customers: [], dueCount: 0 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(ANA))
+        customersApi.deleteCustomer.mockResolvedValue()
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Excluir' }))
+
+        const dialog = await screen.findByRole('alertdialog', { name: 'Excluir Ana Souza?' })
+        expect(dialog.textContent).toContain('Cliente removido')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir cliente' }))
+
+        await waitFor(() => expect(customersApi.deleteCustomer).toHaveBeenCalledWith(ANA.id))
+        expect(await screen.findByText('Cliente excluído.')).toBeTruthy()
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ana Souza' })).toBeNull())
+    })
+
+    it('não exclui quando o dono cancela a confirmação', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+        customersApi.getCustomerDetails.mockResolvedValue(details(ANA))
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Excluir' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
+
+        expect(customersApi.deleteCustomer).not.toHaveBeenCalled()
     })
 })

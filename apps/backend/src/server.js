@@ -1,5 +1,7 @@
 import app from './app.js'
 import { missingBillingConfig } from './config/billing.js'
+import { pruneAccessLogs } from './middlewares/accessLog.js'
+import { getEmailConfig } from './config/email.js'
 
 const port = Number(process.env.PORT) || 3000
 const SHUTDOWN_TIMEOUT_MS = 8_000
@@ -7,6 +9,22 @@ const SHUTDOWN_TIMEOUT_MS = 8_000
 const missingBilling = missingBillingConfig()
 if (missingBilling.length > 0) {
     console.warn(`[startup] cobrança incompleta: confira ${missingBilling.join(', ')} (sem isso barbearias novas não conseguem assinar)`)
+}
+
+if (process.env.NODE_ENV === 'production' && !getEmailConfig()) {
+    console.warn('[startup] RESEND_API_KEY vazio: a confirmação da assinatura e os avisos de agendamento por e-mail não serão enviados')
+}
+
+const accessLogDir = process.env.ACCESS_LOG_DIR
+const DAY_MS = 24 * 60 * 60 * 1000
+if (accessLogDir) {
+    // Deletes access records past the 6-month retention, now and once a day.
+    const prune = () => pruneAccessLogs({ dir: accessLogDir })
+        .catch((error) => console.error(`[access-log] falha ao apagar registros vencidos: ${error.message}`))
+    prune()
+    setInterval(prune, DAY_MS).unref()
+} else if (process.env.NODE_ENV === 'production') {
+    console.warn('[startup] ACCESS_LOG_DIR vazio: registros de acesso (Marco Civil, art. 15) não estão sendo guardados')
 }
 
 const server = app.listen(port, () => {

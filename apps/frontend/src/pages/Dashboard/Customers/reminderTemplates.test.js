@@ -76,3 +76,18 @@ describe('unknownField', () => {
         expect(unknownField(DEFAULT)).toBeNull()
     })
 })
+
+describe('opt-out notice', () => {
+    it('always closes the sent message with the fixed notice', async () => {
+        const { DEFAULT_OPT_OUT_NOTICE, withOptOutNotice } = await import('./reminderTemplates.js')
+        expect(withOptOutNotice('  Oi, Ana!  ')).toBe(`Oi, Ana!\n\n${DEFAULT_OPT_OUT_NOTICE}`)
+        expect(withOptOutNotice('Oi', 'Responda SAIR.')).toBe('Oi\n\nResponda SAIR.')
+    })
+
+    it('ready-made templates leave the notice out, so it is never duplicated', async () => {
+        const { DEFAULT_OPT_OUT_NOTICE, presetTemplates } = await import('./reminderTemplates.js')
+        for (const preset of presetTemplates('Oi {link}')) {
+            expect(preset.template).not.toContain(DEFAULT_OPT_OUT_NOTICE)
+        }
+    })
+})

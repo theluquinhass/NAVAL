@@ -13,6 +13,13 @@ function getDemoForm() {
 }
 
 describe('LandingPage', () => {
+    it('links the terms and privacy policy in the footer', () => {
+        renderLanding()
+        const legal = screen.getByRole('navigation', { name: 'Legal' })
+        expect(within(legal).getByRole('link', { name: 'Termos de Uso' }).getAttribute('href')).toBe('/termos')
+        expect(within(legal).getByRole('link', { name: 'Política de Privacidade' }).getAttribute('href')).toBe('/privacidade')
+    })
+
     it('renders the hero with sign-up and login links', () => {
         renderLanding()
 

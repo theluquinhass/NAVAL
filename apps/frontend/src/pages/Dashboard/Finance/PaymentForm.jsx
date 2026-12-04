@@ -9,6 +9,7 @@ import {
 } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
 import FormActions from './FormActions.jsx'
+import { NOTE_PRIVACY_HINT } from '../../../utils/notePrivacy.js'
 
 export default function PaymentForm({ appointments, appointmentsError, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -84,7 +85,8 @@ export default function PaymentForm({ appointments, appointmentsError, onCancel,
             </label>
             {appointmentsError && <p className="finance-form__hint" role="alert">{appointmentsError}</p>}
             <label className="dashboard-management__field" htmlFor="payment-note">Observação (opcional)
-                <input id="payment-note" name="note" type="text" maxLength={500} value={form.note} onChange={change} />
+                <input id="payment-note" name="note" type="text" maxLength={500} aria-describedby="payment-note-hint" value={form.note} onChange={change} />
+                <small id="payment-note-hint" className="dashboard-management__field-hint">{NOTE_PRIVACY_HINT}</small>
             </label>
             {error && <p role="alert">{error}</p>}
             <FormActions saving={saving} onCancel={onCancel} label="Registrar pagamento" />

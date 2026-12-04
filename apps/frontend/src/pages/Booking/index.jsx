@@ -7,6 +7,7 @@ import { addMinutes, appointmentEvent, buildIcs, googleCalendarUrl, icsDataUrl }
 import { addDays, fortalezaToday, formatMoney, getErrorMessage, TIME_ZONE } from '../../utils/dashboard.js'
 import './booking.css'
 import { AREA_CODE_REQUIRED_MESSAGE, hasBrAreaCode } from '../../utils/phone.js'
+import { BOOKING_NOTICE_PATH } from '../../legal/documents.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 const QUICK_DAYS = 7
@@ -368,7 +369,7 @@ export default function Booking() {
                                     aria-describedby="booking-phone-hint"
                                     required
                                 />
-                                <small id="booking-phone-hint" className="booking-field__hint">Com DDD. Usamos para confirmar seu horário.</small>
+                                <small id="booking-phone-hint" className="booking-field__hint">Com DDD. A barbearia usa para falar com você sobre o horário.</small>
                             </div>
                             <div className="booking-honeypot" aria-hidden="true">
                                 <label htmlFor="booking-website">Site (deixe em branco)</label>
@@ -378,6 +379,12 @@ export default function Booking() {
                                 {submitting ? 'Confirmando...' : 'Confirmar agendamento'}
                             </button>
                             {!startsAt && <p className="booking-form__hint">Escolha um horário para confirmar.</p>}
+                            {/* First layer of the privacy notice (LGPD, arts. 6º, VI, and 9º). */}
+                            <p className="booking-privacy">
+                                Seus dados vão para {barbershopName || 'a barbearia'}, que usa o NAVAL para organizar a agenda.
+                                A barbearia pode te chamar no WhatsApp para lembrar de voltar; é só responder para não receber mais.{' '}
+                                <a href={BOOKING_NOTICE_PATH} target="_blank" rel="noopener noreferrer">Saiba como seus dados são usados</a>
+                            </p>
                         </form>
                     </section>
                 </div>

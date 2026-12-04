@@ -79,7 +79,11 @@ functions_ as (
            'billing_owner_status',
            'billing_create_pending_subscription',
            'billing_require_access',
-           'billing_caller_has_access'
+           'billing_caller_has_access',
+           'customers_erase',
+           'account_export',
+           'account_delete',
+           'finance_protect_stock_expenses'
        )
 ),
 markers as (
@@ -415,7 +419,27 @@ markers as (
         and exists (select 1 from pg_trigger
                      where tgname = 'appointments_set_source'
                        and tgrelid = 'public.appointments'::regclass)
-            as m202612040001
+            as m202612040001,
+
+        -- 202612040002_reminder_opt_out_log.sql
+        exists (select 1 from columns_
+                 where table_name = 'customers' and column_name = 'reminders_opt_out_at')
+        and exists (select 1 from pg_trigger
+                     where tgname = 'customers_record_opt_out'
+                       and tgrelid = 'public.customers'::regclass)
+            as m202612040002,
+
+        -- 202612040003_data_subject_rights.sql
+        (select count(*) from functions_
+          where proname in ('customers_erase', 'account_export', 'account_delete')) = 3
+        and (select count(*) from functions_
+              where proname = 'finance_protect_stock_expenses'
+                and def ilike '%erasing_barbershop%') = 1
+            as m202612040003,
+
+        -- 202612040004_legal_acceptances.sql
+        (select count(*) from tables_ where relname = 'legal_acceptances') = 1
+            as m202612040004
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -449,7 +473,10 @@ expected(version, file_name, applied) as (
         ('202612020001', '202612020001_billing_trial.sql', (select m202612020001 from markers)),
         ('202612030001', '202612030001_canonical_br_phone.sql', (select m202612030001 from markers)),
         ('202612030002', '202612030002_public_booking_phone_limit.sql', (select m202612030002 from markers)),
-        ('202612040001', '202612040001_booking_notifications.sql', (select m202612040001 from markers))
+        ('202612040001', '202612040001_booking_notifications.sql', (select m202612040001 from markers)),
+        ('202612040002', '202612040002_reminder_opt_out_log.sql', (select m202612040002 from markers)),
+        ('202612040003', '202612040003_data_subject_rights.sql', (select m202612040003 from markers)),
+        ('202612040004', '202612040004_legal_acceptances.sql', (select m202612040004 from markers))
     ) as v(version, file_name, applied)
 )
 select

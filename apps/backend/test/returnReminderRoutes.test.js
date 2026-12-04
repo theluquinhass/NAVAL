@@ -1,5 +1,6 @@
 import { after, before, beforeEach, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { REMINDER_OPT_OUT_NOTICE } from '../src/validation/returnReminderValidation.js'
 
 // The subscription gate is covered by billingRoutes.test.js; here access is granted.
 mock.module('../src/services/billingAccessService.js', {
@@ -50,6 +51,7 @@ mock.module('../src/services/returnReminderService.js', {
 mock.module('../src/services/customerService.js', {
     namedExports: {
         createCustomer: async () => ({}),
+        eraseCustomer: recorded('erase', undefined),
         getCustomer: async () => ({ id: 'c1', name: 'Ana' }),
         getCustomerAppointments: async () => [],
         updateCustomer: async () => ({})
@@ -64,6 +66,7 @@ mock.module('../src/services/appointmentStatusService.js', {
 
 const CUSTOMER = '8d8c9f3a-59f0-4d8c-9f0a-112233445566'
 const KEY = '1d8c9f3a-59f0-4d8c-9f0a-112233445566'
+const SENT_MESSAGE = `Oi! ${REMINDER_OPT_OUT_NOTICE}`
 
 let server
 let baseUrl
@@ -114,27 +117,27 @@ test('GET /customers/:id includes returnInfo', async () => {
     const response = await request('GET', `/customers/${CUSTOMER}`)
 
     assert.equal(response.status, 200)
-    assert.deepEqual(response.body.returnInfo, { returnStatus: 'due' })
+    assert.deepEqual(response.body.returnInfo, { returnStatus: 'due', remindersOptOutAt: null })
 })
 
 test('POST reminders answers 201 first and 200 on an idempotent replay', async () => {
-    const created = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: 'Oi', idempotencyKey: KEY })
+    const created = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: SENT_MESSAGE, idempotencyKey: KEY })
     assert.equal(created.status, 201)
 
     behavior.remind = async () => ({ reminder: { id: 'r1' }, replayed: true })
-    const replay = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: 'Oi', idempotencyKey: KEY })
+    const replay = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: SENT_MESSAGE, idempotencyKey: KEY })
     assert.equal(replay.status, 200)
     assert.deepEqual(replay.body.reminder, { id: 'r1' })
 })
 
 test('POST reminders maps other-tenant customers to 404 and key reuse to 409', async () => {
     behavior.remind = async () => { throw new Error('CUSTOMER_NOT_FOUND') }
-    const missing = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: 'Oi', idempotencyKey: KEY })
+    const missing = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: SENT_MESSAGE, idempotencyKey: KEY })
     assert.equal(missing.status, 404)
     assert.equal(missing.body.code, 'CUSTOMER_NOT_FOUND')
 
     behavior.remind = async () => { throw new Error('REMINDER_KEY_CONFLICT') }
-    const conflict = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: 'Oi', idempotencyKey: KEY })
+    const conflict = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: SENT_MESSAGE, idempotencyKey: KEY })
     assert.equal(conflict.status, 409)
 
     const invalid = await request('POST', `/customers/${CUSTOMER}/reminders`, { message: '', idempotencyKey: KEY })
@@ -180,4 +183,21 @@ test('PATCH /appointments/:id/status maps domain errors to HTTP', async () => {
 
     assert.equal((await request('PATCH', `/appointments/${CUSTOMER}/status`, { status: 'deleted' })).status, 400)
     assert.equal((await request('PATCH', '/appointments/x/status', { status: 'no_show' })).status, 400)
+})
+
+test('DELETE /customers/:id exclui o cliente e responde 204', async () => {
+    const response = await fetch(`${baseUrl}/customers/${CUSTOMER}`, {
+        method: 'DELETE', headers: { authorization: 'Bearer valid-token' }
+    })
+    assert.equal(response.status, 204)
+    assert.deepEqual(calls, [['erase']])
+})
+
+test('DELETE /customers/:id valida o id e traduz cliente de outra barbearia em 404', async () => {
+    assert.equal((await request('DELETE', '/customers/not-a-uuid')).status, 400)
+
+    behavior.erase = async () => { throw new Error('CUSTOMER_NOT_FOUND') }
+    const missing = await request('DELETE', `/customers/${CUSTOMER}`)
+    assert.equal(missing.status, 404)
+    assert.equal(missing.body.code, 'CUSTOMER_NOT_FOUND')
 })

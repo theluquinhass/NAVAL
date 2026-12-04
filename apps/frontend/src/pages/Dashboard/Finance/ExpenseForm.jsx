@@ -3,6 +3,7 @@ import { createExpense, updateExpense } from '../../../services/financeApi.js'
 import { fortalezaInputValue, getErrorMessage, toFortalezaIso } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
 import FormActions from './FormActions.jsx'
+import { NOTE_PRIVACY_HINT } from '../../../utils/notePrivacy.js'
 
 export default function ExpenseForm({ categories, expense, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -82,7 +83,8 @@ export default function ExpenseForm({ categories, expense, onCancel, onSaved }) 
                 <input id="expense-method" name="paymentMethod" type="text" maxLength={50} value={form.paymentMethod} onChange={change} />
             </label>
             <label className="dashboard-management__field" htmlFor="expense-note">Observação (opcional)
-                <input id="expense-note" name="note" type="text" maxLength={500} value={form.note} onChange={change} />
+                <input id="expense-note" name="note" type="text" maxLength={500} aria-describedby="expense-note-hint" value={form.note} onChange={change} />
+                <small id="expense-note-hint" className="dashboard-management__field-hint">{NOTE_PRIVACY_HINT}</small>
             </label>
             {error && <p role="alert">{error}</p>}
             <FormActions saving={saving} onCancel={onCancel} label={expense ? 'Salvar alterações' : 'Registrar despesa'} />

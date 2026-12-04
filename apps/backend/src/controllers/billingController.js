@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { getAppOrigin, getAsaasConfig } from '../config/billing.js'
-import { cancelSubscription, getBilling, handleWebhookEvent, startCheckout } from '../services/billingService.js'
+import { cancelSubscription, getBilling, getRefundEligibility, handleWebhookEvent, refundFirstPayment, startCheckout } from '../services/billingService.js'
 import { validateCheckoutPayload, validateWebhookEvent } from '../validation/billingValidation.js'
 
 const ERRORS = {
@@ -8,6 +8,8 @@ const ERRORS = {
     ALREADY_SUBSCRIBED: [409, 'Sua assinatura já está ativa.'],
     CHECKOUT_IN_PROGRESS: [409, 'Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.'],
     NOTHING_TO_CANCEL: [409, 'Não há assinatura ativa para cancelar.'],
+    NOT_REFUNDABLE: [409, 'O prazo de 7 dias para desistir terminou ou este pagamento já foi devolvido.'],
+    REFUND_FAILED: [502, 'O plano foi cancelado, mas o Asaas não conseguiu devolver o valor agora. Tente de novo em alguns minutos ou fale com o suporte: a devolução está garantida.'],
     BILLING_NOT_CONFIGURED: [503, 'A cobrança ainda não está configurada. Tente novamente mais tarde.'],
     CARD_CHECKOUT_NOT_CONFIGURED: [503, 'A reativação com cartão ainda não está disponível. Tente novamente mais tarde ou escolha Pix.'],
     ASAAS_UNAVAILABLE: [502, 'O serviço de pagamento não respondeu. Tente novamente em instantes.']
@@ -48,6 +50,26 @@ export async function postCancelController(req, res) {
     try {
         return res.status(200).json({ billing: await cancelSubscription(req.accessToken, req.user.id) })
     } catch (error) {
+        return handleBillingError(error, res)
+    }
+}
+
+export async function getRefundController(req, res) {
+    try {
+        return res.status(200).json({ refund: await getRefundEligibility(req.accessToken) })
+    } catch (error) {
+        return handleBillingError(error, res)
+    }
+}
+
+export async function postRefundController(req, res) {
+    try {
+        return res.status(200).json({ billing: await refundFirstPayment(req.accessToken, req.user.id) })
+    } catch (error) {
+        if (error.message === 'REFUND_FAILED') {
+            // The plan is already canceled; the owner (or support) retries the refund.
+            console.error('[billing] refund failed', error.cause?.cause?.status ?? '', error.cause?.cause?.message ?? '')
+        }
         return handleBillingError(error, res)
     }
 }
@@ -101,5 +123,7 @@ export default {
     getBillingController,
     postCheckoutController,
     postCancelController,
+    getRefundController,
+    postRefundController,
     asaasWebhookController
 }

@@ -22,6 +22,11 @@ export const CANCEL_ERROR_MESSAGES = {
     503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
 }
 
+export const REFUND_ERROR_MESSAGES = {
+    502: 'O plano foi cancelado, mas o Asaas não conseguiu devolver o valor agora. Tente de novo em alguns minutos ou fale com o suporte: a devolução está garantida.',
+    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
+}
+
 // Free trial granted by the admin (the API validates the same range).
 export const MIN_TRIAL_DAYS = 1
 export const MAX_TRIAL_DAYS = 90

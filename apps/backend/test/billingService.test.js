@@ -78,7 +78,9 @@ mock.module('../src/services/asaasClient.js', {
             deleteSubscription: asaasCall('deleteSubscription', { deleted: true }),
             createCheckout: asaasCall('createCheckout', { id: 'chk_new', link: 'https://asaas.test/checkout/chk_new' }),
             cancelCheckout: asaasCall('cancelCheckout', { status: 'CANCELED' }),
-            getSubscription: asaasCall('getSubscription', () => state.remoteSubscription)
+            getSubscription: asaasCall('getSubscription', () => state.remoteSubscription),
+            listCustomerPayments: asaasCall('listCustomerPayments', () => ({ data: state.customerPayments ?? [] })),
+            refundPayment: asaasCall('refundPayment', { id: 'pay_1', status: 'REFUNDED' })
         })
     }
 })
@@ -99,6 +101,12 @@ mock.module('../src/services/billingStore.js', {
         },
         hasProcessedEvent: async (id) => { calls.push(['store.hasEvent', id]); return state.processed },
         recordEvent: async (event) => { calls.push(['store.record', event.id]) }
+    }
+})
+
+mock.module('../src/services/contractEmail.js', {
+    namedExports: {
+        sendContractConfirmation: async (args) => { calls.push(['email.contract', args]); return true }
     }
 })
 
@@ -383,6 +391,16 @@ test('cancelar tolera assinatura já apagada no Asaas e recusa quando não há o
     await assert.rejects(service.cancelSubscription('token', 'user-1'), { message: 'NOTHING_TO_CANCEL' })
 })
 
+test('se o Asaas falhar ao apagar a assinatura, não marca como cancelada (a cobrança seguiria)', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 500 } })
+
+    await assert.rejects(service.cancelSubscription('token', 'user-1'), { message: 'ASAAS_REQUEST_FAILED' })
+
+    assert.equal(called('store.update').length, 0)
+})
+
 test('status mostra o link da fatura em aberto quando está pendente', async () => {
     state.row = ownerRow({ status: 'pending', has_asaas_subscription: true })
     state.ids = { asaas_subscription_id: 'sub_1' }
@@ -534,4 +552,177 @@ test('assinatura de checkout que não é o pendente da barbearia não é ligada'
         console.error = originalError
     }
     assert.equal(called('store.update').length, 0)
+})
+
+test('exclusão de conta para a assinatura e o checkout pendente no Asaas', async () => {
+    state.row = ownerRow({ status: 'canceled', has_access: true })
+    state.ids = { asaas_subscription_id: 'sub_1', asaas_checkout_id: 'chk_1' }
+
+    await service.stopBillingForAccountDeletion('token')
+
+    assert.equal(called('asaas.cancelCheckout')[0][1], 'chk_1')
+    assert.equal(called('asaas.deleteSubscription')[0][1], 'sub_1')
+})
+
+test('exclusão de conta sem nada no Asaas não chama o Asaas, nem exige a configuração', async () => {
+    state.configured = false
+    state.row = ownerRow({ status: 'pending' })
+    state.ids = {}
+
+    await service.stopBillingForAccountDeletion('token')
+
+    assert.equal(calls.length, 0)
+})
+
+test('exclusão de conta com assinatura no Asaas e sem configuração é recusada', async () => {
+    state.configured = false
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+
+    await assert.rejects(service.stopBillingForAccountDeletion('token'), { message: 'BILLING_NOT_CONFIGURED' })
+})
+
+test('falha do Asaas ao apagar a assinatura interrompe a exclusão da conta', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 500 } })
+
+    await assert.rejects(service.stopBillingForAccountDeletion('token'), { message: 'ASAAS_REQUEST_FAILED' })
+})
+
+function paidToday(overrides = {}) {
+    const today = service.fortalezaToday()
+    return { id: 'pay_1', status: 'RECEIVED', value: 35, dateCreated: today, paymentDate: today, ...overrides }
+}
+
+test('reembolso: mostra o prazo enquanto o primeiro pagamento tem até 7 dias', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday()]
+
+    const refund = await service.getRefundEligibility('token')
+
+    assert.equal(refund.eligible, true)
+    assert.equal(refund.value, '35.00')
+    assert.equal(refund.until > service.fortalezaToday(), true)
+    assert.equal(called('asaas.listCustomerPayments')[0][1], 'cus_1')
+})
+
+test('reembolso: sem cliente no Asaas, conta isenta ou cobrança desligada não há o que devolver', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = {}
+    assert.deepEqual(await service.getRefundEligibility('token'), { eligible: false })
+
+    state.row = ownerRow({ status: 'exempt', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1' }
+    assert.deepEqual(await service.getRefundEligibility('token'), { eligible: false })
+
+    state.configured = false
+    state.row = ownerRow({ status: 'active', has_access: true })
+    assert.deepEqual(await service.getRefundEligibility('token'), { eligible: false })
+    assert.equal(called('asaas.listCustomerPayments').length, 0)
+})
+
+test('reembolso: para a cobrança, cancela, devolve o pagamento e encerra o acesso hoje', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-01' })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1', asaas_checkout_id: 'chk_1' }
+    state.customerPayments = [paidToday()]
+
+    await service.refundFirstPayment('token', 'user-1')
+
+    const order = calls.map(([name]) => name).filter((name) => /asaas\.(cancelCheckout|deleteSubscription|refundPayment)|store\.(update|record)/.test(name))
+    assert.deepEqual(order, ['asaas.cancelCheckout', 'asaas.deleteSubscription', 'store.update', 'asaas.refundPayment', 'store.update', 'store.record'])
+    const [firstUpdate, secondUpdate] = called('store.update')
+    assert.equal(firstUpdate[2].status, 'canceled')
+    assert.ok(firstUpdate[2].canceled_at)
+    assert.deepEqual(secondUpdate[2], { current_period_end: service.fortalezaToday() })
+    assert.equal(called('asaas.refundPayment')[0][1], 'pay_1')
+    assert.equal(called('store.record')[0][1], 'naval-refund:pay_1')
+})
+
+test('reembolso fora do prazo ou repetido é recusado sem mexer no Asaas', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday({ status: 'REFUNDED' })]
+
+    await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'NOT_REFUNDABLE' })
+    assert.equal(called('asaas.deleteSubscription').length + called('asaas.refundPayment').length + called('store.update').length, 0)
+})
+
+test('se o estorno falhar, o plano fica cancelado e o pedido pode ser repetido', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday()]
+    state.asaasErrors.refundPayment = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 400, message: 'saldo insuficiente' } })
+
+    await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'REFUND_FAILED' })
+    assert.deepEqual(called('store.update').map(([, , patch]) => patch.status), ['canceled'])
+    assert.equal(called('store.record').length, 0)
+
+    // Retry: the plan is canceled now, the payment is still refundable.
+    state.row = ownerRow({ status: 'canceled', has_access: true })
+    state.asaasErrors = { deleteSubscription: new Error('ASAAS_REQUEST_FAILED', { cause: { status: 404 } }) }
+    await service.refundFirstPayment('token', 'user-1')
+    assert.equal(called('asaas.refundPayment').length, 2)
+})
+
+test('se o Asaas não parar a assinatura, não devolve nem cancela (evita cobrança depois do reembolso)', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_1' }
+    state.customerPayments = [paidToday()]
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 500 } })
+
+    await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'ASAAS_REQUEST_FAILED' })
+    assert.equal(called('asaas.refundPayment').length + called('store.update').length, 0)
+})
+
+test('e-mail de contratação: primeiro pagamento confirmado envia a confirmação', async () => {
+    state.storedRow = { barbershop_id: SHOP, status: 'pending', current_period_end: null, billing_type: 'PIX', asaas_customer_id: 'cus_1' }
+
+    await service.handleWebhookEvent(PAID)
+
+    const [[, args]] = called('email.contract')
+    assert.equal(args.customerId, 'cus_1')
+    assert.equal(args.billingType, 'PIX')
+    assert.equal(args.nextChargeOn, '2026-12-29')
+})
+
+test('e-mail de contratação: renovação e pagamento atrasado não reenviam', async () => {
+    for (const status of ['active', 'past_due']) {
+        calls.length = 0
+        state.storedRow = { barbershop_id: SHOP, status, current_period_end: '2026-11-29', billing_type: 'PIX', asaas_customer_id: 'cus_1' }
+        await service.handleWebhookEvent(PAID)
+        assert.equal(called('email.contract').length, 0, status)
+    }
+})
+
+test('e-mail de contratação: fim do teste grátis com pagamento confirma a contratação', async () => {
+    state.storedRow = { barbershop_id: SHOP, status: 'trial', current_period_end: '2026-11-29', billing_type: 'PIX', asaas_customer_id: 'cus_1' }
+    await service.handleWebhookEvent(PAID)
+    assert.equal(called('email.contract').length, 1)
+})
+
+test('e-mail de contratação: reativação com cartão confirma ao ligar a assinatura do checkout', async () => {
+    state.storedRow = null
+    state.remoteSubscription = { id: 'sub_chk', customer: 'cus_chk', billingType: 'CREDIT_CARD', checkoutSession: 'chk_1', nextDueDate: '2026-12-29' }
+    state.checkoutRow = { barbershop_id: SHOP, status: 'canceled', current_period_end: '2026-12-29', billing_type: 'CREDIT_CARD', asaas_checkout_id: 'chk_1' }
+
+    await service.handleWebhookEvent({ id: 'evt_c', event: 'PAYMENT_CREATED', paymentId: 'pay_c', subscriptionId: 'sub_chk', dueDate: '2026-12-29' })
+
+    const sent = called('email.contract')
+    assert.equal(sent.length, 1)
+    assert.deepEqual({ customerId: sent[0][1].customerId, nextChargeOn: sent[0][1].nextChargeOn }, { customerId: 'cus_chk', nextChargeOn: '2026-12-29' })
+})
+
+test('e-mail de contratação: reativação com Pix no período pago confirma na hora; assinatura nova pendente não', async () => {
+    state.row = ownerRow({ status: 'canceled', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_customer_id: 'cus_old', asaas_subscription_id: 'sub_old' }
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+    assert.deepEqual(called('email.contract').map(([, args]) => [args.customerId, args.nextChargeOn]), [['cus_old', '2099-01-10']])
+
+    calls.length = 0
+    state.row = ownerRow({ status: 'pending' })
+    state.ids = {}
+    await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+    assert.equal(called('email.contract').length, 0)
 })

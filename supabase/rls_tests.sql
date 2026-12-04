@@ -684,6 +684,46 @@ begin
     raise notice 'OK opt-out do próprio cliente';
 end $$;
 
+do $$
+declare
+    v_event record;
+    v_at timestamptz;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    select opted_out, recorded_by into strict v_event
+      from public.customer_opt_out_events
+     where customer_id = 'dddddddd-0000-4000-8000-000000000001';
+    if not v_event.opted_out or v_event.recorded_by <> '11111111-1111-4111-8111-111111111111' then
+        raise exception 'FALHOU registro de recusa: %', v_event;
+    end if;
+    select reminders_opt_out_at into v_at from public.customers
+     where id = 'dddddddd-0000-4000-8000-000000000001';
+    if v_at is null then
+        raise exception 'FALHOU registro de recusa: reminders_opt_out_at vazio';
+    end if;
+    raise notice 'OK recusa registra quem e quando';
+end $$;
+
+select rls_test.expect_visible('customer_opt_out_events / owner B', 'public.customer_opt_out_events',
+    '22222222-2222-4222-8222-222222222222', 0);
+
+select rls_test.expect_blocked(
+    'customer_opt_out_events insert direto',
+    $$insert into public.customer_opt_out_events (profile_id, customer_id, opted_out)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000001', false)$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'customer_opt_out_events delete / append-only',
+    $$delete from public.customer_opt_out_events$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked(
+    'customers reminders_opt_out_at forjado (sem grant de coluna)',
+    $$update public.customers set reminders_opt_out_at = now() - interval '1 year'
+       where id = 'dddddddd-0000-4000-8000-000000000001'$$,
+    '11111111-1111-4111-8111-111111111111');
+
 select rls_test.expect_blocked(
     'barbershops return_interval_days fora de 1..365',
     $$update public.barbershops set return_interval_days = 0 where id = 'aaaaaaaa-0000-4000-8000-000000000001'$$,
@@ -1344,6 +1384,148 @@ begin
         raise exception 'FALHOU DDD da barbearia no agendamento: %', v_phone;
     end if;
     raise notice 'OK agendamentos com e sem 9, +55 e sem DDD caem no mesmo cliente';
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Legal acceptances: own rows only, append-only, server clock.
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+do $$
+declare v_at timestamptz;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    insert into public.legal_acceptances (user_id, document, version, ip)
+    values ('11111111-1111-4111-8111-111111111111', 'terms', '2026-12-15', '203.0.113.7')
+    returning accepted_at into v_at;
+    if v_at is null then
+        raise exception 'FALHOU aceite sem data do servidor';
+    end if;
+    raise notice 'OK dono registra o próprio aceite';
+end $$;
+
+select rls_test.expect_visible('legal_acceptances / owner B', 'public.legal_acceptances',
+    '22222222-2222-4222-8222-222222222222', 0);
+
+select rls_test.expect_blocked('legal_acceptances / aceite em nome de outro',
+    $$insert into public.legal_acceptances (user_id, document, version)
+      values ('11111111-1111-4111-8111-111111111111', 'terms', '2026-12-15-b')$$,
+    '22222222-2222-4222-8222-222222222222');
+
+select rls_test.expect_blocked('legal_acceptances / data forjada (sem grant de coluna)',
+    $$insert into public.legal_acceptances (user_id, document, version, accepted_at)
+      values ('11111111-1111-4111-8111-111111111111', 'privacy', '2026-12-15', '2020-01-01')$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked('legal_acceptances update / append-only',
+    $$update public.legal_acceptances set version = 'outra'$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked('legal_acceptances delete / append-only',
+    $$delete from public.legal_acceptances$$,
+    '11111111-1111-4111-8111-111111111111');
+
+-- ---------------------------------------------------------------------------
+-- Data subject rights: erase a customer, export and delete the account.
+-- ---------------------------------------------------------------------------
+set local role anon;
+select rls_test.expect_blocked('anon customers_erase (sem EXECUTE)',
+    $$select public.customers_erase('dddddddd-0000-4000-8000-000000000001')$$, null);
+select rls_test.expect_blocked('anon account_export (sem EXECUTE)',
+    $$select public.account_export()$$, null);
+select rls_test.expect_blocked('anon account_delete (sem EXECUTE)',
+    $$select public.account_delete()$$, null);
+
+set local role authenticated;
+select rls_test.expect_blocked('customers_erase / cliente de outra barbearia',
+    $$select public.customers_erase('dddddddd-0000-4000-8000-000000000001')$$,
+    '22222222-2222-4222-8222-222222222222', 'P0002');
+
+do $$
+declare
+    v_left bigint;
+    v_named bigint;
+    v_kept bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    select count(*) into v_kept from public.appointments
+     where customer_id = 'dddddddd-0000-4000-8000-000000000001';
+
+    perform public.customers_erase('dddddddd-0000-4000-8000-000000000001');
+
+    select count(*) into v_left from public.customers where id = 'dddddddd-0000-4000-8000-000000000001';
+    select count(*) into v_named from public.appointments
+     where customer_name = 'Ret Due' or customer_id = 'dddddddd-0000-4000-8000-000000000001';
+    if v_left <> 0 or v_named <> 0 then
+        raise exception 'FALHOU exclusão de cliente: % cliente(s), % agendamento(s) com nome', v_left, v_named;
+    end if;
+    if (select count(*) from public.appointments where customer_name = 'Cliente removido') < v_kept then
+        raise exception 'FALHOU exclusão de cliente: agendamentos anonimizados sumiram';
+    end if;
+    if exists (select 1 from public.customer_reminders where customer_id = 'dddddddd-0000-4000-8000-000000000001')
+       or exists (select 1 from public.customer_opt_out_events where customer_id = 'dddddddd-0000-4000-8000-000000000001') then
+        raise exception 'FALHOU exclusão de cliente: avisos ou recusas ficaram';
+    end if;
+    raise notice 'OK dono exclui cliente e mantém agendamentos sem nome e telefone';
+end $$;
+
+do $$
+declare
+    v_export jsonb;
+begin
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    v_export := public.account_export();
+    -- B is blocked (no subscription) and still gets its data: rights do not
+    -- depend on paying.
+    if v_export -> 'barbershop' ->> 'id' <> 'bbbbbbbb-0000-4000-8000-000000000002'
+       or jsonb_array_length(v_export -> 'customers') = 0
+       or jsonb_array_length(v_export -> 'appointments') = 0
+       or exists (select 1 from jsonb_array_elements((v_export -> 'customers') || (v_export -> 'appointments')) x
+                   where x ->> 'profile_id' <> 'bbbbbbbb-0000-4000-8000-000000000002') then
+        raise exception 'FALHOU exportação isolada: %', v_export -> 'barbershop';
+    end if;
+    raise notice 'OK exportação traz só os dados da própria barbearia';
+end $$;
+
+do $$
+declare
+    v_shop constant uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
+    v_table text;
+    v_count bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    perform public.account_delete();
+
+    perform rls_test.actor(null);
+    set local role postgres;
+    foreach v_table in array array[
+        'services', 'barbershop_working_hours', 'appointments', 'customers', 'customer_reminders',
+        'customer_opt_out_events', 'payments', 'payment_refunds', 'expenses', 'expense_categories',
+        'products', 'inventory_movements', 'sales', 'sale_items'
+    ]
+    loop
+        execute format('select count(*) from public.%I where profile_id = $1', v_table) into v_count using v_shop;
+        if v_count <> 0 then
+            raise exception 'FALHOU exclusão de conta: % linha(s) em %', v_count, v_table;
+        end if;
+    end loop;
+    if exists (select 1 from public.barbershops where id = v_shop)
+       or exists (select 1 from public.billing_subscriptions where barbershop_id = v_shop)
+       or exists (select 1 from auth.users where id = '11111111-1111-4111-8111-111111111111') then
+        raise exception 'FALHOU exclusão de conta: barbearia, assinatura ou usuário ficaram';
+    end if;
+    if not exists (select 1 from public.barbershops where id = 'bbbbbbbb-0000-4000-8000-000000000002') then
+        raise exception 'FALHOU exclusão de conta: apagou outra barbearia';
+    end if;
+    raise notice 'OK exclusão de conta apaga todos os dados da barbearia e o usuário';
+end $$;
+
+do $$
+begin
+    -- The erase flag is transaction-local and cleared: guards are back on.
+    if public.erasing_barbershop('aaaaaaaa-0000-4000-8000-000000000001') then
+        raise exception 'FALHOU marca de exclusão ficou ativa';
+    end if;
+    raise notice 'OK proteções de histórico voltam a valer depois da exclusão';
 end $$;
 
 set local role postgres;

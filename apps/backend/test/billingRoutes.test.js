@@ -70,6 +70,9 @@ mock.module('../src/services/billingService.js', {
         getBilling: recorded('getBilling'),
         startCheckout: recorded('startCheckout'),
         cancelSubscription: recorded('cancelSubscription'),
+        stopBillingForAccountDeletion: recorded('stopBillingForAccountDeletion'),
+        getRefundEligibility: recorded('getRefundEligibility'),
+        refundFirstPayment: recorded('refundFirstPayment'),
         handleWebhookEvent: recorded('handleWebhookEvent'),
         fortalezaToday: () => '2026-11-29'
     }
@@ -240,4 +243,39 @@ test('admin com a própria barbearia bloqueada ainda abre o painel admin (sem 40
     const response = await request('/admin/barbershops', { headers: { Authorization: 'Bearer admin-token' } })
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), { barbershops: [] })
+})
+
+test('reembolso: consulta o prazo e devolve o novo status ao desistir', async () => {
+    state.results.getRefundEligibility = { eligible: true, until: '2026-12-10', value: '35.00' }
+    state.results.refundFirstPayment = { status: 'canceled', hasAccess: false }
+
+    const eligibility = await request('/billing/refund', { headers: AUTH })
+    assert.equal(eligibility.status, 200)
+    assert.deepEqual((await eligibility.json()).refund, { eligible: true, until: '2026-12-10', value: '35.00' })
+
+    const refunded = await request('/billing/refund', { method: 'POST', headers: AUTH })
+    assert.equal(refunded.status, 200)
+    assert.equal((await refunded.json()).billing.status, 'canceled')
+    assert.equal((await request('/billing/refund', { method: 'POST' })).status, 401)
+})
+
+test('reembolso: fora do prazo responde 409 e falha do Asaas responde 502 com aviso de que o plano já foi cancelado', async () => {
+    state.errors.refundFirstPayment = new Error('NOT_REFUNDABLE')
+    const late = await request('/billing/refund', { method: 'POST', headers: AUTH })
+    assert.equal(late.status, 409)
+    assert.equal((await late.json()).code, 'NOT_REFUNDABLE')
+
+    state.errors.refundFirstPayment = new Error('REFUND_FAILED', { cause: new Error('ASAAS_REQUEST_FAILED') })
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        const failed = await request('/billing/refund', { method: 'POST', headers: AUTH })
+        assert.equal(failed.status, 502)
+        const body = await failed.json()
+        assert.equal(body.code, 'REFUND_FAILED')
+        assert.match(body.error, /plano foi cancelado/)
+    } finally {
+        console.error = originalError
+        delete state.errors.refundFirstPayment
+    }
 })

@@ -33,3 +33,17 @@ test('erro do Asaas vira ASAAS_REQUEST_FAILED com status e descrição', async (
         return true
     })
 })
+
+test('lista as cobranças do cliente e estorna o valor total da cobrança', async () => {
+    const calls = []
+    const asaas = createAsaasClient({ apiKey: 'key', baseUrl: 'https://asaas.test/v3' }, fakeFetch(calls, { body: { id: 'pay_1' } }))
+
+    await asaas.listCustomerPayments('cus 1')
+    await asaas.refundPayment('pay_1')
+
+    assert.deepEqual(calls.map(({ url, method }) => [method, url]), [
+        ['GET', 'https://asaas.test/v3/payments?customer=cus%201&limit=100'],
+        ['POST', 'https://asaas.test/v3/payments/pay_1/refund']
+    ])
+    assert.equal(calls[1].body.value, undefined, 'sem value o Asaas estorna o valor total')
+})

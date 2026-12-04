@@ -19,6 +19,10 @@ services:
       PORT: "3000"
       # Obrigatório em produção. Deve ser exatamente a origem que o navegador usa.
       CORS_ORIGIN: ${NAVAL_PUBLIC_ORIGIN:-http://localhost:8080}
+      # Registros de acesso guardados por 6 meses (Marco Civil, art. 15).
+      ACCESS_LOG_DIR: /var/log/naval
+    volumes:
+      - access-logs:/var/log/naval
     expose:
       - "3000"
     read_only: true
@@ -47,3 +51,7 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  # Registros de acesso (data, hora, IP e porta). Sigilosos: só o dono do servidor acessa.
+  access-logs:

@@ -1,5 +1,6 @@
 import {
     createCustomer as createCustomerRecord,
+    eraseCustomer,
     getCustomer as getCustomerRecord,
     getCustomerAppointments,
     updateCustomer as updateCustomerRecord
@@ -103,7 +104,9 @@ export async function getCustomerDetailsController(req, res) {
             getCustomerAppointments(req.accessToken, req.user.id, req.params.id),
             getCustomerReturnInfo(req.accessToken, req.user.id, req.params.id)
         ])
-        return res.status(200).json({ customer, appointments, returnInfo })
+        // When the customer asked to stop reminders: shown as proof in the panel.
+        const { reminders_opt_out_at: remindersOptOutAt = null, ...customerData } = customer
+        return res.status(200).json({ customer: customerData, appointments, returnInfo: { ...returnInfo, remindersOptOutAt } })
     } catch (error) {
         return handleCustomerError(error, res, 'buscar')
     }
@@ -139,7 +142,19 @@ export async function postCustomerReminderController(req, res) {
     }
 }
 
+export async function deleteCustomerController(req, res) {
+    if (!validateCustomerId(req.params.id)) return invalidCustomerId(res)
+
+    try {
+        await eraseCustomer(req.accessToken, req.params.id)
+        return res.status(204).end()
+    } catch (error) {
+        return handleCustomerError(error, res, 'excluir')
+    }
+}
+
 export default {
+    deleteCustomerController,
     getCustomersController,
     postCustomerController,
     putCustomerController,

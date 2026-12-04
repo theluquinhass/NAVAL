@@ -11,7 +11,9 @@ export const REMINDER_FIELDS = [
 ]
 
 const KNOWN_KEYS = REMINDER_FIELDS.map((field) => field.key)
-const OPT_OUT = 'Se não quiser receber avisos, é só responder esta mensagem.'
+// Fallback for the fixed closing line; the API sends the authoritative text
+// (optOutNotice) and refuses to record a reminder without it.
+export const DEFAULT_OPT_OUT_NOTICE = 'Se não quiser mais receber avisos, é só responder esta mensagem.'
 
 /**
  * @param {string} defaultTemplate the server default, offered as "Amigável"
@@ -23,13 +25,13 @@ export function presetTemplates(defaultTemplate) {
         {
             id: 'curta',
             label: 'Curta',
-            template: `Oi, {nome}! Bora dar aquele trato no visual? Agende seu horário: {link}. ${OPT_OUT}`
+            template: 'Oi, {nome}! Bora dar aquele trato no visual? Agende seu horário: {link}.'
         },
         {
             id: 'saudade',
             label: 'Com saudade',
             template: '{nome}, sentimos sua falta! Aqui é {negocio}, já faz {dias} dias desde o seu último corte. '
-                + `Que tal voltar? Escolha seu horário: {link}. ${OPT_OUT}`
+                + 'Que tal voltar? Escolha seu horário: {link}.'
         }
     ]
 }
@@ -58,4 +60,9 @@ export function ensureLink(template) {
 export function unknownField(template) {
     const match = [...(template || '').matchAll(/\{([^{}]*)\}/g)].find((found) => !KNOWN_KEYS.includes(found[1]))
     return match ? match[0] : null
+}
+
+/** The message actually sent: the owner's text plus the fixed opt-out line. */
+export function withOptOutNotice(message, notice = DEFAULT_OPT_OUT_NOTICE) {
+    return `${(message || '').trim()}\n\n${notice}`
 }

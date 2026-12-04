@@ -19,6 +19,11 @@ CMD ["npm", "run", "dev"]
 FROM base AS prod
 ENV NODE_ENV=production
 RUN npm ci --omit=dev && npm cache clean --force
+# Access records (Marco Civil, art. 15) live on a named volume mounted here;
+# the directory is created by root so the volume starts owned by node, mode 700.
+USER root
+RUN mkdir -p /var/log/naval && chown node:node /var/log/naval && chmod 700 /var/log/naval
+USER node
 COPY --chown=node:node src ./src
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \

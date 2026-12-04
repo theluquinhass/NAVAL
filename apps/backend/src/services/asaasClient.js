@@ -27,12 +27,18 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         createCustomer: (customer) => request('POST', '/customers', customer),
         // Asaas updates customers with PUT; only the fields sent change.
         updateCustomer: (id, customer) => request('PUT', `/customers/${encodeURIComponent(id)}`, customer),
+        getCustomer: (id) => request('GET', `/customers/${encodeURIComponent(id)}`),
         createSubscription: (subscription) => request('POST', '/subscriptions', subscription),
         listSubscriptionPayments: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}/payments`),
         deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`),
         getSubscription: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}`),
         // Hosted checkout: the owner types the card on Asaas, never on NAVAL.
         createCheckout: (checkout) => request('POST', '/checkouts', checkout),
-        cancelCheckout: (id) => request('POST', `/checkouts/${encodeURIComponent(id)}/cancel`)
+        cancelCheckout: (id) => request('POST', `/checkouts/${encodeURIComponent(id)}/cancel`),
+        // Every charge of a customer (all subscriptions), newest first. One
+        // barbershop has few charges; 100 covers years of monthly payments.
+        listCustomerPayments: (customerId) => request('GET', `/payments?customer=${encodeURIComponent(customerId)}&limit=100`),
+        // Full refund of a card or Pix charge (no value = the whole amount).
+        refundPayment: (id) => request('POST', `/payments/${encodeURIComponent(id)}/refund`, { description: 'Arrependimento em até 7 dias (CDC, art. 49)' })
     }
 }

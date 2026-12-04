@@ -11,6 +11,11 @@ vi.mock('../../services/billingApi.js', () => ({
     cancelSubscription: vi.fn()
 }))
 
+vi.mock('../../services/accountApi.js', () => ({
+    exportAccount: vi.fn(),
+    deleteAccount: vi.fn()
+}))
+
 const billingApi = await import('../../services/billingApi.js')
 const { default: Subscribe, POLL_INTERVAL_MS } = await import('./index.jsx')
 const { default: SubscriptionRoute } = await import('../../routes/SubscriptionRoute.jsx')
@@ -37,6 +42,19 @@ afterEach(() => {
 })
 
 describe('Página de assinatura', () => {
+    it('resume as regras do contrato antes do botão de pagar', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'pending', hasAccess: false })
+        renderSubscribe()
+        await waitFor(() => expect(billingApi.getBilling).toHaveBeenCalled())
+        const summary = screen.getByRole('region', { name: 'Antes de assinar' })
+
+        expect(summary.textContent).toContain('Renova sozinho todo mês')
+        expect(summary.textContent).toContain('7 dias')
+        expect(summary.textContent).toContain('O mês já pago não é devolvido')
+        expect(screen.getByRole('link', { name: 'Termos de Uso' }).getAttribute('href')).toBe('/termos')
+        expect(screen.getByRole('link', { name: 'Política de Privacidade' }).getAttribute('href')).toBe('/privacidade')
+    })
+
     it('primeiro pagamento: pede CPF/CNPJ e valida antes de chamar a API', async () => {
         billingApi.getBilling.mockResolvedValue({ status: 'pending', hasAccess: false, invoiceUrl: null })
         renderSubscribe()

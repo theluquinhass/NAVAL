@@ -5,6 +5,7 @@ import { createUserClient } from './config/supabase.js'
 import authMiddleware from './middlewares/authMiddleware.js'
 import { requestTiming } from './middlewares/timing.js'
 import { createRateLimit } from './middlewares/rateLimit.js'
+import { createAccessLog } from './middlewares/accessLog.js'
 import { rejectUnknownRoutes } from './middlewares/knownRoutes.js'
 import { findProfileForUser } from './services/barbershopService.js'
 import barbershopRoutes from './routes/barbershopRoutes.js'
@@ -18,6 +19,8 @@ import dashboardRoutes from './routes/dashboardRoutes.js'
 import notificationRoutes from './routes/notificationRoutes.js'
 import billingRoutes, { webhookRouter } from './routes/billingRoutes.js'
 import adminRoutes from './routes/adminRoutes.js'
+import accountRoutes from './routes/accountRoutes.js'
+import legalRoutes, { publicLegalRouter } from './routes/legalRoutes.js'
 import requireSubscription from './middlewares/requireSubscription.js'
 import adminAuthMiddleware from './middlewares/adminAuthMiddleware.js'
 import { getBillingAccess } from './services/billingAccessService.js'
@@ -68,6 +71,12 @@ app.get('/health', (req, res) => {
     return res.status(200).json({ status: 'ok' })
 })
 
+// Access records kept for 6 months (Marco Civil, art. 15). Registered after
+// /health so the container health checks do not fill the log.
+if (process.env.ACCESS_LOG_DIR) {
+    app.use(createAccessLog({ dir: process.env.ACCESS_LOG_DIR }))
+}
+
 // Public and payment endpoints: limit abuse (fake bookings filling the
 // agenda, webhook floods, checkout spam that calls Asaas).
 const MINUTE = 60_000
@@ -77,8 +86,11 @@ app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit
 app.use('/webhooks', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/share', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
+app.use('/account', createRateLimit({ windowMs: MINUTE, max: 10 }))
+app.use('/billing/refund', createRateLimit({ windowMs: MINUTE, max: 10 }))
 
 app.use(publicBookingRoutes)
+app.use(publicLegalRouter)
 app.use(webhookRouter)
 
 // Profile and billing stay reachable for a blocked owner (status and payment).
@@ -110,10 +122,13 @@ app.get('/profile', authMiddleware, async (req, res) => {
 })
 // Unknown URLs answer 404 before authentication (not 401).
 app.use(rejectUnknownRoutes(
-    [billingRoutes, barbershopRoutes, serviceRoutes, schedulingRoutes, customerRoutes, financeRoutes, productRoutes, dashboardRoutes, notificationRoutes],
+    [billingRoutes, accountRoutes, legalRoutes, barbershopRoutes, serviceRoutes, schedulingRoutes, customerRoutes, financeRoutes, productRoutes, dashboardRoutes, notificationRoutes],
     ['admin']
 ))
 app.use(authMiddleware, billingRoutes)
+// Export and account deletion stay reachable for a blocked owner (LGPD, art. 18).
+app.use(authMiddleware, accountRoutes)
+app.use(authMiddleware, legalRoutes)
 app.use(authMiddleware, barbershopRoutes)
 
 // Mounted on /admin only, and before the subscription-gated routers (they are

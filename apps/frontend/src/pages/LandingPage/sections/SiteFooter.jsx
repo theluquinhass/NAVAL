@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { NAV_LINKS } from '../content.js'
+import { PROVIDER, isProviderComplete } from '../../../legal/entity.js'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
@@ -22,6 +23,13 @@ export default function SiteFooter() {
                         ))}
                     </ul>
                 </nav>
+                <nav className="landing-footer__column" aria-labelledby="footer-legal">
+                    <h2 id="footer-legal">Legal</h2>
+                    <ul>
+                        <li><Link to="/termos">Termos de Uso</Link></li>
+                        <li><Link to="/privacidade">Política de Privacidade</Link></li>
+                    </ul>
+                </nav>
                 <nav className="landing-footer__column" aria-labelledby="footer-access">
                     <h2 id="footer-access">Acesso</h2>
                     <ul>
@@ -30,6 +38,13 @@ export default function SiteFooter() {
                     </ul>
                 </nav>
             </div>
+            {/* Supplier identification (Decreto 7.962/2013, art. 2º), shown once filled in legal/entity.js. */}
+            {isProviderComplete(PROVIDER) && (
+                <p className="landing-footer__provider">
+                    NAVAL é fornecido por {PROVIDER.name}, CPF/CNPJ {PROVIDER.document}, {PROVIDER.address}.
+                    Contato: <a href={`mailto:${PROVIDER.email}`}>{PROVIDER.email}</a>
+                </p>
+            )}
             <div className="landing-footer__bottom">
                 <span>© {CURRENT_YEAR} NAVAL. Todos os direitos reservados.</span>
                 <span>Feito para barbearias brasileiras.</span>
