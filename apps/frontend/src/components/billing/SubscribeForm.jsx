@@ -75,6 +75,19 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
                 ))}
             </fieldset>
 
+            {/* Contract summary before paying (Decreto 7.962/2013, art. 4º, I; CDC, art. 54, § 4º). */}
+            <section className="subscribe-summary" aria-labelledby="subscribe-summary-title">
+                <h2 id="subscribe-summary-title">Antes de assinar</h2>
+                <ul>
+                    <li><strong>{SUBSCRIPTION_PRICE_LABEL}</strong>, sem taxa de adesão.</li>
+                    <li><strong>Renova sozinho todo mês</strong> até você cancelar.</li>
+                    <li>Cancele quando quiser em Configurações → Assinatura, sem multa. <strong>O mês já pago não é devolvido</strong>, mas o acesso continua até o fim dele.</li>
+                    <li>Mudou de ideia? Em até <strong>7 dias</strong> da contratação devolvemos o primeiro pagamento inteiro.</li>
+                    <li>Com pagamento atrasado, depois de <strong>7 dias de tolerância</strong> o painel e a página de agendamento ficam bloqueados.</li>
+                </ul>
+                <p>Ao assinar, você concorda com os <a href="/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</a> e com a <a href="/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.</p>
+            </section>
+
             {error && <p className="ui-alert" id="subscribe-error" role="alert"><Icon name="alert" />{error}</p>}
 
             <button className="ui-button ui-button--primary ui-button--block" type="submit" disabled={submitting}>
