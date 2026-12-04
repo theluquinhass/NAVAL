@@ -1,4 +1,4 @@
-import { weekdays, WEEKDAY_INDICES, ALL_DAY_INDICES, dayTotalMinutes, formatDuration } from './scheduleUtils.js'
+import { weekdays, WEEKDAY_INDICES, ALL_DAY_INDICES, dayTotalMinutes, formatDuration, isValidTime } from './scheduleUtils.js'
 
 /**
  * Editor for one weekday: open/closed toggle, its periods and quick copy actions.
@@ -6,6 +6,10 @@ import { weekdays, WEEKDAY_INDICES, ALL_DAY_INDICES, dayTotalMinutes, formatDura
  * addPeriod, removePeriod, copySchedule, closeDay).
  */
 export default function WorkingDayFieldset({ day, error, actions }) {
+    // Missing or malformed times are highlighted one by one; when every time is
+    // well formed the error is about order/overlap, so all fields are marked.
+    const hasFormatIssue = day.periods.some((period) => !isValidTime(period.opens_at) || !isValidTime(period.closes_at))
+    const fieldInvalid = (value) => Boolean(error) && (hasFormatIssue ? !isValidTime(value) : true)
     return (
         <fieldset
             className={`working-hours__day${day.enabled ? ' working-hours__day--open' : ''}`}
@@ -43,9 +47,9 @@ export default function WorkingDayFieldset({ day, error, actions }) {
                                     inputMode="numeric"
                                     autoComplete="off"
                                     maxLength={5}
-                                    placeholder="09:00"
+                                    placeholder="--:--"
                                     aria-label={`${weekdays[day.day_of_week]}, período ${periodIndex + 1}, horário de início`}
-                                    aria-invalid={Boolean(error)}
+                                    aria-invalid={fieldInvalid(period.opens_at)}
                                     aria-describedby={error ? `working-day-${day.day_of_week}-error` : undefined}
                                     value={period.opens_at}
                                     onChange={(event) => actions.updateTime(day.day_of_week, periodIndex, 'opens_at', event.target.value)}
@@ -60,9 +64,9 @@ export default function WorkingDayFieldset({ day, error, actions }) {
                                     inputMode="numeric"
                                     autoComplete="off"
                                     maxLength={5}
-                                    placeholder="12:00"
+                                    placeholder="--:--"
                                     aria-label={`${weekdays[day.day_of_week]}, período ${periodIndex + 1}, horário de término`}
-                                    aria-invalid={Boolean(error)}
+                                    aria-invalid={fieldInvalid(period.closes_at)}
                                     aria-describedby={error ? `working-day-${day.day_of_week}-error` : undefined}
                                     value={period.closes_at}
                                     onChange={(event) => actions.updateTime(day.day_of_week, periodIndex, 'closes_at', event.target.value)}

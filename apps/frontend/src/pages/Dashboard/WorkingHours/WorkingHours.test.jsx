@@ -72,4 +72,42 @@ describe('WorkingHours', () => {
         expect(saveWorkingHours).toHaveBeenLastCalledWith(expect.any(Array), { confirmConflicts: true })
         expect(screen.queryByText('Revise os agendamentos afetados')).toBeNull()
     })
+
+    it('ao abrir um dia, o período já vem preenchido de verdade (09:00–18:00)', async () => {
+        const monday = await renderPage()
+        fireEvent.click(monday)
+
+        expect(screen.getByLabelText('Segunda-feira, período 1, horário de início').value).toBe('09:00')
+        expect(screen.getByLabelText('Segunda-feira, período 1, horário de término').value).toBe('18:00')
+        expect(screen.getByText('9h')).toBeTruthy()
+    })
+
+    it('campo vazio não parece preenchido e o erro aponta só o campo que falta (caso do cliente)', async () => {
+        const monday = await renderPage()
+        fireEvent.click(monday)
+        const opening = screen.getByLabelText('Segunda-feira, período 1, horário de início')
+        const closing = screen.getByLabelText('Segunda-feira, período 1, horário de término')
+        fireEvent.change(opening, { target: { value: '' } })
+        fireEvent.change(closing, { target: { value: '11:00' } })
+
+        expect(opening.getAttribute('placeholder')).toBe('--:--')
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' })) })
+
+        expect(screen.getByText('Preencha o início do período 1 (ex.: 09:00).')).toBeTruthy()
+        expect(opening.getAttribute('aria-invalid')).toBe('true')
+        expect(closing.getAttribute('aria-invalid')).toBe('false')
+        expect(saveWorkingHours).not.toHaveBeenCalled()
+    })
+
+    it('novo período começa vazio e pede início e término', async () => {
+        const monday = await renderPage()
+        fireEvent.click(monday)
+        fireEvent.change(screen.getByLabelText('Segunda-feira, período 1, horário de término'), { target: { value: '12:00' } })
+        fireEvent.click(screen.getAllByRole('button', { name: /Adicionar período/ })[0])
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' })) })
+
+        expect(screen.getByText('Preencha início e término do período 2 (ex.: 14:00 e 18:00).')).toBeTruthy()
+        expect(screen.getByLabelText('Segunda-feira, período 1, horário de início').getAttribute('aria-invalid')).toBe('false')
+        expect(screen.getByLabelText('Segunda-feira, período 2, horário de início').getAttribute('aria-invalid')).toBe('true')
+    })
 })

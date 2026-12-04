@@ -9,8 +9,7 @@ import {
     formatDuration,
     createEmptyWeek,
     mapSavedHours,
-    getScheduleErrors
-} from './scheduleUtils.js'
+    getScheduleErrors, DEFAULT_PERIOD } from './scheduleUtils.js'
 import '../management.css'
 import './workingHours.css'
 
@@ -105,7 +104,7 @@ export default function WorkingHours() {
             if (day.day_of_week !== dayIndex) return day
             const next = { ...day, ...changes }
             if (changes.enabled === true && next.periods.length === 0) {
-                next.periods = [{ opens_at: '', closes_at: '' }]
+                next.periods = [{ ...DEFAULT_PERIOD }]
             }
             return next
         }))

@@ -4,6 +4,30 @@ export const weekdays = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-fei
 export const WEEKDAY_INDICES = [1, 2, 3, 4, 5]
 export const ALL_DAY_INDICES = weekdays.map((_, index) => index)
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+// Opening a closed day starts with a real, editable period (not empty fields
+// whose placeholder could pass for a value).
+export const DEFAULT_PERIOD = { opens_at: '09:00', closes_at: '18:00' }
+
+export function isValidTime(value) {
+    return TIME_PATTERN.test(value)
+}
+
+// Says exactly which field of a period is missing or malformed.
+function periodFieldError(period, index) {
+    const number = index + 1
+    const openingExample = index === 0 ? '09:00' : '14:00'
+    const openOk = isValidTime(period.opens_at)
+    const closeOk = isValidTime(period.closes_at)
+    if (!openOk && !closeOk) {
+        return period.opens_at || period.closes_at
+            ? `Use o formato HH:mm no início e no término do período ${number} (ex.: ${openingExample} e 18:00).`
+            : `Preencha início e término do período ${number} (ex.: ${openingExample} e 18:00).`
+    }
+    const [field, value, example] = openOk ? ['término', period.closes_at, '18:00'] : ['início', period.opens_at, openingExample]
+    return value
+        ? `Use o formato HH:mm no ${field} do período ${number} (ex.: ${example}).`
+        : `Preencha o ${field} do período ${number} (ex.: ${example}).`
+}
 
 export function completeTime(value) {
     const digits = String(value).replace(/\D/g, '').slice(0, 4)
@@ -58,8 +82,8 @@ export function getScheduleErrors(days) {
 
         for (let index = 0; index < day.periods.length; index += 1) {
             const period = day.periods[index]
-            if (!TIME_PATTERN.test(period.opens_at) || !TIME_PATTERN.test(period.closes_at)) {
-                errors[day.day_of_week] = `Preencha início e término do período ${index + 1} no formato HH:mm.`
+            if (!isValidTime(period.opens_at) || !isValidTime(period.closes_at)) {
+                errors[day.day_of_week] = periodFieldError(period, index)
                 break
             }
             if (period.opens_at >= period.closes_at) {
