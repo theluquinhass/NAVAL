@@ -21,12 +21,23 @@ docker run -d --name "$container" \
     -e POSTGRES_DB=naval \
     postgres:16-alpine >/dev/null
 
-for _ in $(seq 1 30); do
-    if docker exec "$container" pg_isready -U postgres -d naval >/dev/null 2>&1; then
+# The official image starts a temporary server to initialize the database and
+# then restarts it: answering pg_isready once is not enough (the tests could
+# hit the restart). Wait for the end of the init, then for a real query.
+ready=false
+for _ in $(seq 1 60); do
+    if docker logs "$container" 2>&1 | grep -q 'PostgreSQL init process complete' \
+        && docker exec "$container" psql -U postgres -d naval -tAc 'select 1' >/dev/null 2>&1; then
+        ready=true
         break
     fi
     sleep 1
 done
+if [ "$ready" != true ]; then
+    echo "O PostgreSQL de teste não ficou pronto em 60 segundos." >&2
+    docker logs "$container" 2>&1 | tail -20 >&2
+    exit 1
+fi
 
 docker cp "$root/supabase/rls_local_shim.sql" "$container:/tmp/shim.sql" >/dev/null
 docker exec "$container" psql -U postgres -d naval \
