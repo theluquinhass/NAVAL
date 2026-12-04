@@ -62,7 +62,7 @@ export default function PaymentForm({ appointments, appointmentsError, onCancel,
         <form className="dashboard-management__panel finance-form" onSubmit={submit}>
             <div className="dashboard-management__panel-heading">
                 <h2>Registrar pagamento</h2>
-                <p>O valor é o que foi efetivamente recebido. Vincular a um agendamento é opcional e não altera o status dele.</p>
+                <p>O valor é o que foi efetivamente recebido. Vincular a um agendamento é opcional e não altera o status dele. A lista mostra só agendamentos ainda sem pagamento.</p>
             </div>
             <label className="dashboard-management__field" htmlFor="payment-amount">Valor recebido (R$)
                 <input id="payment-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0,00 use ponto: 25.50" />

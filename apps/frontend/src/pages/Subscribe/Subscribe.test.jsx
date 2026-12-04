@@ -181,4 +181,13 @@ describe('SubscriptionRoute', () => {
         renderRoute({ status: 'past_due', hasAccess: true })
         expect(screen.getByText('Painel')).toBeTruthy()
     })
+
+    it('teste grátis encerrado tem título e texto próprios', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'trial', hasAccess: false, currentPeriodEnd: '2026-11-01', invoiceUrl: null })
+        renderSubscribe({ billing: { status: 'trial', hasAccess: false } })
+
+        expect(await screen.findByRole('heading', { level: 1, name: 'Seu teste grátis terminou' })).toBeTruthy()
+        expect(screen.getByText(/Assine para continuar usando a agenda online/)).toBeTruthy()
+        expect(screen.queryByText(/Assine de novo/)).toBeNull()
+    })
 })

@@ -24,6 +24,13 @@ function internalError(res, error) {
         return res.status(409).json({ error: 'Esse horário não está mais disponível.', code: message })
     }
     const databaseCode = error.cause?.code ?? error.code
+    // Anti-spam trigger (migration 202612030002): too many future bookings.
+    if (databaseCode === 'PT429') {
+        return res.status(429).json({
+            error: 'Este telefone já tem 3 horários marcados nesta barbearia. Para marcar outro, fale direto com a barbearia.',
+            code: 'BOOKING_LIMIT_REACHED'
+        })
+    }
     if (databaseCode === '22007' || databaseCode === '22023') {
         return res.status(400).json({
             error: 'Os dados informados para o agendamento são inválidos.',
@@ -80,10 +87,15 @@ export async function getAppointmentsController(req, res) {
     }
     const paginationValidation = validatePagination(req.query)
     if (paginationValidation.error) return validationError(res, paginationValidation.error)
+    const { unpaid } = req.query
+    if (unpaid !== undefined && unpaid !== 'true') {
+        return validationError(res, 'Filtro de pagamento inválido. Use unpaid=true.')
+    }
 
     try {
         const result = await listAppointments(
-            req.accessToken, req.user.id, from, to, paginationValidation.pagination, { withCount: true }
+            req.accessToken, req.user.id, from, to, paginationValidation.pagination,
+            { withCount: true, unpaid: unpaid === 'true' }
         )
         const rows = Array.isArray(result) ? result : result?.rows ?? []
         const count = Array.isArray(result) ? result.length : result?.count
@@ -126,8 +138,19 @@ export async function getPublicAvailabilityController(req, res) {
     }
 }
 
+// Honeypot: the public form sends an invisible "website" field that people
+// leave empty and form-filling bots fill in.
+const HONEYPOT_FIELD = 'website'
+
 export async function postPublicAppointmentController(req, res) {
-    const validation = validateAppointmentPayload(req.body, { requireAreaCode: true })
+    const isObject = Boolean(req.body) && typeof req.body === 'object' && !Array.isArray(req.body)
+    const { [HONEYPOT_FIELD]: honeypot, ...body } = isObject ? req.body : {}
+    if (typeof honeypot === 'string' && honeypot.trim()) {
+        console.warn('[scheduling] public booking rejected by honeypot', req.params.slug)
+        return res.status(400).json({ error: 'Não foi possível concluir o agendamento.', code: 'BOOKING_REJECTED' })
+    }
+    // Non-objects go to the validator as they are, so it reports the error.
+    const validation = validateAppointmentPayload(isObject ? body : req.body, { requireAreaCode: true })
     if (validation.error) return validationError(res, validation.error)
 
     try {

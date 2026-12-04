@@ -50,3 +50,22 @@ jobs:
       - run: npm run build
       # Smoke E2E of the public booking flow (mocked API, runner's Google Chrome).
       - run: npm run test:e2e
+
+  rls:
+    name: Banco (RLS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Applies every migration to a throwaway PostgreSQL 16 container and runs
+      # supabase/rls_tests.sql. Never touches a remote Supabase project.
+      - run: supabase/run_rls_tests.sh
+
+  docker:
+    name: Imagens Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Same targets as compose.prod.yaml. VITE_* are public and only embedded
+      # at build time; CI builds without real values.
+      - run: docker build --target prod -t naval-api:ci apps/backend
+      - run: docker build --target prod -t naval-web:ci apps/frontend

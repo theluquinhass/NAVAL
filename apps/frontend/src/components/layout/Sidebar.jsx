@@ -30,7 +30,7 @@ function linkClass(isActive) {
     return `dashboard-sidebar__link${isActive ? ' dashboard-sidebar__link--active' : ''}`
 }
 
-export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLinkRef }) {
+export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLinkRef, agendaBadge = 0 }) {
     const profile = useProfile()
     const { user, signOut } = useAuth() ?? {}
     const navigate = useNavigate()
@@ -79,18 +79,24 @@ export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLi
                     <section className="dashboard-sidebar__group" key={group.title ?? 'main'} aria-label={group.title ?? 'Principal'}>
                         {group.title && <h2 className="dashboard-sidebar__group-title">{group.title}</h2>}
                         <div className="dashboard-sidebar__group-items">
-                            {group.items.map((item, itemIndex) => (
-                                <NavLink
-                                    key={item.to}
-                                    ref={groupIndex === 0 && itemIndex === 0 ? firstLinkRef : undefined}
-                                    to={item.to}
-                                    end
-                                    className={({ isActive }) => linkClass(isActive)}
-                                    onClick={onClose}
-                                >
-                                    <Icon name={item.icon} className="dashboard-sidebar__icon" /><span>{item.label}</span>
-                                </NavLink>
-                            ))}
+                            {group.items.map((item, itemIndex) => {
+                                // New link bookings since the owner last opened the Agenda.
+                                const badge = item.to === '/dashboard/agenda' ? agendaBadge : 0
+                                return (
+                                    <NavLink
+                                        key={item.to}
+                                        ref={groupIndex === 0 && itemIndex === 0 ? firstLinkRef : undefined}
+                                        to={item.to}
+                                        end
+                                        className={({ isActive }) => linkClass(isActive)}
+                                        onClick={onClose}
+                                        aria-label={badge > 0 ? `${item.label}, ${badge} ${badge === 1 ? 'agendamento novo' : 'agendamentos novos'}` : undefined}
+                                    >
+                                        <Icon name={item.icon} className="dashboard-sidebar__icon" /><span>{item.label}</span>
+                                        {badge > 0 && <span className="dashboard-sidebar__badge" aria-hidden="true">{badge > 9 ? '9+' : badge}</span>}
+                                    </NavLink>
+                                )
+                            })}
                         </div>
                     </section>
                 ))}

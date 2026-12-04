@@ -1139,6 +1139,118 @@ select rls_test.expect_blocked('anon appointment insert / telefone > 25',
         from rls_test.ctx c$$,
     null::uuid, '23514');
 
+-- Anti-spam: the public link accepts at most 3 future bookings per phone and
+-- barbershop (any variant of the number counts as the same phone).
+do $$
+begin
+    insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    select 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+           'Spam ' || v.n, v.phone,
+           (c.test_date + interval '6 day' + v.at) at time zone 'America/Fortaleza',
+           (c.test_date + interval '6 day' + v.at + interval '30 minutes') at time zone 'America/Fortaleza',
+           'confirmed'
+      from rls_test.ctx c
+     cross join (values (1, '85 95555-0101', time '09:00'),
+                        (2, '+55 85 95555-0101', time '10:00'),
+                        (3, '085955550101', time '11:00')) as v(n, phone, at);
+    raise notice 'OK anon até 3 agendamentos futuros por telefone';
+end $$;
+select rls_test.expect_blocked('anon 4º agendamento futuro do mesmo telefone',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'aaaaaaaa-0000-4000-8000-000000000001',
+             'cccccccc-0000-4000-8000-000000000001', 'Spam 4', '(85) 95555-0101',
+             (c.test_date + interval '6 day' + time '12:00') at time zone 'America/Fortaleza',
+             (c.test_date + interval '6 day' + time '12:30') at time zone 'America/Fortaleza',
+             'confirmed'
+        from rls_test.ctx c$$,
+    null::uuid, 'PT429');
+
+set local role authenticated;
+do $$
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    -- The owner can still book the same customer from the dashboard.
+    insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    select 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+           'Spam 5', '85 95555-0101',
+           (c.test_date + interval '6 day' + time '16:00') at time zone 'America/Fortaleza',
+           (c.test_date + interval '6 day' + time '16:30') at time zone 'America/Fortaleza',
+           'confirmed'
+      from rls_test.ctx c;
+    raise notice 'OK dono agenda além do limite pelo painel';
+end $$;
+
+-- Booking notifications: who created each appointment (set by the database,
+-- never by the caller) and the owner's notification preferences.
+set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+begin
+    insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status, source)
+    select 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+           'Origem Forjada', '85 94444-0101',
+           (c.test_date + interval '7 day' + time '09:00') at time zone 'America/Fortaleza',
+           (c.test_date + interval '7 day' + time '09:30') at time zone 'America/Fortaleza',
+           'confirmed', 'owner'
+      from rls_test.ctx c;
+end $$;
+
+set local role authenticated;
+do $$
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    update public.appointments set source = 'public' where customer_name = 'Spam 5';
+end $$;
+
+set local role postgres;
+do $$
+declare
+    v_sources text;
+    v_email boolean;
+    v_sound boolean;
+begin
+    select string_agg(customer_name || '=' || source, ', ' order by customer_name) into v_sources
+      from public.appointments
+     where customer_name in ('Spam 1', 'Spam 5', 'Origem Forjada');
+    if v_sources is distinct from 'Origem Forjada=public, Spam 1=public, Spam 5=owner' then
+        raise exception 'FALHOU origem do agendamento: %', v_sources;
+    end if;
+
+    select notify_booking_email, notify_booking_sound into v_email, v_sound
+      from public.barbershops where id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    if v_email is distinct from true or v_sound is distinct from true then
+        raise exception 'FALHOU preferências de aviso padrão: e-mail %, som %', v_email, v_sound;
+    end if;
+    raise notice 'OK origem do agendamento (link=public, painel=owner, não forjável) e avisos ligados por padrão';
+end $$;
+
+set local role authenticated;
+do $$
+declare
+    v_rows integer;
+begin
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    update public.barbershops set notify_booking_email = false
+     where id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    get diagnostics v_rows = row_count;
+    if v_rows <> 0 then
+        raise exception 'FALHOU dono B alterou aviso da barbearia A';
+    end if;
+
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    update public.barbershops set notify_booking_sound = false
+     where id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    get diagnostics v_rows = row_count;
+    if v_rows <> 1 then
+        raise exception 'FALHOU dono A não conseguiu desligar o som';
+    end if;
+    raise notice 'OK preferências de aviso só pelo próprio dono';
+end $$;
+
 set local role postgres;
 do $$
 begin

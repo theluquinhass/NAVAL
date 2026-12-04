@@ -1,5 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
+import { dashboardPageTitle, usePageTitle } from '../../hooks/usePageTitle.js'
+import { useBookingNotifications } from '../../hooks/useBookingNotifications.js'
 import Header from './Header.jsx'
 import Sidebar from './Sidebar.jsx'
 import SubscriptionBanner from '../billing/SubscriptionBanner.jsx'
@@ -12,6 +14,12 @@ function matchesMobileQuery() {
 }
 
 export default function DashboardLayout({ children }) {
+    const { pathname } = useLocation()
+    usePageTitle(dashboardPageTitle(pathname))
+    const { unseen: newBookings, clearUnseen } = useBookingNotifications()
+    const onAgenda = pathname === '/dashboard/agenda'
+    // Opening the Agenda counts the new bookings as seen.
+    useEffect(() => { if (onAgenda && newBookings > 0) clearUnseen() }, [onAgenda, newBookings, clearUnseen])
     const [isMobile, setIsMobile] = useState(matchesMobileQuery)
     const [isSidebarOpen, setIsSidebarOpen] = useState(false)
     const sidebarRef = useRef(null)
@@ -109,6 +117,7 @@ export default function DashboardLayout({ children }) {
                 onClose={() => setIsSidebarOpen(false)}
                 sidebarRef={sidebarRef}
                 firstLinkRef={firstLinkRef}
+                agendaBadge={newBookings}
             />
 
             {mobileNavigationOpen && (

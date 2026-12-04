@@ -32,7 +32,8 @@
 |---|---|---|---|---|
 | Supabase | Todos os de banco e login | [PREENCHER: EUA (us-east-2) ou Brasil (sa-east-1)] | [PREENCHER: cláusulas-padrão da ANPD, se fora do Brasil] | [PREENCHER: link do DPA] |
 | [PREENCHER: servidor] | Tráfego e registros de acesso | [PREENCHER] | [PREENCHER] | [PREENCHER] |
-| [PREENCHER: provedor SMTP] | Nome e e-mail do barbeiro (cadastro, senha, confirmação da assinatura) | [PREENCHER] | [PREENCHER] | [PREENCHER] |
+| Resend | Nome e e-mail do barbeiro (confirmação da assinatura); nome e telefone do cliente, serviço e horário (aviso de novo agendamento) | EUA | [PREENCHER: cláusulas-padrão da ANPD] | [PREENCHER: link do DPA do Resend] |
+| [PREENCHER: e-mail do login] | E-mail do barbeiro (cadastro, senha) | [PREENCHER] | [PREENCHER] | [PREENCHER] |
 | Asaas | Nome, CPF/CNPJ e e-mail do barbeiro | Brasil | Não se aplica | Termos do Asaas |
 
 ## 4. Medidas de segurança (art. 46)

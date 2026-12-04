@@ -7,11 +7,13 @@ import BillingPanel from './BillingPanel.jsx'
 import DataPanel from './DataPanel.jsx'
 import '../management.css'
 import './settings.css'
+import NotificationsPanel from './NotificationsPanel.jsx'
 
 const TABS = [
     { id: 'business', label: 'Meu negócio', path: '/dashboard/settings' },
     { id: 'account', label: 'Conta e segurança', path: '/dashboard/settings?tab=account' },
     { id: 'billing', label: 'Assinatura', path: '/dashboard/settings?tab=billing' },
+    { id: 'notifications', label: 'Notificações', path: '/dashboard/settings?tab=notifications' },
     { id: 'preferences', label: 'Preferências', path: '/dashboard/settings?tab=preferences' },
     { id: 'data', label: 'Seus dados', path: '/dashboard/settings?tab=data' }
 ]
@@ -81,6 +83,7 @@ export default function Settings() {
             <BusinessPanel activeTab={activeTab} />
             <AccountPanel activeTab={activeTab} />
             <BillingPanel activeTab={activeTab} />
+            <NotificationsPanel activeTab={activeTab} />
             <PreferencesPanel activeTab={activeTab} />
             <DataPanel activeTab={activeTab} />
         </main>

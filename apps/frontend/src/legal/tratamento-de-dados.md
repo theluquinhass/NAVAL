@@ -36,7 +36,7 @@ O NAVAL **não** usa esses dados para fins próprios: não vende, não aluga, n�
 |---|---|---|
 | Supabase | Banco de dados e login | [PREENCHER: região do banco de dados; hoje Estados Unidos (Ohio)] |
 | [PREENCHER: provedor do servidor] | Servidor onde o NAVAL roda | [PREENCHER: país] |
-| [PREENCHER: serviço de e-mail] | E-mails de cadastro, de senha e da confirmação da assinatura (só dados do barbeiro, não dos clientes) | [PREENCHER: país] |
+| Resend | Aviso por e-mail ao barbeiro de cada agendamento feito pela página (nome e telefone do cliente, serviço e horário), quando o barbeiro deixa o aviso ligado | Estados Unidos |
 | Asaas | Cobrança da assinatura (só dados do barbeiro, não dos clientes) | Brasil |
 
 Quando um fornecedor guarda dados fora do Brasil, isso é uma transferência internacional de dados. O NAVAL só usa fornecedores que ofereçam as garantias exigidas pela LGPD (arts. 33 a 36) e pela regulamentação da ANPD. [PREENCHER: mecanismo usado com cada fornecedor estrangeiro, por exemplo as cláusulas-padrão contratuais da ANPD]

@@ -92,7 +92,7 @@ test('requires authentication on every finance endpoint', async () => {
     const response = await request('/finance/summary', { token: null })
 
     assert.equal(response.status, 401)
-    assert.deepEqual(await response.json(), { error: 'Acesso negado' })
+    assert.deepEqual(await response.json(), { error: 'Faça login para continuar.', code: 'UNAUTHORIZED' })
     assert.equal(calls.length, 0)
 })
 
@@ -214,6 +214,18 @@ test('returns a JSON 404 for unknown routes', async () => {
     const response = await request('/rota-inexistente')
     assert.equal(response.status, 404)
     assert.deepEqual(await response.json(), { error: 'Rota não encontrada.', code: 'NOT_FOUND' })
+})
+
+test('unknown routes answer 404 even without login (not 401)', async () => {
+    reset()
+    for (const path of ['/rota-inexistente', '/nao-existe/1', '/wp-admin']) {
+        const response = await request(path, { token: null })
+        assert.equal(response.status, 404, path)
+        assert.equal((await response.json()).code, 'NOT_FOUND')
+    }
+    // Known areas still require login first.
+    assert.equal((await request('/finance/qualquer-coisa', { token: null })).status, 401)
+    assert.equal(calls.length, 0)
 })
 
 test('returns a JSON error for malformed JSON bodies', async () => {

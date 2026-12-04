@@ -41,6 +41,7 @@ mock.module('../src/config/supabase.js', {
 
 mock.module('../src/services/schedulingService.js', {
     namedExports: {
+        getPublicBarbershopSummary: async () => ({ name: 'Barbearia', slug: 'barbearia' }),
         createPrivateAppointment: (...args) => {
             serviceCalls.push(args)
             return createAppointmentImplementation(...args)
@@ -167,6 +168,6 @@ test('requires authentication before reaching the private appointment controller
     const response = await postAppointment({ token: null, body: validPayload })
 
     assert.equal(response.status, 401)
-    assert.deepEqual(await response.json(), { error: 'Acesso negado' })
+    assert.deepEqual(await response.json(), { error: 'Faça login para continuar.', code: 'UNAUTHORIZED' })
     assert.equal(serviceCalls.length, 0)
 })

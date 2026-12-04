@@ -6,6 +6,7 @@ import authMiddleware from './middlewares/authMiddleware.js'
 import { requestTiming } from './middlewares/timing.js'
 import { createRateLimit } from './middlewares/rateLimit.js'
 import { createAccessLog } from './middlewares/accessLog.js'
+import { rejectUnknownRoutes } from './middlewares/knownRoutes.js'
 import { findProfileForUser } from './services/barbershopService.js'
 import barbershopRoutes from './routes/barbershopRoutes.js'
 import serviceRoutes from './routes/serviceRoutes.js'
@@ -15,6 +16,7 @@ import customerRoutes from './routes/customerRoutes.js'
 import financeRoutes from './routes/financeRoutes.js'
 import productRoutes from './routes/productRoutes.js'
 import dashboardRoutes from './routes/dashboardRoutes.js'
+import notificationRoutes from './routes/notificationRoutes.js'
 import billingRoutes, { webhookRouter } from './routes/billingRoutes.js'
 import adminRoutes from './routes/adminRoutes.js'
 import accountRoutes from './routes/accountRoutes.js'
@@ -82,6 +84,7 @@ const bookingWriteLimit = createRateLimit({ windowMs: MINUTE, max: 10 })
 const bookingReadLimit = createRateLimit({ windowMs: MINUTE, max: 120 })
 app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit : bookingWriteLimit)(req, res, next))
 app.use('/webhooks', createRateLimit({ windowMs: MINUTE, max: 120 }))
+app.use('/share', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
 app.use('/account', createRateLimit({ windowMs: MINUTE, max: 10 }))
 app.use('/billing/refund', createRateLimit({ windowMs: MINUTE, max: 10 }))
@@ -117,6 +120,11 @@ app.get('/profile', authMiddleware, async (req, res) => {
     })
 
 })
+// Unknown URLs answer 404 before authentication (not 401).
+app.use(rejectUnknownRoutes(
+    [billingRoutes, accountRoutes, legalRoutes, barbershopRoutes, serviceRoutes, schedulingRoutes, customerRoutes, financeRoutes, productRoutes, dashboardRoutes, notificationRoutes],
+    ['admin']
+))
 app.use(authMiddleware, billingRoutes)
 // Export and account deletion stay reachable for a blocked owner (LGPD, art. 18).
 app.use(authMiddleware, accountRoutes)
@@ -135,6 +143,7 @@ app.use(authMiddleware, requireSubscription, customerRoutes)
 app.use(authMiddleware, requireSubscription, financeRoutes)
 app.use(authMiddleware, requireSubscription, productRoutes)
 app.use(authMiddleware, requireSubscription, dashboardRoutes)
+app.use(authMiddleware, requireSubscription, notificationRoutes)
 
 app.use((req, res) => {
     return res.status(404).json({ error: 'Rota não encontrada.', code: 'NOT_FOUND' })

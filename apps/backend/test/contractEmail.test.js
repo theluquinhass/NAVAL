@@ -4,9 +4,19 @@ import assert from 'node:assert/strict'
 const sent = []
 let sendError = null
 
-mock.module('../src/services/mailer.js', {
+let configured = true
+
+mock.module('../src/config/email.js', {
     namedExports: {
-        sendEmail: async (message) => {
+        getEmailConfig: () => (configured ? { apiKey: 're_test', from: 'NAVAL <nao-responda@appnaval.com>' } : null),
+        getAppOrigin: () => 'https://app.naval.test'
+    }
+})
+
+mock.module('../src/services/resendClient.js', {
+    namedExports: {
+        sendEmail: async (config, message) => {
+            assert.equal(config.apiKey, 're_test')
             if (sendError) throw sendError
             sent.push(message)
         }
@@ -21,6 +31,7 @@ after(() => mock.restoreAll())
 beforeEach(() => {
     sent.length = 0
     sendError = null
+    configured = true
 })
 
 const BASE = {
@@ -92,7 +103,7 @@ test('nunca lança: sem cliente, sem e-mail ou com falha no envio só registra n
     try {
         assert.equal(await contractEmail.sendContractConfirmation({ asaas: fakeAsaas(), customerId: null }), false)
         assert.equal(await contractEmail.sendContractConfirmation({ asaas: fakeAsaas({ customer: { name: 'X' } }), customerId: 'cus_1' }), false)
-        sendError = new Error('EMAIL_SEND_FAILED', { cause: new Error('smtp down') })
+        sendError = new Error('RESEND_REQUEST_FAILED', { cause: { status: 500 } })
         assert.equal(await contractEmail.sendContractConfirmation({ asaas: fakeAsaas(), customerId: 'cus_1' }), false)
         const failingAsaas = { getCustomer: async () => { throw new Error('ASAAS_UNAVAILABLE') } }
         assert.equal(await contractEmail.sendContractConfirmation({ asaas: failingAsaas, customerId: 'cus_1' }), false)
@@ -101,4 +112,13 @@ test('nunca lança: sem cliente, sem e-mail ou com falha no envio só registra n
     }
     assert.equal(sent.length, 0)
     assert.equal(logged.length, 3)
+})
+
+test('sem RESEND_API_KEY não envia nem consulta o Asaas', async () => {
+    configured = false
+    let asked = false
+    const asaas = { getCustomer: async () => { asked = true; return { email: 'x@y.test' } } }
+    assert.equal(await contractEmail.sendContractConfirmation({ asaas, customerId: 'cus_1' }), false)
+    assert.equal(asked, false)
+    assert.equal(sent.length, 0)
 })

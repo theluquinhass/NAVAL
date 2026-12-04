@@ -12,13 +12,13 @@ vi.mock('../../lib/supabase.js', () => ({
 const { supabase } = await import('../../lib/supabase.js')
 const { default: Sidebar } = await import('./Sidebar.jsx')
 
-function renderSidebar(user, { signOut = vi.fn().mockResolvedValue({ error: null }), onClose = () => {} } = {}) {
+function renderSidebar(user, { signOut = vi.fn().mockResolvedValue({ error: null }), onClose = () => {}, agendaBadge = 0 } = {}) {
     render(
         <AuthContext.Provider value={{ user, signOut }}>
             <ProfileContext.Provider value={{ profile: { name: 'Barbearia do Zé', slug: 'ze' } }}>
                 <MemoryRouter initialEntries={['/dashboard']}>
                     <Routes>
-                        <Route path='/dashboard' element={<Sidebar isMobile={false} isOpen={false} onClose={onClose} />} />
+                        <Route path='/dashboard' element={<Sidebar isMobile={false} isOpen={false} onClose={onClose} agendaBadge={agendaBadge} />} />
                         <Route path='/login' element={<p>Tela de login</p>} />
                     </Routes>
                 </MemoryRouter>
@@ -76,5 +76,17 @@ describe('Sidebar', () => {
         expect(link.getAttribute('target')).toBe('_blank')
         expect(link.getAttribute('rel')).toBe('noopener noreferrer')
         expect(link.textContent).toBe('Suporte')
+    })
+
+    it('mostra quantos agendamentos novos chegaram no item Agenda', () => {
+        renderSidebar({ id: 'u1', app_metadata: {} }, { agendaBadge: 2 })
+        const agenda = screen.getByRole('link', { name: /Agenda/ })
+        expect(agenda.textContent).toContain('2')
+        expect(agenda.getAttribute('aria-label')).toBe('Agenda, 2 agendamentos novos')
+    })
+
+    it('sem agendamento novo não mostra contador', () => {
+        renderSidebar({ id: 'u1', app_metadata: {} })
+        expect(screen.getByRole('link', { name: 'Agenda' }).getAttribute('aria-label')).toBeNull()
     })
 })

@@ -1,7 +1,8 @@
 import { getAppOrigin } from '../config/billing.js'
 import { LEGAL_DOCUMENT_VERSIONS } from '../config/legal.js'
 import { GRACE_DAYS, SUBSCRIPTION_PRICE, firstPaymentRefund } from './billingRules.js'
-import { sendEmail } from './mailer.js'
+import { getEmailConfig } from '../config/email.js'
+import { sendEmail } from './resendClient.js'
 
 // Immediate confirmation of the contract (Decreto 7.962/2013, art. 4º, III)
 // with the summary and the terms the owner can keep (art. 4º, IV).
@@ -116,7 +117,8 @@ ${documents.map(([label, url, version]) => `<li><a href="${escapeHtml(url)}" sty
  */
 export async function sendContractConfirmation({ asaas, customerId, billingType, nextChargeOn, now = new Date() }) {
     try {
-        if (!customerId) return false
+        const config = getEmailConfig()
+        if (!config || !customerId) return false
         const customer = await asaas.getCustomer(customerId)
         if (!customer?.email) {
             console.error('[contract-email] cliente do Asaas sem e-mail', customerId)
@@ -134,7 +136,7 @@ export async function sendContractConfirmation({ asaas, customerId, billingType,
             appOrigin: getAppOrigin(),
             versions: LEGAL_DOCUMENT_VERSIONS
         })
-        await sendEmail({ to: customer.email, ...email })
+        await sendEmail(config, { to: customer.email, ...email })
         return true
     } catch (error) {
         console.error(`[contract-email] ${error.message}`, error.cause?.message ?? error.cause?.status ?? '')

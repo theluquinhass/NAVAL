@@ -7,6 +7,7 @@ import { getAuthErrorMessage } from '../../utils/authErrors.js'
 import { FORGOT_PASSWORD_PATH } from '../../routes/authPaths.js'
 import AuthCardBrand from './AuthCardBrand.jsx'
 import '../../styles/auth.css'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 const MIN_PASSWORD_LENGTH = 8
 const MISMATCH_MESSAGE = 'As senhas não conferem. Digite a mesma senha nos dois campos.'
@@ -15,6 +16,7 @@ const MISMATCH_MESSAGE = 'As senhas não conferem. Digite a mesma senha nos dois
 // recovery session (Supabase reads it from the URL); here they choose the new
 // password. Without that session the link was invalid, expired or reused.
 export default function ResetPassword() {
+    usePageTitle('Nova senha')
     const { user } = useAuth()
     const navigate = useNavigate()
     const [password, setPassword] = useState('')

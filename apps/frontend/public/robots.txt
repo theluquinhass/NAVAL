@@ -1,0 +1,12 @@
+# NAVAL — appnaval.com
+User-agent: *
+Allow: /
+Allow: /book/
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /assinatura
+Disallow: /setup
+Disallow: /redefinir-senha
+Disallow: /api/
+
+Sitemap: https://appnaval.com/sitemap.xml

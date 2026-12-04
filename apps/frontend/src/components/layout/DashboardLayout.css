@@ -134,6 +134,21 @@
   color: var(--color-rail-foreground);
 }
 
+/* Count of new link bookings on the Agenda item. */
+.dashboard-sidebar__badge {
+  display: inline-grid;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  margin-inline-start: auto;
+  place-items: center;
+  padding-inline: 0.35rem;
+  border-radius: var(--radius-full);
+  background: var(--color-rail-accent);
+  color: #1A1815;
+  font-size: 0.7rem;
+  font-weight: var(--font-weight-semibold);
+}
+
 /* "Sair da conta" is a button styled like the other menu items. */
 .dashboard-sidebar__signout {
   width: 100%;

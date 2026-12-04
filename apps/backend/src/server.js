@@ -1,7 +1,7 @@
 import app from './app.js'
 import { missingBillingConfig } from './config/billing.js'
 import { pruneAccessLogs } from './middlewares/accessLog.js'
-import { isEmailConfigured } from './config/email.js'
+import { getEmailConfig } from './config/email.js'
 
 const port = Number(process.env.PORT) || 3000
 const SHUTDOWN_TIMEOUT_MS = 8_000
@@ -11,8 +11,8 @@ if (missingBilling.length > 0) {
     console.warn(`[startup] cobrança incompleta: confira ${missingBilling.join(', ')} (sem isso barbearias novas não conseguem assinar)`)
 }
 
-if (process.env.NODE_ENV === 'production' && !isEmailConfigured()) {
-    console.warn('[startup] e-mail não configurado (SMTP_HOST, EMAIL_FROM): a confirmação da assinatura não será enviada')
+if (process.env.NODE_ENV === 'production' && !getEmailConfig()) {
+    console.warn('[startup] RESEND_API_KEY vazio: a confirmação da assinatura e os avisos de agendamento por e-mail não serão enviados')
 }
 
 const accessLogDir = process.env.ACCESS_LOG_DIR

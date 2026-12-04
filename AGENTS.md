@@ -93,6 +93,7 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 - Dinheiro: entra como string/número com até 2 casas (`validateMoney`), cálculos em centavos (`toCents`/`fromCents`/`sumCents` em `services/money.js`).
 - Novas rotas autenticadas: registre em `app.js` com `authMiddleware` antes do handler 404. Rotas do painel também passam por `requireSubscription` (402 `SUBSCRIPTION_REQUIRED` sem assinatura); `/profile` e `/billing*` ficam fora para o dono bloqueado conseguir pagar. O banco aplica a mesma regra (migration `202611300001`): RPCs sem assinatura lançam SQLSTATE `PT402`, que os controllers traduzem com `isSubscriptionRequiredError`/`respondSubscriptionRequired` de `middlewares/requireSubscription.js`. O `/admin` é montado antes dos routers com assinatura.
 - Rotas públicas e de pagamento têm limite de requisições por IP (`middlewares/rateLimit.js`, montado em `app.js`; 429 `RATE_LIMITED`).
+- Agendamento público: exige DDD, tem honeypot (`website`, 400 `BOOKING_REJECTED`) e no máximo 3 agendamentos futuros por telefone e barbearia (trigger da migration `202612030002`, SQLSTATE `PT429` → 429 `BOOKING_LIMIT_REACHED`). URLs desconhecidas respondem 404 antes da autenticação (`middlewares/knownRoutes.js`).
 
 **Frontend**
 - React 19 com componentes de função e hooks; react-router-dom 7; CSS próprio por página (sem Tailwind, sem biblioteca de UI).
@@ -120,7 +121,9 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
   - **Exceções documentadas (decisão do dono do projeto):** `SUPABASE_SERVICE_ROLE_KEY` é lida só por `apps/backend/src/config/supabaseAdmin.js` e esse cliente só pode ser importado pelos dois módulos abaixo. Não importe `supabaseAdmin.js` em nenhum outro lugar nem o use para dados de tenant.
     1. `src/services/billingStore.js` — grava apenas `billing_subscriptions` e `billing_events` (webhook do Asaas, checkout e cancelamento).
     2. `src/services/adminStore.js` — lê `barbershops`, `billing_subscriptions` e `billing_events` para o painel admin; só grava overrides do admin em `billing_subscriptions` (status e teste grátis `trial`, que libera o acesso até `current_period_end`) e o evento de auditoria em `billing_events` (com `barbershop_id`); nunca grava dados de tenant.
-  - Segredos do Asaas (`ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`) ficam só no `.env` do backend.
+    3. `src/services/notificationStore.js` — só lê o e-mail do dono, o nome da barbearia e `notify_booking_email` para o aviso de agendamento novo (o agendamento público roda como `anon`); nunca grava.
+  - Segredos do Asaas (`ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`) e do Resend (`RESEND_API_KEY`) ficam só no `.env` do backend.
+- Avisos de agendamento novo: `appointments.source` (`public`/`owner`, definido por trigger da migration `202612040001`), painel consulta `GET /notifications/bookings?since=` a cada 30 s (`hooks/useBookingNotifications.js`) e o backend envia e-mail em segundo plano (`services/bookingNotifier.js`), sem nunca atrasar ou derrubar o agendamento.
 - **Nunca** aplique migrations em um projeto Supabase remoto (`supabase db push`, SQL Editor etc.). Crie a migration em `supabase/migrations/` com o próximo prefixo e valide localmente com `run_rls_tests.sh`; a aplicação remota é decisão humana. `verify_migrations.sql` é somente leitura.
 - Migrations já existentes não devem ser editadas; corrija com uma nova migration.
 - **Nunca** leia, imprima ou commite `apps/backend/.env` / `apps/frontend/.env` (o `.gitignore` já os exclui; só `.env.example` é versionado).

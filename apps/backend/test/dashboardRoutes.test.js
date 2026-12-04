@@ -50,6 +50,7 @@ const unavailable = () => Promise.reject(new Error('not used in this test'))
 
 mock.module('../src/services/schedulingService.js', {
     namedExports: {
+        getPublicBarbershopSummary: async () => ({ name: 'Barbearia', slug: 'barbearia' }),
         createPrivateAppointment: unavailable,
         createPublicAppointment: unavailable,
         getPublicBookingData: unavailable,

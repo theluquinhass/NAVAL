@@ -126,8 +126,8 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
    select indexname from pg_indexes where tablename = 'barbershops' and indexname = 'barbershops_slug_key';
    ```
 4. **(humano)** Aplique, em ordem, as migrations pendentes de `supabase/migrations/`. As últimas são:
-   `202611290001` → `0002` → `0003` → `0004` → `0005` → `0006` → `0007` → `202611300001` → `202612010001` → `202612020001` → `202612030001` → `0002` → `0003` → `0004`.
-   As quatro últimas (`202612030001` a `0004`) trazem a recusa de avisos registrada, a exclusão de cliente, a exportação, a exclusão de conta e o aceite dos Termos (ver `docs/compliance/diagnostico.md`).
+   `202611290001` → `0002` → `0003` → `0004` → `0005` → `0006` → `0007` → `202611300001` → `202612010001` → `202612020001` → `202612030001` → `0002` → `202612040001` → `0002` → `0003` → `0004`.
+   As três últimas (`202612040002` a `0004`) trazem a recusa de avisos registrada, a exclusão de cliente, a exportação, a exclusão de conta e o aceite dos Termos (ver `docs/compliance/diagnostico.md`).
    **Antes de liberar a exclusão de conta em produção**, teste num projeto de homologação: ela apaga o usuário em `auth.users` com uma função `security definer`, e o teste local usa um `auth` simplificado.
 5. Rode o `verify_migrations.sql` de novo: tudo deve aparecer `APLICADA`.
 6. Localmente, antes de aplicar, a suíte `supabase/run_rls_tests.sh` deve terminar em `TODOS OS TESTES DE RLS PASSARAM`.
@@ -153,7 +153,7 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
 | `ASAAS_BASE_URL` | `https://api.asaas.com/v3` (vazio = sandbox, e a API avisa na subida) |
 | `ASAAS_WEBHOOK_TOKEN` | 32 a 255 caracteres, ex.: `openssl rand -hex 32` |
 | `API_PUBLIC_URL` | `https://<domínio>/api` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `EMAIL_REPLY_TO` | SMTP do provedor de e-mail (o mesmo do Supabase Auth serve). Envia a confirmação da assinatura; sem eles, a API avisa na subida e não envia |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Chave do Resend (permissão de envio, domínio verificado) e remetente. Envia a confirmação da assinatura e o aviso de novo agendamento ao dono; sem a chave, a API avisa na subida e não envia |
 
 `apps/frontend/.env`: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (públicas; nada de segredo em `VITE_*`). O `VITE_API_URL` já é `/api` no build de produção.
 

@@ -6,6 +6,7 @@ import PageHeader from '../../../components/ui/PageHeader.jsx'
 import EmptyState from '../../../components/ui/EmptyState.jsx'
 import { useConfirm, useToast } from '../../../components/ui/feedbackContext.js'
 import { useProfile } from '../../../hooks/useProfile.js'
+import { NEW_BOOKING_EVENT } from '../../../hooks/useBookingNotifications.js'
 import { getAppointments, updateAppointmentStatus } from '../../../services/schedulingApi.js'
 import { appointmentConfirmationMessage, appointmentEvent, brWhatsappNumber, googleCalendarUrl } from '../../../utils/calendarEvent.js'
 import { fortalezaToday, getErrorMessage } from '../../../utils/dashboard.js'
@@ -251,6 +252,13 @@ export default function Agenda() {
             .finally(() => { if (active) setLoading(false) })
         return () => { active = false }
     }, [selectedDate, view, refreshKey])
+
+    // A booking arrived through the public link (dashboard polling): reload.
+    useEffect(() => {
+        function onNewBooking() { setRefreshKey((current) => current + 1) }
+        window.addEventListener(NEW_BOOKING_EVENT, onNewBooking)
+        return () => window.removeEventListener(NEW_BOOKING_EVENT, onNewBooking)
+    }, [])
 
     const closeModal = useCallback(() => setModalOpen(false), [])
 

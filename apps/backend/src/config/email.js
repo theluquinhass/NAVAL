@@ -1,20 +1,16 @@
 import 'dotenv/config'
+import { getAppOrigin } from './billing.js'
 
-// Outgoing e-mail through any SMTP provider. Secrets live only in apps/backend/.env.
-export function getEmailConfig(env = process.env) {
-    const port = Number(env.SMTP_PORT) || 587
-    return {
-        host: (env.SMTP_HOST || '').trim(),
-        port,
-        // 465 is implicit TLS; 587 upgrades with STARTTLS.
-        secure: env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : port === 465,
-        user: env.SMTP_USER || '',
-        pass: env.SMTP_PASS || '',
-        from: (env.EMAIL_FROM || '').trim(),
-        replyTo: (env.EMAIL_REPLY_TO || '').trim() || null
-    }
-}
+export { getAppOrigin }
 
-export function isEmailConfigured(config = getEmailConfig()) {
-    return Boolean(config.host && config.from)
+const DEFAULT_FROM = 'NAVAL <nao-responda@appnaval.com>'
+
+/**
+ * Resend settings for transactional e-mails sent by the API (new-booking
+ * notices). null when RESEND_API_KEY is missing: e-mails are simply skipped.
+ */
+export function getEmailConfig() {
+    const apiKey = (process.env.RESEND_API_KEY || '').trim()
+    if (!apiKey) return null
+    return { apiKey, from: (process.env.EMAIL_FROM || '').trim() || DEFAULT_FROM }
 }

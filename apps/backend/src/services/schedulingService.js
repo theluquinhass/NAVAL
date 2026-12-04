@@ -2,6 +2,8 @@ import { createPublicClient, createUserClient } from '../config/supabase.js'
 import { getBarbershopIdForAuthenticatedUser, getBarbershopIdForUser } from './barbershopService.js'
 import { isWithinWorkingHours, weekdayIndexForDate } from './workingHoursRules.js'
 import { DEFAULT_PAGINATION } from '../validation/shared.js'
+import { unpaidAppointments } from './paymentBalance.js'
+import { notifyNewPublicBooking } from './bookingNotifier.js'
 
 const HOURS_TABLE = 'barbershop_working_hours'
 const APPOINTMENTS_TABLE = 'appointments'
@@ -85,6 +87,12 @@ async function getPublicBarbershop(slug) {
     return data[0]
 }
 
+/** Name and slug of a barbershop's public page (for link previews). */
+export async function getPublicBarbershopSummary(slug) {
+    const barbershop = await getPublicBarbershop(slug)
+    return { name: barbershop.name, slug: barbershop.slug ?? slug }
+}
+
 export async function getPublicBookingData(slug, date, serviceId) {
     const supabase = createPublicClient()
     const barbershop = await getPublicBarbershop(slug)
@@ -130,7 +138,7 @@ export async function createPublicAppointment(slug, payload) {
     if (barbershop.booking_enabled === false) throw new Error('BOOKING_DISABLED')
     const { data: service, error: serviceError } = await supabase
         .from('services')
-        .select('id, duration')
+        .select('id, name, duration')
         .eq('id', payload.serviceId)
         .eq('profile_id', barbershop.id)
         .maybeSingle()
@@ -160,6 +168,14 @@ export async function createPublicAppointment(slug, payload) {
     })
     if (error?.code === '23P01') throw new Error('SLOT_TAKEN')
     if (error) throw new Error('APPOINTMENT_CREATE_FAILED', { cause: error })
+    // Background e-mail to the owner; never delays or fails the booking.
+    void notifyNewPublicBooking({
+        barbershopId: barbershop.id,
+        customerName: payload.customerName.trim(),
+        customerPhone: payload.customerPhone.trim(),
+        serviceName: service.name,
+        startsAt: startsAt.toISOString()
+    })
     return { starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), status: 'confirmed' }
 }
 
@@ -208,16 +224,30 @@ export async function createPrivateAppointment(supabase, userId, payload) {
     return data
 }
 
+const APPOINTMENT_LIST_COLUMNS = 'id, customer_name, customer_phone, starts_at, ends_at, status, service:services(id, name, price, duration)'
+
+/**
+ * Appointments in [from, to). options.unpaid: only confirmed ones with no net
+ * payment yet (Finance > "Registrar pagamento" picks from these).
+ */
 export async function listAppointments(token, userId, from, to, pagination = DEFAULT_PAGINATION, options = {}) {
     const profileId = await getBarbershopIdForUser(token, userId)
-    const { data, error, count } = await createUserClient(token)
+    const columns = options.unpaid
+        ? `${APPOINTMENT_LIST_COLUMNS}, payments(amount, refunds:payment_refunds(amount))`
+        : APPOINTMENT_LIST_COLUMNS
+    let query = createUserClient(token)
         .from(APPOINTMENTS_TABLE)
-        .select('id, customer_name, customer_phone, starts_at, ends_at, status, service:services(id, name, price, duration)', { count: 'exact' })
+        .select(columns, { count: 'exact' })
         .eq('profile_id', profileId)
         .gte('starts_at', from)
         .lt('starts_at', to)
+    if (options.unpaid) query = query.eq('status', 'confirmed')
+    const { data, error, count } = await query
         .order('starts_at')
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
     if (error) throw new Error('APPOINTMENTS_READ_FAILED', { cause: error })
-    return options.withCount ? { rows: data ?? [], count } : data
+    const rows = options.unpaid ? unpaidAppointments(data) : data ?? []
+    if (!options.withCount) return rows
+    // With the payment filter the total is what this page returns.
+    return { rows, count: options.unpaid ? rows.length : count }
 }

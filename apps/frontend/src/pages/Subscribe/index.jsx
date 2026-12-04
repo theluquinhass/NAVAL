@@ -8,12 +8,14 @@ import { getBilling } from '../../services/billingApi.js'
 import { billingSummary, safePaymentUrl } from '../../utils/billing.js'
 import './subscribe.css'
 import DataRights from '../../components/account/DataRights.jsx'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 export const POLL_INTERVAL_MS = 5_000
 
 // Where owners without access land: first payment, late payment past the
 // grace period or a finished cancellation. Polls until the payment confirms.
 export default function Subscribe() {
+    usePageTitle('Assinatura')
     const billing = useBilling()
     const refreshProfile = useRefreshProfile()
     const { signOut } = useAuth()
@@ -88,20 +90,26 @@ export default function Subscribe() {
         setChangingMethod(true)
     }
 
-    const isFirstPayment = (details ?? billing)?.status === 'pending'
+    const status = (details ?? billing)?.status
+    const isFirstPayment = status === 'pending'
+    const trialEnded = status === 'trial'
     const summary = billingSummary(details ?? billing)
+    const heading = isFirstPayment ? 'Assine o NAVAL para começar'
+        : trialEnded ? 'Seu teste grátis terminou'
+            : 'Seu painel está bloqueado'
+    const intro = isFirstPayment
+        ? 'Agenda online, clientes, aviso de retorno e financeiro por R$ 35,00 por mês. Sem fidelidade: cancele quando quiser.'
+        : trialEnded
+            ? 'Assine para continuar usando a agenda online, os clientes e o financeiro por R$ 35,00 por mês. Enquanto isso, sua página de agendamento não recebe horários.'
+            : `${summary.detail} Enquanto isso, sua página de agendamento também não recebe horários. ${waiting ? 'Pague a cobrança em aberto' : 'Assine de novo'} para liberar tudo.`
 
     return (
         <main className="subscribe-page">
             <section className="subscribe-card" aria-labelledby="subscribe-title">
                 <span className="subscribe-card__brand"><span aria-hidden="true">N</span>NAVAL</span>
                 <div className="subscribe-card__heading">
-                    <h1 id="subscribe-title">{isFirstPayment ? 'Assine o NAVAL para começar' : 'Seu painel está bloqueado'}</h1>
-                    <p className="subscribe-card__intro">
-                        {isFirstPayment
-                            ? 'Agenda online, clientes, aviso de retorno e financeiro por R$ 35,00 por mês. Sem fidelidade: cancele quando quiser.'
-                            : `${summary.detail} Enquanto isso, sua página de agendamento também não recebe horários. ${waiting ? 'Pague a cobrança em aberto' : 'Assine de novo'} para liberar tudo.`}
-                    </p>
+                    <h1 id="subscribe-title">{heading}</h1>
+                    <p className="subscribe-card__intro">{intro}</p>
                 </div>
 
                 {waiting ? (

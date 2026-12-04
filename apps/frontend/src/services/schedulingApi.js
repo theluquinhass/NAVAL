@@ -8,8 +8,10 @@ export async function saveWorkingHours(workingHours, options = {}) {
     return (await api.put('/working-hours', { workingHours, confirmConflicts: options.confirmConflicts === true })).data.workingHours
 }
 
-export async function getAppointments(from, to) {
-    return (await api.get('/appointments', { params: { from, to } })).data.appointments
+// options.unpaid: only confirmed appointments with no payment yet (Finance).
+export async function getAppointments(from, to, { unpaid = false } = {}) {
+    const params = unpaid ? { from, to, unpaid: 'true' } : { from, to }
+    return (await api.get('/appointments', { params })).data.appointments
 }
 
 export async function createPrivateAppointment(payload) {
