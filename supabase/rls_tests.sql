@@ -1275,6 +1275,44 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- Legal acceptances: own rows only, append-only, server clock.
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+do $$
+declare v_at timestamptz;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    insert into public.legal_acceptances (user_id, document, version, ip)
+    values ('11111111-1111-4111-8111-111111111111', 'terms', '2026-12-15', '203.0.113.7')
+    returning accepted_at into v_at;
+    if v_at is null then
+        raise exception 'FALHOU aceite sem data do servidor';
+    end if;
+    raise notice 'OK dono registra o próprio aceite';
+end $$;
+
+select rls_test.expect_visible('legal_acceptances / owner B', 'public.legal_acceptances',
+    '22222222-2222-4222-8222-222222222222', 0);
+
+select rls_test.expect_blocked('legal_acceptances / aceite em nome de outro',
+    $$insert into public.legal_acceptances (user_id, document, version)
+      values ('11111111-1111-4111-8111-111111111111', 'terms', '2026-12-15-b')$$,
+    '22222222-2222-4222-8222-222222222222');
+
+select rls_test.expect_blocked('legal_acceptances / data forjada (sem grant de coluna)',
+    $$insert into public.legal_acceptances (user_id, document, version, accepted_at)
+      values ('11111111-1111-4111-8111-111111111111', 'privacy', '2026-12-15', '2020-01-01')$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked('legal_acceptances update / append-only',
+    $$update public.legal_acceptances set version = 'outra'$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked('legal_acceptances delete / append-only',
+    $$delete from public.legal_acceptances$$,
+    '11111111-1111-4111-8111-111111111111');
+
+-- ---------------------------------------------------------------------------
 -- Data subject rights: erase a customer, export and delete the account.
 -- ---------------------------------------------------------------------------
 set local role anon;

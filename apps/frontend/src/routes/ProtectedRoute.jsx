@@ -1,5 +1,6 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
+import LegalGate from "../components/legal/LegalGate.jsx";
 
 const ProtectedRoute = ({ children }) => {
     const { user, loading} = useAuth()
@@ -11,7 +12,7 @@ const ProtectedRoute = ({ children }) => {
     if (!user) {
         return <Navigate to="/login" replace />
     }
-    return <>{children}</>
+    return <LegalGate userId={user.id}>{children}</LegalGate>
 }
 
 export default ProtectedRoute

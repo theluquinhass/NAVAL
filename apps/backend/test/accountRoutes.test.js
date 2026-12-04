@@ -131,3 +131,22 @@ test('DELETE /account responde 500 se o banco falhar', async () => {
         console.error = originalError
     }
 })
+
+test('GET /legal/versions é público e, sem documento publicado, não exige aceite', async () => {
+    const response = await fetch(`${baseUrl}/legal/versions`)
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { versions: {} })
+})
+
+test('GET /legal/acceptances exige login e, sem documento publicado, não tem pendências', async () => {
+    assert.equal((await request('GET', '/legal/acceptances', undefined, 'bad')).status, 401)
+    const response = await request('GET', '/legal/acceptances')
+    assert.equal(response.status, 200)
+    assert.deepEqual(response.body, { required: {}, pending: [] })
+})
+
+test('POST /legal/acceptances recusa documento não publicado', async () => {
+    const response = await request('POST', '/legal/acceptances', { acceptances: { terms: '2026-12-15' } })
+    assert.equal(response.status, 400)
+    assert.equal(response.body.code, 'VALIDATION_ERROR')
+})

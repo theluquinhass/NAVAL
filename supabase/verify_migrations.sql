@@ -420,7 +420,11 @@ markers as (
         and (select count(*) from functions_
               where proname = 'finance_protect_stock_expenses'
                 and def ilike '%erasing_barbershop%') = 1
-            as m202612030003
+            as m202612030003,
+
+        -- 202612030004_legal_acceptances.sql
+        (select count(*) from tables_ where relname = 'legal_acceptances') = 1
+            as m202612030004
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -454,7 +458,8 @@ expected(version, file_name, applied) as (
         ('202612020001', '202612020001_billing_trial.sql', (select m202612020001 from markers)),
         ('202612030001', '202612030001_canonical_br_phone.sql', (select m202612030001 from markers)),
         ('202612030002', '202612030002_reminder_opt_out_log.sql', (select m202612030002 from markers)),
-        ('202612030003', '202612030003_data_subject_rights.sql', (select m202612030003 from markers))
+        ('202612030003', '202612030003_data_subject_rights.sql', (select m202612030003 from markers)),
+        ('202612030004', '202612030004_legal_acceptances.sql', (select m202612030004 from markers))
     ) as v(version, file_name, applied)
 )
 select
