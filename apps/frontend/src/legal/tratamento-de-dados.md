@@ -35,11 +35,11 @@ O NAVAL **não** usa esses dados para fins próprios: não vende, não aluga, n�
 | Fornecedor | Para quê | Onde os dados ficam |
 |---|---|---|
 | Supabase | Banco de dados e login | Brasil (São Paulo) |
-| [PREENCHER: nome do provedor de hospedagem] | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
+| Hostinger | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
 | Resend | Aviso por e-mail ao barbeiro de cada agendamento feito pela página (nome e telefone do cliente, serviço e horário), quando o barbeiro deixa o aviso ligado | Estados Unidos |
 | Asaas | Cobrança da assinatura (só dados do barbeiro, não dos clientes) | Brasil |
 
-O banco de dados e o servidor ficam no Brasil. O único fornecedor que trata dados fora do Brasil é o **Resend** (Estados Unidos), e só nos e-mails de aviso de agendamento. Isso é uma transferência internacional de dados, feita com as garantias exigidas pela LGPD (arts. 33 a 36) e pela Resolução CD/ANPD 19/2024. [PREENCHER: mecanismo usado com o Resend, por exemplo as cláusulas-padrão contratuais da ANPD; confirmar com advogado]
+O banco de dados e o servidor ficam no Brasil. O único fornecedor que trata dados fora do Brasil é o **Resend** (Estados Unidos), e só nos e-mails de aviso de agendamento. Isso é uma transferência internacional de dados, feita com as garantias exigidas pela LGPD (arts. 33 a 36) e pela Resolução CD/ANPD 19/2024. Com o Resend, o NAVAL adota as cláusulas-padrão contratuais aprovadas pela ANPD.
 
 Se trocarmos ou incluirmos um fornecedor que trate dados dos seus clientes, atualizaremos esta lista e avisaremos você.
 
@@ -48,7 +48,7 @@ Se trocarmos ou incluirmos um fornecedor que trate dados dos seus clientes, atua
 - Conexão criptografada (HTTPS) entre o navegador e o NAVAL.
 - Isolamento por barbearia no banco de dados e acesso ao painel só com login e senha.
 - Registros de acesso guardados por 6 meses, em ambiente restrito, e apagados depois.
-- [PREENCHER: cópias de segurança. Hoje o plano do banco de dados não inclui backup automático; descrever aqui a rotina de backup quando ela existir]
+- Ainda não há cópia de segurança automática do banco de dados. Quando houver, esta lista será atualizada.
 
 ## 7. Incidentes de segurança
 

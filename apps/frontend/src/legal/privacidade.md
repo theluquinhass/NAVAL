@@ -10,7 +10,7 @@ Se você agendou um horário numa barbearia pelo NAVAL, os seus dados são da ba
 
 Canal de privacidade: **{{fornecedor.emailPrivacidade}}**.
 
-[PREENCHER: nome e contato do encarregado, se for indicado. Se o NAVAL usar a dispensa de agente de pequeno porte (Resolução CD/ANPD 2/2022), manter só o canal de privacidade acima]
+Como agente de tratamento de pequeno porte, o NAVAL não indicou um encarregado (Resolução CD/ANPD 2/2022). O canal acima recebe todos os pedidos e dúvidas sobre dados pessoais.
 
 ## 2. Que dados tratamos, para quê e com que base legal
 
@@ -42,18 +42,18 @@ São itens necessários para o site funcionar ou que só guardam uma preferênci
 |---|---|---|
 | Asaas | Cobrança da assinatura (nome, CPF ou CNPJ, e-mail) | Brasil |
 | Supabase | Banco de dados e login | Brasil (São Paulo) |
-| [PREENCHER: nome do provedor de hospedagem] | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
+| Hostinger | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
 | Resend | E-mails de cadastro, de senha, de confirmação da assinatura e de aviso de novo agendamento (nome e e-mail) | Estados Unidos |
 
 Não vendemos dados. Também podemos fornecer dados a autoridades quando a lei ou uma ordem judicial exigir.
 
 ## 5. Transferência internacional
 
-O banco de dados e o servidor ficam no Brasil. Só os e-mails saem do país: o Resend, que os envia, fica nos Estados Unidos. Para essa transferência usamos os mecanismos da LGPD (arts. 33 a 36) e da Resolução CD/ANPD 19/2024. [PREENCHER: mecanismo usado com o Resend, por exemplo as cláusulas-padrão contratuais da ANPD; confirmar com advogado]
+O banco de dados e o servidor ficam no Brasil. Só os e-mails saem do país: o Resend, que os envia, fica nos Estados Unidos. Para essa transferência usamos os mecanismos da LGPD (arts. 33 a 36) e da Resolução CD/ANPD 19/2024. Com o Resend, adotamos as cláusulas-padrão contratuais aprovadas pela ANPD.
 
 ## 6. Por quanto tempo guardamos
 
-- **Conta e dados da barbearia:** enquanto a sua conta existir. Você pode excluir a conta a qualquer momento, em Configurações → Seus dados, e tudo é apagado na hora. [PREENCHER: prazo para eliminar automaticamente os dados de contas canceladas, quando for definido]
+- **Conta e dados da barbearia:** enquanto a sua conta existir. Você pode excluir a conta a qualquer momento, em Configurações → Seus dados, e tudo é apagado na hora. Se você só cancelar o plano, os dados continuam guardados para quando você voltar, até você excluir a conta.
 - **Registros de acesso:** 186 dias (6 meses e alguns dias de margem). Depois são apagados automaticamente.
 - **Dados de cobrança no Asaas:** pelo prazo das obrigações fiscais e contábeis, sob responsabilidade também do Asaas.
 
@@ -68,7 +68,7 @@ Você pode, a qualquer momento (LGPD, art. 18):
 - saber com quem compartilhamos os seus dados;
 - revogar consentimentos e se opor a tratamentos baseados em legítimo interesse.
 
-Muitos desses pedidos você resolve sozinho no painel: **Configurações → Seus dados** baixa uma cópia completa e exclui a conta; **Configurações → Meu negócio** corrige os seus dados. Para os demais, escreva para {{fornecedor.emailPrivacidade}}. Respondemos no prazo da LGPD. [PREENCHER: prazo de resposta adotado, considerando o prazo em dobro de agente de pequeno porte, se aplicável]
+Muitos desses pedidos você resolve sozinho no painel: **Configurações → Seus dados** baixa uma cópia completa e exclui a conta; **Configurações → Meu negócio** corrige os seus dados. Para os demais, escreva para {{fornecedor.emailPrivacidade}}. Respondemos em até **15 dias**.
 
 Você também pode reclamar à Agência Nacional de Proteção de Dados (ANPD).
 

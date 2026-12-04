@@ -34,6 +34,14 @@ mock.module('../src/config/supabase.js', {
     }
 })
 
+// Route behaviour with nothing published yet; published-version rules are in legal.test.js.
+mock.module('../src/config/legal.js', {
+    namedExports: {
+        LEGAL_DOCUMENT_VERSIONS: Object.freeze({ terms: null, privacy: null }),
+        LEGAL_DOCUMENTS: ['terms', 'privacy']
+    }
+})
+
 mock.module('../src/services/billingService.js', {
     namedExports: {
         getBilling: async () => ({}),

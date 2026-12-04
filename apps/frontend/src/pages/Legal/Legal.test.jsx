@@ -66,10 +66,13 @@ describe('LegalPage', () => {
         }
     })
 
-    it('os documentos não prometem prazos sem marcar o que falta decidir', () => {
+    it('os documentos publicados não têm nada a preencher e trazem os prazos combinados', () => {
+        for (const page of LEGAL_PAGES) {
+            expect(page.source, page.id).not.toContain('[PREENCHER')
+        }
         const terms = LEGAL_PAGES.find((page) => page.id === 'terms').source
         expect(terms).toContain('7 dias')
-        expect(terms).toContain('[PREENCHER: antecedência do aviso')
+        expect(terms).toContain('**30 dias**')
     })
 
     it('mostra a versão arquivada congelada, com aviso e link para a atual', async () => {

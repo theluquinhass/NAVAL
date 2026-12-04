@@ -12,7 +12,7 @@
 | C3 | CPF ou CNPJ | Barbeiro | Cobrança | Art. 7º, V e II | Asaas (não fica no NAVAL) | Asaas | Prazo fiscal, no Asaas | Asaas |
 | C4 | Situação da assinatura, IDs do Asaas | Barbeiro | Liberar e bloquear o acesso | Art. 7º, V | `billing_subscriptions`, `billing_events` | Backend de cobrança; painel admin | Até a exclusão da conta | Supabase, Asaas |
 | C5 | Aceite: documento, versão, data, IP, navegador | Barbeiro | Prova do contrato | Art. 7º, VI | `legal_acceptances` | Barbeiro; responsável pelo NAVAL | Até a exclusão da conta [PREENCHER: decidir se mantém a prova por mais tempo] | Supabase |
-| C6 | Data, hora, IP, porta, rota, status, conta | Qualquer visitante | Registros de acesso e segurança | Art. 7º, IX e VI | Volume `access-logs` no servidor | Responsável pelo NAVAL, sob sigilo | 186 dias (rotina automática) | [PREENCHER: provedor do servidor] |
+| C6 | Data, hora, IP, porta, rota, status, conta | Qualquer visitante | Registros de acesso e segurança | Art. 7º, IX e VI | Volume `access-logs` no servidor | Responsável pelo NAVAL, sob sigilo | 186 dias (rotina automática) | Hostinger |
 | C7 | IP (em memória, 1 minuto) | Qualquer visitante | Limite de requisições | Art. 7º, IX | Memória da API | Ninguém | 1 minuto | — |
 | C8 | Mensagens de suporte | Barbeiro | Atendimento | Art. 7º, V | WhatsApp e e-mail do responsável | Responsável pelo NAVAL | [PREENCHER] | Meta (WhatsApp), [PREENCHER: e-mail] |
 
@@ -31,8 +31,8 @@
 | Fornecedor | Dados | País | Mecanismo de transferência | Contrato |
 |---|---|---|---|---|
 | Supabase | Todos os de banco e login | Brasil (São Paulo, `sa-east-1`) | Não se aplica | [PREENCHER: link do DPA] |
-| [PREENCHER: nome do provedor de hospedagem] | Tráfego e registros de acesso | Brasil | Não se aplica | [PREENCHER] |
-| Resend | Nome e e-mail do barbeiro (cadastro, senha, confirmação da assinatura); nome e telefone do cliente, serviço e horário (aviso de novo agendamento) | EUA | [PREENCHER: cláusulas-padrão da ANPD] | [PREENCHER: link do DPA do Resend] |
+| Hostinger | Tráfego e registros de acesso | Brasil | Não se aplica | [PREENCHER: link do contrato] |
+| Resend | Nome e e-mail do barbeiro (cadastro, senha, confirmação da assinatura); nome e telefone do cliente, serviço e horário (aviso de novo agendamento) | EUA | Cláusulas-padrão da ANPD (declaradas nos textos; formalizar com o Resend) | [PREENCHER: link do DPA do Resend] |
 | Asaas | Nome, CPF/CNPJ e e-mail do barbeiro | Brasil | Não se aplica | Termos do Asaas |
 
 ## 4. Medidas de segurança (art. 46)

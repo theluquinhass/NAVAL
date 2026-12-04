@@ -46,7 +46,7 @@ O NAVAL pode liberar, a seu critério e para barbearias específicas, um períod
 
 ## 6. Mudança de preço
 
-> **Destaque:** o preço pode mudar. Avisaremos por e-mail e no painel com pelo menos [PREENCHER: antecedência do aviso, sugestão de 30 dias] de antecedência. O preço novo só vale a partir da renovação seguinte ao aviso, e você pode cancelar sem multa antes disso.
+> **Destaque:** o preço pode mudar. Avisaremos por e-mail e no painel com pelo menos **30 dias** de antecedência. O preço novo só vale a partir da renovação seguinte ao aviso, e você pode cancelar sem multa antes disso.
 
 ## 7. Direito de arrependimento (7 dias)
 
@@ -99,7 +99,7 @@ A sua página de agendamento já mostra aos clientes um [aviso de privacidade](/
 - A qualquer momento, inclusive com o painel bloqueado, você pode **baixar todos os seus dados** e **excluir a sua conta**, em Configurações → Seus dados.
 - Ao excluir a conta, a assinatura é cancelada no Asaas, sem novas cobranças, e todos os dados da barbearia são apagados: clientes, agendamentos, financeiro, estoque, a página de agendamento e o registro de aceite destes Termos. Não dá para desfazer.
 - Continuam guardados, por exigência legal ou para defesa de direitos: os registros de acesso, por 6 meses, e os dados de pagamento que ficam com o Asaas, pelo prazo das obrigações fiscais.
-- Se você só cancelar o plano, sem excluir a conta, os dados continuam guardados para quando você voltar. [PREENCHER: prazo para a eliminação automática dos dados de contas canceladas, quando for definido]
+- Se você só cancelar o plano, sem excluir a conta, os dados continuam guardados para quando você voltar. Você pode excluí-los a qualquer momento (item acima).
 
 ## 13. Limites de responsabilidade
 
@@ -107,7 +107,7 @@ A sua página de agendamento já mostra aos clientes um [aviso de privacidade](/
 
 ## 14. Mudanças nestes Termos
 
-Se mudarmos estes Termos de forma relevante, avisaremos por e-mail e no painel com pelo menos [PREENCHER: antecedência do aviso, sugestão de 30 dias] de antecedência. Você vai precisar ler e aceitar a nova versão para continuar usando o NAVAL. Se não concordar, pode cancelar sem multa. Guardamos qual versão você aceitou e quando.
+Se mudarmos estes Termos de forma relevante, avisaremos por e-mail e no painel com pelo menos **30 dias** de antecedência. Você vai precisar ler e aceitar a nova versão para continuar usando o NAVAL. Se não concordar, pode cancelar sem multa. Guardamos qual versão você aceitou e quando.
 
 ## 15. Foro
 
