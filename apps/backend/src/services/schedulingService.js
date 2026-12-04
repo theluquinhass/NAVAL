@@ -3,6 +3,7 @@ import { getBarbershopIdForAuthenticatedUser, getBarbershopIdForUser } from './b
 import { isWithinWorkingHours, weekdayIndexForDate } from './workingHoursRules.js'
 import { DEFAULT_PAGINATION } from '../validation/shared.js'
 import { unpaidAppointments } from './paymentBalance.js'
+import { notifyNewPublicBooking } from './bookingNotifier.js'
 
 const HOURS_TABLE = 'barbershop_working_hours'
 const APPOINTMENTS_TABLE = 'appointments'
@@ -137,7 +138,7 @@ export async function createPublicAppointment(slug, payload) {
     if (barbershop.booking_enabled === false) throw new Error('BOOKING_DISABLED')
     const { data: service, error: serviceError } = await supabase
         .from('services')
-        .select('id, duration')
+        .select('id, name, duration')
         .eq('id', payload.serviceId)
         .eq('profile_id', barbershop.id)
         .maybeSingle()
@@ -167,6 +168,14 @@ export async function createPublicAppointment(slug, payload) {
     })
     if (error?.code === '23P01') throw new Error('SLOT_TAKEN')
     if (error) throw new Error('APPOINTMENT_CREATE_FAILED', { cause: error })
+    // Background e-mail to the owner; never delays or fails the booking.
+    void notifyNewPublicBooking({
+        barbershopId: barbershop.id,
+        customerName: payload.customerName.trim(),
+        customerPhone: payload.customerPhone.trim(),
+        serviceName: service.name,
+        startsAt: startsAt.toISOString()
+    })
     return { starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), status: 'confirmed' }
 }
 

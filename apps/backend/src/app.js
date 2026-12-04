@@ -15,6 +15,7 @@ import customerRoutes from './routes/customerRoutes.js'
 import financeRoutes from './routes/financeRoutes.js'
 import productRoutes from './routes/productRoutes.js'
 import dashboardRoutes from './routes/dashboardRoutes.js'
+import notificationRoutes from './routes/notificationRoutes.js'
 import billingRoutes, { webhookRouter } from './routes/billingRoutes.js'
 import adminRoutes from './routes/adminRoutes.js'
 import requireSubscription from './middlewares/requireSubscription.js'
@@ -109,7 +110,7 @@ app.get('/profile', authMiddleware, async (req, res) => {
 })
 // Unknown URLs answer 404 before authentication (not 401).
 app.use(rejectUnknownRoutes(
-    [billingRoutes, barbershopRoutes, serviceRoutes, schedulingRoutes, customerRoutes, financeRoutes, productRoutes, dashboardRoutes],
+    [billingRoutes, barbershopRoutes, serviceRoutes, schedulingRoutes, customerRoutes, financeRoutes, productRoutes, dashboardRoutes, notificationRoutes],
     ['admin']
 ))
 app.use(authMiddleware, billingRoutes)
@@ -127,6 +128,7 @@ app.use(authMiddleware, requireSubscription, customerRoutes)
 app.use(authMiddleware, requireSubscription, financeRoutes)
 app.use(authMiddleware, requireSubscription, productRoutes)
 app.use(authMiddleware, requireSubscription, dashboardRoutes)
+app.use(authMiddleware, requireSubscription, notificationRoutes)
 
 app.use((req, res) => {
     return res.status(404).json({ error: 'Rota não encontrada.', code: 'NOT_FOUND' })

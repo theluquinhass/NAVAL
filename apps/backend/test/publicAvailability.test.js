@@ -47,6 +47,11 @@ const fakeClient = {
     }
 }
 
+const notices = []
+mock.module('../src/services/bookingNotifier.js', {
+    namedExports: { notifyNewPublicBooking: async (booking) => { notices.push(booking); return 'sent' } }
+})
+
 mock.module('../src/config/supabase.js', {
     namedExports: {
         createPublicClient: () => fakeClient,
@@ -70,6 +75,7 @@ function reset() {
     hasHours = true
     customHours = null
     appointmentInserts.length = 0
+    notices.length = 0
 }
 
 test('returns available slots when there are no appointments', async () => {
@@ -156,6 +162,14 @@ test('accepts a public booking that fits entirely inside a later period', async 
 
     assert.equal(result.status, 'confirmed')
     assert.equal(appointmentInserts.length, 1)
+    // The owner is notified (in the background) with what the customer booked.
+    assert.deepEqual(notices, [{
+        barbershopId: 'shop-1',
+        customerName: 'Cliente',
+        customerPhone: '84999999999',
+        serviceName: 'Corte',
+        startsAt: '2099-06-15T17:00:00.000Z'
+    }])
 })
 
 test('returns no slots when the shop has no working hours for the day', async () => {

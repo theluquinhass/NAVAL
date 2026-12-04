@@ -277,3 +277,16 @@ describe('Agenda – enviar confirmação pelo WhatsApp', () => {
         expect(screen.queryByRole('link', { name: /Enviar confirmação/ })).toBeNull()
     })
 })
+
+describe('Agenda – agendamento novo pelo link', () => {
+    it('recarrega sozinha quando o painel avisa de um agendamento novo', async () => {
+        scheduling.getAppointments.mockResolvedValue([])
+        renderAgenda()
+        await act(async () => {})
+        const calls = scheduling.getAppointments.mock.calls.length
+
+        await act(async () => { window.dispatchEvent(new CustomEvent('naval:new-booking', { detail: [] })) })
+
+        expect(scheduling.getAppointments.mock.calls.length).toBe(calls + 1)
+    })
+})
