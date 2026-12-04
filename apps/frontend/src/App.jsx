@@ -56,6 +56,11 @@ function App() {
             <Route path='/termos/tratamento-de-dados' element={<LegalPage documentId='data-processing' />} />
             <Route path='/privacidade' element={<LegalPage documentId='privacy' />} />
             <Route path='/privacidade/agendamento' element={<LegalPage documentId='booking-notice' />} />
+            {/* Frozen copies of past versions (Decreto 7.962/2013, art. 4º, IV). */}
+            <Route path='/termos/versoes/:version' element={<LegalPage documentId='terms' />} />
+            <Route path='/termos/tratamento-de-dados/versoes/:version' element={<LegalPage documentId='data-processing' />} />
+            <Route path='/privacidade/versoes/:version' element={<LegalPage documentId='privacy' />} />
+            <Route path='/privacidade/agendamento/versoes/:version' element={<LegalPage documentId='booking-notice' />} />
             <Route path='/setup' element={<ProtectedRoute><SetupRoute><Setup /></SetupRoute></ProtectedRoute>} />
             <Route path='/assinatura' element={<ProtectedRoute><ProfileRoute><Subscribe /></ProfileRoute></ProtectedRoute>} />
             <Route path='/dashboard' element={<ProtectedRoute><ProfileRoute><SubscriptionRoute><DashboardLayout /></SubscriptionRoute></ProfileRoute></ProtectedRoute>}>

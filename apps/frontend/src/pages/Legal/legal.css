@@ -29,3 +29,6 @@
     .legal-page__nav { position: static; }
     .legal-page__nav ul { display: flex; flex-wrap: wrap; }
 }
+.legal-page__archived { border-color: var(--color-border-strong); background: var(--color-surface-secondary); }
+.legal-page__history { margin-top: var(--space-8); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.legal-page__history h2 { margin-top: 0; font-size: var(--font-size-lg); }

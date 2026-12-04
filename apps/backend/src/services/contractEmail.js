@@ -38,8 +38,10 @@ export function buildContractConfirmationEmail(data) {
     const greeting = firstName ? `Olá, ${firstName}!` : 'Olá!'
     const price = `${formatPrice(SUBSCRIPTION_PRICE)} por mês`
     const versions = data.versions ?? {}
-    const termsUrl = `${data.appOrigin}/termos`
-    const privacyUrl = `${data.appOrigin}/privacidade`
+    // A published version links to its frozen copy, so the owner can always
+    // reread exactly what was accepted (Decreto 7.962/2013, art. 4º, IV).
+    const termsUrl = versions.terms ? `${data.appOrigin}/termos/versoes/${versions.terms}` : `${data.appOrigin}/termos`
+    const privacyUrl = versions.privacy ? `${data.appOrigin}/privacidade/versoes/${versions.privacy}` : `${data.appOrigin}/privacidade`
     const billingUrl = `${data.appOrigin}/dashboard/settings?tab=billing`
 
     const summary = [

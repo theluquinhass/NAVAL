@@ -26,7 +26,20 @@ Os dados do fornecedor (nome, CPF, endereço, e-mails) ficam só em `apps/fronte
 1. Preencher `apps/frontend/src/legal/entity.js`. Com tudo preenchido, o rodapé passa a mostrar a identificação do fornecedor (Decreto 7.962/2013, art. 2º).
 2. Resolver todos os `[PREENCHER: ...]` dos textos. Para listar: `grep -rn "PREENCHER" apps/frontend/src/legal`.
 3. Revisão do advogado.
-4. Definir a versão em `apps/backend/src/config/legal.js` (ex.: `terms: '2026-12-15'`, `privacy: '2026-12-15'`). A partir daí:
+4. **Congelar a versão** (em `apps/frontend`), usando como versão a data em que ela passa a valer:
+   ```bash
+   npm run legal:snapshot -- terms 2026-12-15     # Termos + Anexo de Tratamento de Dados
+   npm run legal:snapshot -- privacy 2026-12-15   # Política + aviso do agendamento
+   ```
+   O script recusa texto com `[PREENCHER]` e nunca sobrescreve uma versão que já existe. As cópias ficam em `apps/frontend/src/legal/versoes/`, já com os seus dados daquele dia, e o hash de cada uma vai para `manifest.json`. Um teste falha se alguém editar uma versão arquivada.
+5. Definir a mesma versão em `apps/backend/src/config/legal.js` (ex.: `terms: '2026-12-15'`). Um teste falha se a versão não tiver cópia arquivada. A partir daí:
    - as páginas deixam de mostrar "Minuta em revisão" e mostram a versão em vigor;
-   - todo barbeiro vê a tela de aceite na próxima visita, e o aceite fica em `legal_acceptances`.
-5. Mudança relevante depois: avisar os barbeiros com a antecedência prevista nos Termos e trocar a versão, o que pede novo aceite.
+   - todo barbeiro vê a tela de aceite na próxima visita, e o aceite fica em `legal_acceptances`;
+   - cada versão fica para sempre em `/termos/versoes/2026-12-15` (e `/termos/tratamento-de-dados/versoes/...`, `/privacidade/versoes/...`, `/privacidade/agendamento/versoes/...`), com a lista de versões no fim de cada documento;
+   - o e-mail de confirmação da assinatura aponta para essa cópia congelada.
+6. Mudança relevante depois:
+   - avisar os barbeiros com a antecedência prevista nos Termos;
+   - editar o texto atual e congelar uma versão nova com outra data;
+   - trocar a versão no backend, o que pede novo aceite.
+
+   As versões antigas continuam disponíveis.

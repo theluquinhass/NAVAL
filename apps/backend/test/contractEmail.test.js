@@ -52,11 +52,11 @@ test('traz o prazo de arrependimento só quando ele existe', () => {
     assert.doesNotMatch(contractEmail.buildContractConfirmationEmail({ ...BASE, withdrawalUntil: null }).text, /desistir/)
 })
 
-test('liga os Termos e a Política, com a versão quando já publicada', () => {
+test('liga a cópia congelada da versão publicada e, sem versão, o texto atual', () => {
     const { text, html } = contractEmail.buildContractConfirmationEmail(BASE)
-    assert.match(text, /Termos de Uso \(versão 2026-12-15\): https:\/\/app\.naval\.test\/termos/)
-    assert.match(text, /Política de Privacidade: https:\/\/app\.naval\.test\/privacidade/)
-    assert.match(html, /href="https:\/\/app\.naval\.test\/termos"/)
+    assert.match(text, /Termos de Uso \(versão 2026-12-15\): https:\/\/app\.naval\.test\/termos\/versoes\/2026-12-15\n/)
+    assert.match(text, /Política de Privacidade: https:\/\/app\.naval\.test\/privacidade\n/)
+    assert.match(html, /href="https:\/\/app\.naval\.test\/termos\/versoes\/2026-12-15"/)
 })
 
 test('escapa o nome no HTML', () => {
