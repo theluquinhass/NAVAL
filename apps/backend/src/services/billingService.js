@@ -2,6 +2,7 @@ import { createUserClient } from '../config/supabase.js'
 import { getAsaasConfig, getCheckoutReturnUrl, isBillingConfigured } from '../config/billing.js'
 import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
+import { sendContractConfirmation } from './contractEmail.js'
 import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceSubscriptionIfUnchanged, updateSubscription } from './billingStore.js'
 import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, firstPaymentRefund, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl } from './billingRules.js'
 
@@ -12,6 +13,10 @@ const RECONCILABLE_STATUSES = ['pending', 'past_due']
 // subscription only charges when that period ends (card via Asaas Checkout).
 const CARD_REACTIVATION_STATUSES = ['canceled', 'trial']
 const CANCELABLE_STATUSES = ['active', 'past_due']
+// A row that becomes 'active' coming from these is a new contract (first
+// payment, end of a trial or a reactivation): the owner gets the confirmation.
+// past_due -> active is a late renewal, not a new contract.
+const CONTRACT_START_STATUSES = ['pending', 'trial', 'canceled']
 
 export function fortalezaToday(now = new Date()) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now)
@@ -240,6 +245,11 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
     }
     clearBillingAccessCache(user.id)
 
+    // Pix reactivation inside the paid period is active right away: confirm it now.
+    if (stillPaid) {
+        await sendContractConfirmation({ asaas, customerId, billingType, nextChargeOn: row.current_period_end })
+    }
+
     return { checkoutUrl: stillPaid ? null : await openInvoiceUrl(asaas, subscription.id) }
 }
 
@@ -359,6 +369,13 @@ async function linkCheckoutSubscription(subscriptionId) {
     const patch = checkoutLinkPatch(remote)
     await updateSubscription(waiting.barbershop_id, patch)
     clearBillingAccessCache()
+    // Card registered on the reactivation checkout: the new contract starts now.
+    await sendContractConfirmation({
+        asaas: createAsaasClient(getAsaasConfig()),
+        customerId: patch.asaas_customer_id,
+        billingType: patch.billing_type,
+        nextChargeOn: remote.nextDueDate ?? waiting.current_period_end ?? null
+    })
     return { ...waiting, ...patch }
 }
 
@@ -378,6 +395,14 @@ export async function handleWebhookEvent(event) {
             await updateSubscription(row.barbershop_id, patch)
             clearBillingAccessCache()
             applied = true
+            if (patch.status === 'active' && CONTRACT_START_STATUSES.includes(row.status) && isBillingConfigured()) {
+                await sendContractConfirmation({
+                    asaas: createAsaasClient(getAsaasConfig()),
+                    customerId: row.asaas_customer_id,
+                    billingType: patch.billing_type ?? row.billing_type,
+                    nextChargeOn: patch.current_period_end ?? null
+                })
+            }
         }
     }
     await recordEvent(event)

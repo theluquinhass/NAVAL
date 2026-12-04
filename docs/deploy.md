@@ -153,6 +153,7 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
 | `ASAAS_BASE_URL` | `https://api.asaas.com/v3` (vazio = sandbox, e a API avisa na subida) |
 | `ASAAS_WEBHOOK_TOKEN` | 32 a 255 caracteres, ex.: `openssl rand -hex 32` |
 | `API_PUBLIC_URL` | `https://<domínio>/api` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `EMAIL_REPLY_TO` | SMTP do provedor de e-mail (o mesmo do Supabase Auth serve). Envia a confirmação da assinatura; sem eles, a API avisa na subida e não envia |
 
 `apps/frontend/.env`: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (públicas; nada de segredo em `VITE_*`). O `VITE_API_URL` já é `/api` no build de produção.
 

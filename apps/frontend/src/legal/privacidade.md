@@ -43,7 +43,7 @@ São itens necessários para o site funcionar ou que só guardam uma preferênci
 | Asaas | Cobrança da assinatura (nome, CPF ou CNPJ, e-mail) | Brasil |
 | Supabase | Banco de dados e login | [PREENCHER: hoje Estados Unidos (Ohio)] |
 | [PREENCHER: provedor do servidor] | Servidor onde o NAVAL roda e onde ficam os registros de acesso | [PREENCHER: país] |
-| [PREENCHER: serviço de e-mail] | Envio de e-mails de cadastro e de senha | [PREENCHER: país] |
+| [PREENCHER: serviço de e-mail] | Envio de e-mails de cadastro, de senha e da confirmação da assinatura (nome e e-mail) | [PREENCHER: país] |
 
 Não vendemos dados. Também podemos fornecer dados a autoridades quando a lei ou uma ordem judicial exigir.
 

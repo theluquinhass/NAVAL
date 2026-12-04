@@ -104,6 +104,12 @@ mock.module('../src/services/billingStore.js', {
     }
 })
 
+mock.module('../src/services/contractEmail.js', {
+    namedExports: {
+        sendContractConfirmation: async (args) => { calls.push(['email.contract', args]); return true }
+    }
+})
+
 let service
 before(async () => {
     service = await import('../src/services/billingService.js')
@@ -668,4 +674,55 @@ test('se o Asaas não parar a assinatura, não devolve nem cancela (evita cobran
 
     await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'ASAAS_REQUEST_FAILED' })
     assert.equal(called('asaas.refundPayment').length + called('store.update').length, 0)
+})
+
+test('e-mail de contratação: primeiro pagamento confirmado envia a confirmação', async () => {
+    state.storedRow = { barbershop_id: SHOP, status: 'pending', current_period_end: null, billing_type: 'PIX', asaas_customer_id: 'cus_1' }
+
+    await service.handleWebhookEvent(PAID)
+
+    const [[, args]] = called('email.contract')
+    assert.equal(args.customerId, 'cus_1')
+    assert.equal(args.billingType, 'PIX')
+    assert.equal(args.nextChargeOn, '2026-12-29')
+})
+
+test('e-mail de contratação: renovação e pagamento atrasado não reenviam', async () => {
+    for (const status of ['active', 'past_due']) {
+        calls.length = 0
+        state.storedRow = { barbershop_id: SHOP, status, current_period_end: '2026-11-29', billing_type: 'PIX', asaas_customer_id: 'cus_1' }
+        await service.handleWebhookEvent(PAID)
+        assert.equal(called('email.contract').length, 0, status)
+    }
+})
+
+test('e-mail de contratação: fim do teste grátis com pagamento confirma a contratação', async () => {
+    state.storedRow = { barbershop_id: SHOP, status: 'trial', current_period_end: '2026-11-29', billing_type: 'PIX', asaas_customer_id: 'cus_1' }
+    await service.handleWebhookEvent(PAID)
+    assert.equal(called('email.contract').length, 1)
+})
+
+test('e-mail de contratação: reativação com cartão confirma ao ligar a assinatura do checkout', async () => {
+    state.storedRow = null
+    state.remoteSubscription = { id: 'sub_chk', customer: 'cus_chk', billingType: 'CREDIT_CARD', checkoutSession: 'chk_1', nextDueDate: '2026-12-29' }
+    state.checkoutRow = { barbershop_id: SHOP, status: 'canceled', current_period_end: '2026-12-29', billing_type: 'CREDIT_CARD', asaas_checkout_id: 'chk_1' }
+
+    await service.handleWebhookEvent({ id: 'evt_c', event: 'PAYMENT_CREATED', paymentId: 'pay_c', subscriptionId: 'sub_chk', dueDate: '2026-12-29' })
+
+    const sent = called('email.contract')
+    assert.equal(sent.length, 1)
+    assert.deepEqual({ customerId: sent[0][1].customerId, nextChargeOn: sent[0][1].nextChargeOn }, { customerId: 'cus_chk', nextChargeOn: '2026-12-29' })
+})
+
+test('e-mail de contratação: reativação com Pix no período pago confirma na hora; assinatura nova pendente não', async () => {
+    state.row = ownerRow({ status: 'canceled', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_customer_id: 'cus_old', asaas_subscription_id: 'sub_old' }
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+    assert.deepEqual(called('email.contract').map(([, args]) => [args.customerId, args.nextChargeOn]), [['cus_old', '2099-01-10']])
+
+    calls.length = 0
+    state.row = ownerRow({ status: 'pending' })
+    state.ids = {}
+    await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+    assert.equal(called('email.contract').length, 0)
 })

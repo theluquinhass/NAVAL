@@ -27,6 +27,7 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         createCustomer: (customer) => request('POST', '/customers', customer),
         // Asaas updates customers with PUT; only the fields sent change.
         updateCustomer: (id, customer) => request('PUT', `/customers/${encodeURIComponent(id)}`, customer),
+        getCustomer: (id) => request('GET', `/customers/${encodeURIComponent(id)}`),
         createSubscription: (subscription) => request('POST', '/subscriptions', subscription),
         listSubscriptionPayments: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}/payments`),
         deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`),
