@@ -10,6 +10,7 @@ import {
 } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
 import FormActions from './FormActions.jsx'
+import { parseMoneyInput } from '../../../utils/money.js'
 
 export default function RefundForm({ payments, initialPaymentId, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -46,7 +47,7 @@ export default function RefundForm({ payments, initialPaymentId, onCancel, onSav
         try {
             await createRefund({
                 paymentId: form.paymentId,
-                amount: form.amount,
+                amount: parseMoneyInput(form.amount),
                 refundedAt: toFortalezaIso(form.refundedAt),
                 reason: form.reason.trim() || null,
                 idempotencyKey
@@ -77,7 +78,7 @@ export default function RefundForm({ payments, initialPaymentId, onCancel, onSav
                 </select>
             </label>
             <label className="dashboard-management__field" htmlFor="refund-amount">Valor estornado (R$)
-                <input id="refund-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0.00" />
+                <input id="refund-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0,00" />
             </label>
             <label className="dashboard-management__field" htmlFor="refund-date">Estornado em (Fortaleza)
                 <input id="refund-date" name="refundedAt" type="datetime-local" required value={form.refundedAt} onChange={change} />

@@ -12,6 +12,7 @@ import EmptyState from '../../../components/ui/EmptyState.jsx'
 import Icon from '../../../components/ui/Icon.jsx'
 import '../management.css'
 import './services.css'
+import { parseMoneyInput } from '../../../utils/money.js'
 
 const emptyForm = { name: '', description: '', price: '', duration: '' }
 
@@ -81,14 +82,19 @@ export default function Services() {
 
     async function handleSubmit(event) {
         event.preventDefault()
+        setMessage('')
+        const price = parseMoneyInput(form.price)
+        if (!price) {
+            setFormError('Informe o preço com até duas casas decimais (ex.: 35,00).')
+            return
+        }
         setSaving(true)
         setFormError('')
-        setMessage('')
 
         const payload = {
             name: form.name,
             description: form.description,
-            price: Number(form.price),
+            price: Number(price),
             duration: Number(form.duration)
         }
 
@@ -168,13 +174,11 @@ export default function Services() {
                 <input
                     id="service-price"
                     name="price"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
+                    type="text"
                     value={form.price}
                     onChange={handleChange}
                     inputMode="decimal"
-                    placeholder="35.00"
+                    placeholder="35,00"
                     required
                 />
                 </label>

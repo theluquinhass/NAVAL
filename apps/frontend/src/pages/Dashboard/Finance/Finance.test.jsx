@@ -122,4 +122,15 @@ describe('Financeiro', () => {
         await waitFor(() => expect(within(reopened).getAllByRole('option').map((option) => option.textContent))
             .toEqual(['Sem agendamento vinculado', expect.stringContaining('Ana')]))
     })
+
+    it('aceita valor com vírgula e envia no formato da API', async () => {
+        await renderFinance()
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+        fireEvent.change(screen.getByLabelText('Valor recebido (R$)'), { target: { value: '24,90' } })
+        financeApi.createPayment.mockResolvedValueOnce({ id: 'p3' })
+        fireEvent.click(screen.getAllByRole('button', { name: 'Registrar pagamento' }).at(-1))
+
+        await screen.findByText('Pagamento registrado.')
+        expect(financeApi.createPayment.mock.calls[0][0].amount).toBe('24.90')
+    })
 })

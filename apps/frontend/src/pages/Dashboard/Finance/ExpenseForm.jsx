@@ -4,6 +4,7 @@ import { fortalezaInputValue, getErrorMessage, toFortalezaIso } from '../../../u
 import { validAmount } from './financeValidation.js'
 import FormActions from './FormActions.jsx'
 import { NOTE_PRIVACY_HINT } from '../../../utils/notePrivacy.js'
+import { parseMoneyInput } from '../../../utils/money.js'
 
 export default function ExpenseForm({ categories, expense, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -36,7 +37,7 @@ export default function ExpenseForm({ categories, expense, onCancel, onSaved }) 
 
         const payload = {
             description: form.description.trim(),
-            amount: form.amount,
+            amount: parseMoneyInput(form.amount),
             spentAt: toFortalezaIso(form.spentAt),
             categoryId: form.categoryId || null,
             paymentMethod: form.paymentMethod.trim() || null,
@@ -66,7 +67,7 @@ export default function ExpenseForm({ categories, expense, onCancel, onSaved }) 
                 <input id="expense-description" name="description" type="text" maxLength={200} required value={form.description} onChange={change} />
             </label>
             <label className="dashboard-management__field" htmlFor="expense-amount">Valor (R$)
-                <input id="expense-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0.00" />
+                <input id="expense-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0,00" />
             </label>
             <label className="dashboard-management__field" htmlFor="expense-date">Pago em (Fortaleza)
                 <input id="expense-date" name="spentAt" type="datetime-local" required value={form.spentAt} onChange={change} />

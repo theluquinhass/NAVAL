@@ -10,6 +10,7 @@ import {
 import { validAmount } from './financeValidation.js'
 import FormActions from './FormActions.jsx'
 import { NOTE_PRIVACY_HINT } from '../../../utils/notePrivacy.js'
+import { parseMoneyInput } from '../../../utils/money.js'
 
 export default function PaymentForm({ appointments, appointmentsError, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -43,7 +44,7 @@ export default function PaymentForm({ appointments, appointmentsError, onCancel,
         try {
             await createPayment({
                 appointmentId: form.appointmentId || null,
-                amount: form.amount,
+                amount: parseMoneyInput(form.amount),
                 paidAt: toFortalezaIso(form.paidAt),
                 method: form.method.trim(),
                 note: form.note.trim() || null,
@@ -65,7 +66,7 @@ export default function PaymentForm({ appointments, appointmentsError, onCancel,
                 <p>O valor é o que foi efetivamente recebido. Vincular a um agendamento é opcional e não altera o status dele. A lista mostra só agendamentos ainda sem pagamento.</p>
             </div>
             <label className="dashboard-management__field" htmlFor="payment-amount">Valor recebido (R$)
-                <input id="payment-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0,00 use ponto: 25.50" />
+                <input id="payment-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0,00" />
             </label>
             <label className="dashboard-management__field" htmlFor="payment-date">Recebido em (Fortaleza)
                 <input id="payment-date" name="paidAt" type="datetime-local" required value={form.paidAt} onChange={change} />

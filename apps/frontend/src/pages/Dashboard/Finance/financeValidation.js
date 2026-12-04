@@ -1,9 +1,9 @@
-export const MONEY_PATTERN = /^\d+(?:\.\d{1,2})?$/
+import { parseMoneyInput } from '../../../utils/money.js'
 
 /**
- * @param {string | number} value
+ * @param {string | number} value typed amount ("24,90", "R$ 24,90", "24.90")
  * @returns {boolean} true for a positive amount with at most two decimal places
  */
 export function validAmount(value) {
-    return MONEY_PATTERN.test(String(value)) && Number(value) > 0
+    return parseMoneyInput(value) !== null
 }

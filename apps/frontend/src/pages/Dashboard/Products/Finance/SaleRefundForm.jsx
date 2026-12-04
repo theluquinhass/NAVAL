@@ -9,6 +9,7 @@ import {
     toFortalezaIso
 } from '../../../../utils/dashboard.js'
 import { validAmount } from '../../Finance/financeValidation.js'
+import { parseMoneyInput } from '../../../../utils/money.js'
 
 export default function SaleRefundForm({ payments, refunds, initialPaymentId, onCancel, onSaved }) {
     const refundedCentsByPayment = useMemo(() => refunds.reduce((totals, refund) => {
@@ -55,7 +56,7 @@ export default function SaleRefundForm({ payments, refunds, initialPaymentId, on
         try {
             await createRefund({
                 paymentId: form.paymentId,
-                amount: form.amount,
+                amount: parseMoneyInput(form.amount),
                 refundedAt: toFortalezaIso(form.refundedAt),
                 reason: form.reason.trim() || null
             })
@@ -87,7 +88,7 @@ export default function SaleRefundForm({ payments, refunds, initialPaymentId, on
                 </select>
             </label>
             <label className="dashboard-management__field" htmlFor="sale-refund-amount">Valor estornado (R$)
-                <input id="sale-refund-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0.00" />
+                <input id="sale-refund-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0,00" />
             </label>
             <label className="dashboard-management__field" htmlFor="sale-refund-date">Estornado em (Fortaleza)
                 <input id="sale-refund-date" name="refundedAt" type="datetime-local" required value={form.refundedAt} onChange={change} />

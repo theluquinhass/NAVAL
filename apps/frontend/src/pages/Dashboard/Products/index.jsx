@@ -14,12 +14,8 @@ import EmptyState from '../../../components/ui/EmptyState.jsx'
 import Icon from '../../../components/ui/Icon.jsx'
 import '../management.css'
 import './products.css'
+import { parseMoneyInput } from '../../../utils/money.js'
 
-const MONEY_PATTERN = /^\d+(?:\.\d{1,2})?$/
-
-function validMoney(value, { allowZero = false } = {}) {
-    return MONEY_PATTERN.test(String(value)) && Number(value) >= (allowZero ? 0 : 0.01)
-}
 
 function ProductForm({ product, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -45,11 +41,13 @@ function ProductForm({ product, onCancel, onSaved }) {
             setError('Informe o nome do produto.')
             return
         }
-        if (!validMoney(form.price)) {
+        const price = parseMoneyInput(form.price)
+        const cost = form.cost === '' ? null : parseMoneyInput(form.cost, { allowZero: true })
+        if (!price) {
             setError('Informe o preço com até duas casas decimais.')
             return
         }
-        if (form.cost !== '' && !validMoney(form.cost, { allowZero: true })) {
+        if (form.cost !== '' && cost === null) {
             setError('O custo deve ser zero ou um valor com até duas casas decimais.')
             return
         }
@@ -61,8 +59,8 @@ function ProductForm({ product, onCancel, onSaved }) {
         const payload = {
             name: form.name.trim(),
             description: form.description.trim() || null,
-            price: form.price,
-            cost: form.cost === '' ? null : form.cost,
+            price,
+            cost,
             sku: form.sku.trim() || null,
             lowStockThreshold: form.lowStockThreshold === '' ? null : Number(form.lowStockThreshold)
         }
@@ -90,10 +88,10 @@ function ProductForm({ product, onCancel, onSaved }) {
                 <input id="product-name" name="name" type="text" maxLength={120} required value={form.name} onChange={change} />
             </label>
             <label className="dashboard-management__field" htmlFor="product-price">Preço de venda (R$)
-                <input id="product-price" name="price" type="text" inputMode="decimal" required value={form.price} onChange={change} placeholder="25.90" />
+                <input id="product-price" name="price" type="text" inputMode="decimal" required value={form.price} onChange={change} placeholder="25,90" />
             </label>
             <label className="dashboard-management__field" htmlFor="product-cost">Custo (R$, opcional)
-                <input id="product-cost" name="cost" type="text" inputMode="decimal" value={form.cost} onChange={change} placeholder="12.00" />
+                <input id="product-cost" name="cost" type="text" inputMode="decimal" value={form.cost} onChange={change} placeholder="12,00" />
             </label>
             <label className="dashboard-management__field" htmlFor="product-sku">SKU (opcional)
                 <input id="product-sku" name="sku" type="text" maxLength={64} value={form.sku} onChange={change} placeholder="POMADA-01" />

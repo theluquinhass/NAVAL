@@ -48,11 +48,32 @@ export function isStrictIsoDateTime(value) {
     return Number.isFinite(Date.parse(value))
 }
 
+
+/**
+ * Brazilian money input ("24,90", "R$ 1.234,56") or API format ("24.90") as
+ * "1234.56"-style text, or null. Mirrors apps/frontend/src/utils/money.js.
+ */
+export function normalizeMoneyText(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? String(value) : null
+    if (typeof value !== 'string') return null
+    let text = value.replace(/R\$/gi, '').replace(/\s+/g, '')
+    if (!text) return null
+    const lastComma = text.lastIndexOf(',')
+    const lastDot = text.lastIndexOf('.')
+    if (lastComma >= 0 && lastDot >= 0) {
+        text = lastComma > lastDot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
+    } else if (lastComma >= 0) {
+        text = text.replace(',', '.')
+    }
+    // A dot alone is always the decimal separator ("10.123" is refused, never 10123).
+    return text
+}
+
 export function validateMoney(value, label, { allowZero = false } = {}) {
     if (typeof value !== 'string' && typeof value !== 'number') {
         return { error: `O campo ${label} deve ser um valor monetário.` }
     }
-    const text = String(value)
+    const text = normalizeMoneyText(value) ?? ''
     if (!MONEY_PATTERN.test(text) || !Number.isFinite(Number(text))) {
         return { error: `O campo ${label} deve ter no máximo duas casas decimais.` }
     }

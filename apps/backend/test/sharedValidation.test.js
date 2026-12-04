@@ -72,3 +72,11 @@ test('defaults pagination to 500/0 and validates supplied values', () => {
     assert.match(validatePagination({ offset: '-1' }).error, /inteiro/)
     assert.match(validatePagination({ limit: 'abc' }).error, /inteiro/)
 })
+
+test('validateMoney aceita vírgula e o formato brasileiro', () => {
+    assert.deepEqual(validateMoney('24,90', 'price'), { amount: '24.90' })
+    assert.deepEqual(validateMoney('R$ 1.234,56', 'amount'), { amount: '1234.56' })
+    assert.deepEqual(validateMoney('0,00', 'cost', { allowZero: true }), { amount: '0.00' })
+    assert.match(validateMoney('24,905', 'price').error, /duas casas decimais/)
+    assert.match(validateMoney('abc', 'price').error, /duas casas decimais/)
+})
