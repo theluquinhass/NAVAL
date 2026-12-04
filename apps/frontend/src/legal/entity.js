@@ -9,8 +9,8 @@ export const PROVIDER = Object.freeze({
     name: 'Lucas Caetano Salustio Ferreira', // nome completo do responsável
     document: '123.801.404-64', // CPF (ou CNPJ, se abrir MEI/empresa)
     address: 'Rua José Roque, 438, Parelhas/RN', // endereço físico (pode ser comercial ou virtual; ver diagnóstico, achado 18)
-    email: 'appnaval@contato.com', // e-mail de atendimento
-    privacyEmail: 'appnaval@contato.com' // canal de privacidade (LGPD, art. 41); pode ser o mesmo e-mail
+    email: 'contato@appnaval.com', // e-mail de atendimento
+    privacyEmail: 'contato@appnaval.com' // canal de privacidade (LGPD, art. 41); pode ser o mesmo e-mail
 })
 
 const PLACEHOLDERS = {
