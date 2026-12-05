@@ -20,6 +20,9 @@ function internalError(res, error) {
     if (message === 'BOOKING_DISABLED') {
         return res.status(403).json({ error: 'Esta barbearia não está recebendo agendamentos online no momento.', code: message })
     }
+    if (message === 'BOOKING_TOO_FAR') {
+        return res.status(400).json({ error: 'Escolha um horário nos próximos 90 dias.', code: message })
+    }
     if (message === 'SLOT_UNAVAILABLE' || message === 'SLOT_TAKEN') {
         return res.status(409).json({ error: 'Esse horário não está mais disponível.', code: message })
     }
@@ -29,6 +32,12 @@ function internalError(res, error) {
         return res.status(429).json({
             error: 'Este telefone já tem 3 horários marcados nesta barbearia. Para marcar outro, fale direto com a barbearia.',
             code: 'BOOKING_LIMIT_REACHED'
+        })
+    }
+    if (databaseCode === 'PT430') {
+        return res.status(429).json({
+            error: 'Muitos agendamentos nesta barbearia agora. Tente novamente em alguns minutos.',
+            code: 'BOOKING_RATE_LIMITED'
         })
     }
     if (databaseCode === '22007' || databaseCode === '22023') {

@@ -4,7 +4,7 @@ import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
 import { sendContractConfirmation } from './contractEmail.js'
 import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceSubscriptionIfUnchanged, updateSubscription } from './billingStore.js'
-import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, firstPaymentRefund, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl } from './billingRules.js'
+import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
@@ -266,10 +266,17 @@ export async function cancelSubscription(token, userId) {
     return getBilling(token)
 }
 
+const refundRequestEventId = (paymentId) => `naval-refund-request:${paymentId}`
+
+// Refundable within the 7 days, or later when the owner already asked in time
+// and Asaas refused the refund (the right was exercised; only the refund failed).
 async function findRefundablePayment(asaas, row, ids) {
     if (row.status === 'exempt' || !ids.asaas_customer_id) return null
     const payments = (await asaas.listCustomerPayments(ids.asaas_customer_id))?.data
-    return firstPaymentRefund(payments, fortalezaToday())
+    const candidate = firstPaymentCandidate(payments)
+    if (!candidate) return null
+    if (fortalezaToday() <= candidate.until) return candidate
+    return await hasProcessedEvent(refundRequestEventId(candidate.paymentId)) ? candidate : null
 }
 
 /**
@@ -299,6 +306,15 @@ export async function refundFirstPayment(token, userId) {
     const ids = await readAsaasIds(supabase, row.barbershop_id)
     const refund = await findRefundablePayment(asaas, row, ids)
     if (!refund) throw new Error('NOT_REFUNDABLE')
+
+    // Record the request before anything else: if Asaas refuses the refund,
+    // a retry after the 7 days is still honoured (see findRefundablePayment).
+    await recordEvent({
+        id: refundRequestEventId(refund.paymentId),
+        event: 'NAVAL_REFUND_REQUESTED',
+        paymentId: refund.paymentId,
+        subscriptionId: ids.asaas_subscription_id ?? null
+    })
 
     // Order matters: never refund while the subscription can still charge again.
     if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)

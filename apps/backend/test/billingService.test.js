@@ -99,7 +99,7 @@ mock.module('../src/services/billingStore.js', {
             if (state.storeError) throw state.storeError
             if (state.applyUpdates) state.row = { ...state.row, ...patch, has_access: patch.status === 'active' }
         },
-        hasProcessedEvent: async (id) => { calls.push(['store.hasEvent', id]); return state.processed },
+        hasProcessedEvent: async (id) => { calls.push(['store.hasEvent', id]); return state.processed instanceof Set ? state.processed.has(id) : state.processed },
         recordEvent: async (event) => { calls.push(['store.record', event.id]) }
     }
 })
@@ -631,13 +631,14 @@ test('reembolso: para a cobrança, cancela, devolve o pagamento e encerra o aces
     await service.refundFirstPayment('token', 'user-1')
 
     const order = calls.map(([name]) => name).filter((name) => /asaas\.(cancelCheckout|deleteSubscription|refundPayment)|store\.(update|record)/.test(name))
-    assert.deepEqual(order, ['asaas.cancelCheckout', 'asaas.deleteSubscription', 'store.update', 'asaas.refundPayment', 'store.update', 'store.record'])
+    // The request is recorded first, so a failed refund can be retried after the 7 days.
+    assert.deepEqual(order, ['store.record', 'asaas.cancelCheckout', 'asaas.deleteSubscription', 'store.update', 'asaas.refundPayment', 'store.update', 'store.record'])
     const [firstUpdate, secondUpdate] = called('store.update')
     assert.equal(firstUpdate[2].status, 'canceled')
     assert.ok(firstUpdate[2].canceled_at)
     assert.deepEqual(secondUpdate[2], { current_period_end: service.fortalezaToday() })
     assert.equal(called('asaas.refundPayment')[0][1], 'pay_1')
-    assert.equal(called('store.record')[0][1], 'naval-refund:pay_1')
+    assert.deepEqual(called('store.record').map(([, id]) => id), ['naval-refund-request:pay_1', 'naval-refund:pay_1'])
 })
 
 test('reembolso fora do prazo ou repetido é recusado sem mexer no Asaas', async () => {
@@ -657,13 +658,31 @@ test('se o estorno falhar, o plano fica cancelado e o pedido pode ser repetido',
 
     await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'REFUND_FAILED' })
     assert.deepEqual(called('store.update').map(([, , patch]) => patch.status), ['canceled'])
-    assert.equal(called('store.record').length, 0)
+    assert.deepEqual(called('store.record').map(([, id]) => id), ['naval-refund-request:pay_1'])
 
     // Retry: the plan is canceled now, the payment is still refundable.
     state.row = ownerRow({ status: 'canceled', has_access: true })
     state.asaasErrors = { deleteSubscription: new Error('ASAAS_REQUEST_FAILED', { cause: { status: 404 } }) }
     await service.refundFirstPayment('token', 'user-1')
     assert.equal(called('asaas.refundPayment').length, 2)
+})
+
+test('pedido feito no prazo que falhou ainda pode ser repetido depois dos 7 dias', async () => {
+    const paidLongAgo = paidToday({ dateCreated: '2026-11-01', paymentDate: '2026-11-01' })
+    state.row = ownerRow({ status: 'canceled', has_access: true })
+    state.ids = { asaas_customer_id: 'cus_1' }
+    state.customerPayments = [paidLongAgo]
+
+    // Out of the window and never requested: refused.
+    state.processed = new Set()
+    assert.deepEqual(await service.getRefundEligibility('token'), { eligible: false })
+    await assert.rejects(service.refundFirstPayment('token', 'user-1'), { message: 'NOT_REFUNDABLE' })
+
+    // Requested in time (the refund failed on Asaas): still refundable.
+    state.processed = new Set(['naval-refund-request:pay_1'])
+    assert.equal((await service.getRefundEligibility('token')).eligible, true)
+    await service.refundFirstPayment('token', 'user-1')
+    assert.equal(called('asaas.refundPayment').at(-1)[1], 'pay_1')
 })
 
 test('se o Asaas não parar a assinatura, não devolve nem cancela (evita cobrança depois do reembolso)', async () => {

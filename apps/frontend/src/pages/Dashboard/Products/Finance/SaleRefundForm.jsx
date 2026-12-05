@@ -6,6 +6,7 @@ import {
     formatMoney,
     getErrorMessage,
     moneyToCents,
+    newIdempotencyKey,
     toFortalezaIso
 } from '../../../../utils/dashboard.js'
 import { validAmount } from '../../Finance/financeValidation.js'
@@ -24,6 +25,8 @@ export default function SaleRefundForm({ payments, refunds, initialPaymentId, on
     })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
+    // Same key on retries, so a timeout followed by a retry never refunds twice.
+    const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey())
 
     const selectedPayment = payments.find((payment) => payment.id === form.paymentId)
     const remainingCents = selectedPayment
@@ -46,7 +49,12 @@ export default function SaleRefundForm({ payments, refunds, initialPaymentId, on
             setError('Informe o valor estornado, com até duas casas decimais.')
             return
         }
-        if (remainingCents > 0 && moneyToCents(form.amount) > remainingCents) {
+        if (selectedPayment && remainingCents === 0) {
+            setError('Esta venda já foi estornada por inteiro.')
+            return
+        }
+        // Normalize first: "R$ 1.000,00" must be compared as 100000 cents.
+        if (moneyToCents(parseMoneyInput(form.amount)) > remainingCents) {
             setError(`O valor restante para estorno é ${formatMoney(remainingCents / 100)}.`)
             return
         }
@@ -58,8 +66,10 @@ export default function SaleRefundForm({ payments, refunds, initialPaymentId, on
                 paymentId: form.paymentId,
                 amount: parseMoneyInput(form.amount),
                 refundedAt: toFortalezaIso(form.refundedAt),
-                reason: form.reason.trim() || null
+                reason: form.reason.trim() || null,
+                idempotencyKey
             })
+            setIdempotencyKey(newIdempotencyKey())
             onSaved('Estorno financeiro registrado. O estoque não foi alterado.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível registrar o estorno.'))

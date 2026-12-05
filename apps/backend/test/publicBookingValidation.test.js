@@ -211,3 +211,38 @@ test('limite de agendamentos por telefone vira 429 com mensagem para o cliente',
         publicError = null
     }
 })
+
+test('rajada de agendamentos na barbearia vira 429 com mensagem para o cliente', async () => {
+    const { postPublicAppointmentController } = await import('../src/controllers/schedulingController.js')
+    publicError = new Error('APPOINTMENT_CREATE_FAILED', { cause: { code: 'PT430', message: 'rajada' } })
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        const res = response()
+        await postPublicAppointmentController({ params: { slug: 'naval' }, body: BOOKING }, res)
+        assert.equal(res.statusCode, 429)
+        assert.deepEqual(res.body, {
+            error: 'Muitos agendamentos nesta barbearia agora. Tente novamente em alguns minutos.',
+            code: 'BOOKING_RATE_LIMITED'
+        })
+    } finally {
+        console.error = originalError
+        publicError = null
+    }
+})
+
+test('horário além de 90 dias responde 400 com mensagem clara', async () => {
+    const { postPublicAppointmentController } = await import('../src/controllers/schedulingController.js')
+    publicError = new Error('BOOKING_TOO_FAR')
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        const res = response()
+        await postPublicAppointmentController({ params: { slug: 'naval' }, body: BOOKING }, res)
+        assert.equal(res.statusCode, 400)
+        assert.deepEqual(res.body, { error: 'Escolha um horário nos próximos 90 dias.', code: 'BOOKING_TOO_FAR' })
+    } finally {
+        console.error = originalError
+        publicError = null
+    }
+})

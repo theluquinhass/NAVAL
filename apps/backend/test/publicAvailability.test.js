@@ -11,7 +11,8 @@ const appointmentInserts = []
 
 const barbershop = { id: 'shop-1', name: 'NAVAL' }
 const service = { id: 'service-1', name: 'Corte', description: null, price: 25, duration: 30 }
-const date = '2099-06-15'
+// A date 10 days ahead: public bookings are limited to 90 days (BOOKING_TOO_FAR).
+const date = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 const dayOfWeek = new Date(`${date}T12:00:00-03:00`).getUTCDay()
 
 function queryResult(table) {
@@ -82,27 +83,27 @@ test('returns available slots when there are no appointments', async () => {
     reset()
     const result = await getPublicBookingData('naval', date, service.id)
     assert.deepEqual(result.slots, [
-        '2099-06-15T12:00:00.000Z',
-        '2099-06-15T12:30:00.000Z',
-        '2099-06-15T13:00:00.000Z',
-        '2099-06-15T13:30:00.000Z'
+        `${date}T12:00:00.000Z`,
+        `${date}T12:30:00.000Z`,
+        `${date}T13:00:00.000Z`,
+        `${date}T13:30:00.000Z`
     ])
 })
 
 test('removes slots that overlap confirmed busy times', async () => {
     reset()
-    busyTimes = [{ starts_at: '2099-06-15T12:30:00.000Z', ends_at: '2099-06-15T13:00:00.000Z' }]
+    busyTimes = [{ starts_at: `${date}T12:30:00.000Z`, ends_at: `${date}T13:00:00.000Z` }]
     const result = await getPublicBookingData('naval', date, service.id)
-    assert.deepEqual(result.slots, ['2099-06-15T12:00:00.000Z', '2099-06-15T13:00:00.000Z', '2099-06-15T13:30:00.000Z'])
+    assert.deepEqual(result.slots, [`${date}T12:00:00.000Z`, `${date}T13:00:00.000Z`, `${date}T13:30:00.000Z`])
 })
 
 test('does not return slots before the current time', async () => {
     reset()
-    const now = Date.parse('2099-06-15T12:45:00.000Z')
+    const now = Date.parse(`${date}T12:45:00.000Z`)
     const nowMock = mock.method(Date, 'now', () => now)
     try {
         const result = await getPublicBookingData('naval', date, service.id)
-        assert.deepEqual(result.slots, ['2099-06-15T13:00:00.000Z', '2099-06-15T13:30:00.000Z'])
+        assert.deepEqual(result.slots, [`${date}T13:00:00.000Z`, `${date}T13:30:00.000Z`])
     } finally {
         nowMock.mock.restore()
     }
@@ -116,12 +117,12 @@ test('keeps the gap between multiple daily periods unavailable', async () => {
     ]
     const result = await getPublicBookingData('naval', date, service.id)
     assert.deepEqual(result.slots, [
-        '2099-06-15T12:00:00.000Z',
-        '2099-06-15T12:30:00.000Z',
-        '2099-06-15T13:00:00.000Z',
-        '2099-06-15T13:30:00.000Z',
-        '2099-06-15T17:00:00.000Z',
-        '2099-06-15T17:30:00.000Z'
+        `${date}T12:00:00.000Z`,
+        `${date}T12:30:00.000Z`,
+        `${date}T13:00:00.000Z`,
+        `${date}T13:30:00.000Z`,
+        `${date}T17:00:00.000Z`,
+        `${date}T17:30:00.000Z`
     ])
 })
 
@@ -138,7 +139,7 @@ test('rejects public bookings during the gap between daily periods', async () =>
             customerName: 'Cliente',
             customerPhone: '84999999999',
             serviceId: service.id,
-            startsAt: '2099-06-15T15:00:00.000Z'
+            startsAt: `${date}T15:00:00.000Z`
         }),
         (error) => error.message === 'SLOT_UNAVAILABLE'
     )
@@ -157,7 +158,7 @@ test('accepts a public booking that fits entirely inside a later period', async 
         customerName: 'Cliente',
         customerPhone: '84999999999',
         serviceId: service.id,
-        startsAt: '2099-06-15T17:00:00.000Z'
+        startsAt: `${date}T17:00:00.000Z`
     })
 
     assert.equal(result.status, 'confirmed')
@@ -168,7 +169,7 @@ test('accepts a public booking that fits entirely inside a later period', async 
         customerName: 'Cliente',
         customerPhone: '84999999999',
         serviceName: 'Corte',
-        startsAt: '2099-06-15T17:00:00.000Z'
+        startsAt: `${date}T17:00:00.000Z`
     }])
 })
 
@@ -227,7 +228,7 @@ test('barbearia bloqueada não mostra serviços nem aceita agendamento', async (
         assert.equal(calls.some((call) => call.name === 'get_public_busy_times'), false)
 
         await assert.rejects(
-            createPublicAppointment('naval', { serviceId: service.id, startsAt: '2099-06-15T12:00:00.000Z', customerName: 'Ana', customerPhone: '85999991234' }),
+            createPublicAppointment('naval', { serviceId: service.id, startsAt: `${date}T12:00:00.000Z`, customerName: 'Ana', customerPhone: '85999991234' }),
             { message: 'BOOKING_DISABLED' }
         )
         assert.equal(appointmentInserts.length, 0)
@@ -240,4 +241,19 @@ test('barbearia com acesso informa que aceita agendamento', async () => {
     reset()
     const result = await getPublicBookingData('naval', date, service.id)
     assert.equal(result.bookingEnabled, true)
+})
+
+test('recusa agendamento público além de 90 dias sem gravar nada', async () => {
+    reset()
+    const { createPublicAppointment } = await import('../src/services/schedulingService.js')
+    const farAway = new Date(Date.now() + 120 * 24 * 60 * 60 * 1000).toISOString()
+
+    await assert.rejects(createPublicAppointment('naval', {
+        customerName: 'Cliente',
+        customerPhone: '84999999999',
+        serviceId: service.id,
+        startsAt: farAway
+    }), { message: 'BOOKING_TOO_FAR' })
+    assert.equal(appointmentInserts.length, 0)
+    assert.equal(notices.length, 0)
 })

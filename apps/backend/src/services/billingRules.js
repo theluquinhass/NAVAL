@@ -201,7 +201,11 @@ function latestDate(...dates) {
  * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
  * @returns {{ paymentId: string, value: number, paidOn: string, until: string }|null}
  */
-export function firstPaymentRefund(payments, today) {
+/**
+ * The only settled payment, still paid (not refunded), with its withdrawal
+ * deadline, regardless of today. null when there is not exactly one.
+ */
+export function firstPaymentCandidate(payments) {
     const settled = (payments ?? []).filter((payment) => !payment.deleted
         && (PAID_STATUSES.includes(payment.status) || REVERSED_STATUS.test(payment.status ?? '')))
     if (settled.length !== 1) return null
@@ -210,7 +214,10 @@ export function firstPaymentRefund(payments, today) {
     if (!PAID_STATUSES.includes(payment.status)) return null
     const paidOn = latestDate(payment.dateCreated, payment.paymentDate, payment.confirmedDate, payment.clientPaymentDate)
     if (!paidOn) return null
-    const until = addDays(paidOn, WITHDRAWAL_DAYS)
-    if (today > until) return null
-    return { paymentId: payment.id, value: Number(payment.value), paidOn, until }
+    return { paymentId: payment.id, value: Number(payment.value), paidOn, until: addDays(paidOn, WITHDRAWAL_DAYS) }
+}
+
+export function firstPaymentRefund(payments, today) {
+    const candidate = firstPaymentCandidate(payments)
+    return candidate && today <= candidate.until ? candidate : null
 }

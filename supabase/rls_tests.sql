@@ -1137,7 +1137,8 @@ select rls_test.expect_blocked('anon appointment insert / telefone > 25',
              (c.test_date + interval '5 day' + time '14:30') at time zone 'America/Fortaleza',
              'confirmed'
         from rls_test.ctx c$$,
-    null::uuid, '23514');
+    -- The guardrail trigger (202612050001) refuses it first as an invalid phone.
+    null::uuid, '22023');
 
 -- Anti-spam: the public link accepts at most 3 future bookings per phone and
 -- barbershop (any variant of the number counts as the same phone).
@@ -1249,6 +1250,89 @@ begin
         raise exception 'FALHOU dono A não conseguiu desligar o som';
     end if;
     raise notice 'OK preferências de aviso só pelo próprio dono';
+end $$;
+
+-- Public booking guardrails (also for calls that skip the API and hit the
+-- database with the publishable key): future and within 90 days, a valid
+-- phone, and at most 20 link bookings per barbershop every 10 minutes.
+set local role postgres;
+update public.billing_subscriptions set status = 'exempt'
+ where barbershop_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
+
+select rls_test.expect_blocked('anon agendamento a mais de 90 dias',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+             'Longe', '85 93333-0101',
+             (current_date + 120 + time '10:00') at time zone 'America/Fortaleza', (current_date + 120 + time '10:30') at time zone 'America/Fortaleza', 'confirmed'$$,
+    null::uuid, '22023');
+select rls_test.expect_blocked('anon agendamento no passado',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+              'Passado', '85 93333-0102', now() - interval '2 days', now() - interval '2 days' + interval '30 minutes', 'confirmed')$$,
+    null::uuid, 'ANY');
+select rls_test.expect_blocked('anon agendamento com telefone inválido',
+    $$insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      select 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+             'Sem fone', 'abc',
+             (current_date + 20 + time '10:00') at time zone 'America/Fortaleza', (current_date + 20 + time '10:30') at time zone 'America/Fortaleza', 'confirmed'$$,
+    null::uuid, '22023');
+
+do $$
+declare
+    v_index integer;
+    v_state text := null;
+    v_blocked_at integer;
+begin
+    for v_index in 1..30 loop
+        begin
+            insert into public.appointments
+                (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+            values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+                    'Rajada ' || v_index, '85 92222-' || lpad(v_index::text, 4, '0'),
+                    (current_date + 30 + v_index / 10 + time '08:00' + (v_index % 10) * interval '1 hour') at time zone 'America/Fortaleza',
+                    (current_date + 30 + v_index / 10 + time '08:30' + (v_index % 10) * interval '1 hour') at time zone 'America/Fortaleza',
+                    'confirmed');
+        exception when others then
+            v_state := sqlstate;
+            v_blocked_at := v_index;
+            exit;
+        end;
+    end loop;
+    if v_state is distinct from 'PT430' then
+        raise exception 'FALHOU limite por barbearia: esperava PT430, vi %', coalesce(v_state, 'nenhum bloqueio');
+    end if;
+    raise notice 'OK no máximo 20 agendamentos pelo link por barbearia a cada 10 minutos (bloqueou na tentativa %)', v_blocked_at;
+end $$;
+
+set local role postgres;
+do $$
+declare
+    v_recent bigint;
+begin
+    select count(*) into v_recent from public.appointments
+     where profile_id = 'aaaaaaaa-0000-4000-8000-000000000001'
+       and source = 'public' and created_at > now() - interval '10 minutes';
+    if v_recent <> 20 then
+        raise exception 'FALHOU limite por barbearia: % agendamentos pelo link na janela (esperava 20)', v_recent;
+    end if;
+end $$;
+
+set local role authenticated;
+do $$
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    -- The owner is not affected by the link limits.
+    insert into public.appointments
+        (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+            'Dono longe', '85 91111-0101',
+            (current_date + 200 + time '10:00') at time zone 'America/Fortaleza', (current_date + 200 + time '10:30') at time zone 'America/Fortaleza', 'confirmed');
+    raise notice 'OK dono agenda além de 90 dias e depois da rajada pelo painel';
 end $$;
 
 set local role postgres;
@@ -1423,6 +1507,27 @@ select rls_test.expect_blocked('legal_acceptances update / append-only',
 select rls_test.expect_blocked('legal_acceptances delete / append-only',
     $$delete from public.legal_acceptances$$,
     '11111111-1111-4111-8111-111111111111');
+
+-- Regression (202612040003): the owner must be able to edit a manual expense.
+-- The stock-expense guard used to call erasing_barbershop(), which the owner
+-- cannot execute, and every UPDATE failed with "permission denied".
+set local role postgres;
+update public.billing_subscriptions set status = 'exempt'
+ where barbershop_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+set local role authenticated;
+do $$
+declare
+    v_rows integer;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    update public.expenses set description = 'Papelaria A (editada)'
+     where id = '88888888-0000-4000-8000-000000000001';
+    get diagnostics v_rows = row_count;
+    if v_rows <> 1 then
+        raise exception 'FALHOU dono não editou a própria despesa manual (% linhas)', v_rows;
+    end if;
+    raise notice 'OK dono edita a própria despesa manual';
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- Data subject rights: erase a customer, export and delete the account.

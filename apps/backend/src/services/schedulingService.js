@@ -132,6 +132,9 @@ export async function getPublicBookingData(slug, date, serviceId) {
     return { barbershop, bookingEnabled: true, services, slots: [...slots].sort() }
 }
 
+const MAX_PUBLIC_BOOKING_DAYS = 90
+const DAY_MS = 24 * 60 * 60 * 1000
+
 export async function createPublicAppointment(slug, payload) {
     const supabase = createPublicClient()
     const barbershop = await getPublicBarbershop(slug)
@@ -147,6 +150,8 @@ export async function createPublicAppointment(slug, payload) {
 
     const startsAt = new Date(payload.startsAt)
     if (startsAt.getTime() <= Date.now()) throw new Error('SLOT_UNAVAILABLE')
+    // Same horizon as the database guard (202612050001) and the availability lookup.
+    if (startsAt.getTime() > Date.now() + MAX_PUBLIC_BOOKING_DAYS * DAY_MS) throw new Error('BOOKING_TOO_FAR')
     const endsAt = new Date(startsAt.getTime() + service.duration * 60_000)
     const { data: periods, error: hoursError } = await supabase
         .from(HOURS_TABLE)
@@ -226,28 +231,54 @@ export async function createPrivateAppointment(supabase, userId, payload) {
 
 const APPOINTMENT_LIST_COLUMNS = 'id, customer_name, customer_phone, starts_at, ends_at, status, service:services(id, name, price, duration)'
 
+const UNPAID_BATCH_SIZE = 500
+// Safety cap for one period (10,000 confirmed appointments).
+const UNPAID_MAX_BATCHES = 20
+
+// Confirmed appointments of the period with no net payment, most recent first.
+// The payment filter runs in JS, so the whole period is read in batches before
+// paginating; otherwise appointments past the first page would never show.
+async function listUnpaidAppointments(token, profileId, from, to) {
+    const columns = `${APPOINTMENT_LIST_COLUMNS}, payments(amount, refunds:payment_refunds(amount))`
+    const unpaid = []
+    for (let batch = 0; batch < UNPAID_MAX_BATCHES; batch += 1) {
+        const offset = batch * UNPAID_BATCH_SIZE
+        const { data, error } = await createUserClient(token)
+            .from(APPOINTMENTS_TABLE)
+            .select(columns)
+            .eq('profile_id', profileId)
+            .eq('status', 'confirmed')
+            .gte('starts_at', from)
+            .lt('starts_at', to)
+            .order('starts_at', { ascending: false })
+            .range(offset, offset + UNPAID_BATCH_SIZE - 1)
+        if (error) throw new Error('APPOINTMENTS_READ_FAILED', { cause: error })
+        unpaid.push(...unpaidAppointments(data))
+        if ((data ?? []).length < UNPAID_BATCH_SIZE) break
+    }
+    return unpaid
+}
+
 /**
  * Appointments in [from, to). options.unpaid: only confirmed ones with no net
- * payment yet (Finance > "Registrar pagamento" picks from these).
+ * payment yet, most recent first (Finance > "Registrar pagamento").
  */
 export async function listAppointments(token, userId, from, to, pagination = DEFAULT_PAGINATION, options = {}) {
     const profileId = await getBarbershopIdForUser(token, userId)
-    const columns = options.unpaid
-        ? `${APPOINTMENT_LIST_COLUMNS}, payments(amount, refunds:payment_refunds(amount))`
-        : APPOINTMENT_LIST_COLUMNS
-    let query = createUserClient(token)
+    if (options.unpaid) {
+        const unpaid = await listUnpaidAppointments(token, profileId, from, to)
+        const rows = unpaid.slice(pagination.offset, pagination.offset + pagination.limit)
+        return options.withCount ? { rows, count: unpaid.length } : rows
+    }
+    const { data, error, count } = await createUserClient(token)
         .from(APPOINTMENTS_TABLE)
-        .select(columns, { count: 'exact' })
+        .select(APPOINTMENT_LIST_COLUMNS, { count: 'exact' })
         .eq('profile_id', profileId)
         .gte('starts_at', from)
         .lt('starts_at', to)
-    if (options.unpaid) query = query.eq('status', 'confirmed')
-    const { data, error, count } = await query
         .order('starts_at')
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
     if (error) throw new Error('APPOINTMENTS_READ_FAILED', { cause: error })
-    const rows = options.unpaid ? unpaidAppointments(data) : data ?? []
-    if (!options.withCount) return rows
-    // With the payment filter the total is what this page returns.
-    return { rows, count: options.unpaid ? rows.length : count }
+    const rows = data ?? []
+    return options.withCount ? { rows, count } : rows
 }
