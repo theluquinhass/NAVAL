@@ -26,7 +26,11 @@ export async function updateNotificationSettings(token, userId, settings) {
     return { email: data.notify_booking_email, sound: data.notify_booking_sound }
 }
 
-/** Bookings made through the public link with created_at in (from, to]. */
+/**
+ * Bookings made through the public link with created_at in (from, to], oldest
+ * first, at most MAX_NEW_BOOKINGS. `hasMore` says the page was cut: the caller
+ * continues from the last returned createdAt instead of `to`.
+ */
 export async function listNewPublicBookings(token, userId, from, to) {
     const profileId = await getBarbershopIdForUser(token, userId)
     const { data, error } = await createUserClient(token)
@@ -37,13 +41,15 @@ export async function listNewPublicBookings(token, userId, from, to) {
         .gt('created_at', from)
         .lte('created_at', to)
         .order('created_at')
-        .limit(MAX_NEW_BOOKINGS)
+        .limit(MAX_NEW_BOOKINGS + 1)
     if (error) throw new Error('NOTIFICATIONS_READ_FAILED', { cause: error })
-    return (data ?? []).map((row) => ({
+    const rows = data ?? []
+    const bookings = rows.slice(0, MAX_NEW_BOOKINGS).map((row) => ({
         id: row.id,
         customerName: row.customer_name,
         serviceName: row.service?.name ?? null,
         startsAt: row.starts_at,
         createdAt: row.created_at
     }))
+    return { bookings, hasMore: rows.length > MAX_NEW_BOOKINGS }
 }

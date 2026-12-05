@@ -69,6 +69,9 @@ export function useBookingNotifications() {
                     if (soundRef.current) playNotificationSound()
                     window.dispatchEvent(new CustomEvent(NEW_BOOKING_EVENT, { detail: fresh }))
                 }
+                // The server cut the list and resumes from its last booking:
+                // fetch the rest now instead of waiting for the next round.
+                if (result.hasMore) return check()
             } catch {
                 // Offline or API down: try again on the next round.
             }

@@ -452,7 +452,17 @@ markers as (
         (select count(*) from functions_
           where proname = 'limit_public_bookings_per_phone'
             and def ilike '%PT430%') = 1
-            as m202612050001
+            as m202612050001,
+
+        -- 202612050002_fix_sale_refund_and_account_delete.sql
+        (select count(*) from functions_
+          where proname = 'products_refund_sale'
+            and def not ilike '%max(r.id)%') = 1
+        and (select count(*) from functions_
+              where proname = 'account_delete'
+                and position('delete from public.expenses' in def)
+                    < position('delete from public.inventory_movements' in def)) = 1
+            as m202612050002
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -491,7 +501,8 @@ expected(version, file_name, applied) as (
         ('202612040003', '202612040003_data_subject_rights.sql', (select m202612040003 from markers)),
         ('202612040004', '202612040004_legal_acceptances.sql', (select m202612040004 from markers)),
         ('202612040005', '202612040005_fix_expense_guard_privilege.sql', (select m202612040005 from markers)),
-        ('202612050001', '202612050001_public_booking_guardrails.sql', (select m202612050001 from markers))
+        ('202612050001', '202612050001_public_booking_guardrails.sql', (select m202612050001 from markers)),
+        ('202612050002', '202612050002_fix_sale_refund_and_account_delete.sql', (select m202612050002 from markers))
     ) as v(version, file_name, applied)
 )
 select

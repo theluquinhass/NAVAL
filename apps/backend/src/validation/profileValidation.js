@@ -47,4 +47,12 @@ export function validateProfilePayload(body) {
     }
 }
 
-export const validateProfileUpdatePayload = validateProfilePayload
+/**
+ * Same rules for an update, but a missing `sellsProducts` stays undefined so
+ * the update keeps the current setting instead of turning product sales off.
+ */
+export function validateProfileUpdatePayload(body) {
+    const result = validateProfilePayload(body)
+    if (result.error) return result
+    return { payload: { ...result.payload, sellsProducts: body.sellsProducts } }
+}

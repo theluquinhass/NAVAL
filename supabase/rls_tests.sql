@@ -507,6 +507,46 @@ begin
     raise notice 'OK replay de idempotência (%)', v_first -> 'sale' ->> 'id';
 end $$;
 
+-- The owner returns their own sale: refund recorded and stock restored.
+select rls_test.actor('11111111-1111-4111-8111-111111111111');
+do $$
+declare v_sale jsonb; v_refund jsonb; v_failed boolean := false;
+begin
+    select public.products_create_sale(
+        jsonb_build_array(jsonb_build_object(
+          'productId', 'dddddddd-0000-4000-8000-000000000001', 'quantity', 2)),
+        'pix', now(), gen_random_uuid()::text, null) into v_sale;
+    select public.products_refund_sale(
+        (v_sale -> 'sale' ->> 'id')::uuid, now(), 'cliente devolveu') into v_refund;
+    if (v_refund ->> 'restoredQuantity')::integer <> 2
+       or (v_refund ->> 'financiallyRefunded')::boolean is not true
+       or v_refund -> 'sale' ->> 'status' <> 'refunded' then
+        raise exception 'FALHOU devolução de venda própria: %', v_refund;
+    end if;
+    begin
+        perform public.products_refund_sale(
+            (v_sale -> 'sale' ->> 'id')::uuid, now(), 'de novo');
+    exception when others then
+        v_failed := sqlerrm = 'SALE_ALREADY_RETURNED';
+    end;
+    if not v_failed then
+        raise exception 'FALHOU devolução repetida não foi recusada';
+    end if;
+    raise notice 'OK dono devolve a própria venda e não devolve duas vezes';
+end $$;
+
+-- A stock entry creates a linked expense; account_delete must still erase it.
+do $$
+declare v_movement public.inventory_movements;
+begin
+    v_movement := public.products_record_movement(
+        'dddddddd-0000-4000-8000-000000000001', 'entry', 3, 1::smallint, 'compra', null::text);
+    if not exists (select 1 from public.expenses where inventory_movement_id = v_movement.id) then
+        raise exception 'FALHOU entrada de estoque sem despesa vinculada';
+    end if;
+    raise notice 'OK entrada de estoque gera despesa vinculada';
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Return reminders ("aviso de retorno"): status rules, isolation, append-only.
 -- Fixed clock: p_now = 2026-11-29 12:00 in Fortaleza (15:00Z), interval 30.

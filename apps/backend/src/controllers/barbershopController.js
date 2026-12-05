@@ -1,6 +1,6 @@
 import { createUserClient } from '../config/supabase.js'
 import createProfileService, { updateProfileForUser } from '../services/barbershopService.js'
-import { validateProfilePayload } from '../validation/profileValidation.js'
+import { validateProfilePayload, validateProfileUpdatePayload } from '../validation/profileValidation.js'
 
 export async function createProfile(req, res) {
     const { payload: validatedPayload, error: validationError } = validateProfilePayload({
@@ -37,7 +37,7 @@ export async function createProfile(req, res) {
 }
 
 export async function updateProfile(req, res) {
-    const { payload, error: validationError } = validateProfilePayload(req.body)
+    const { payload, error: validationError } = validateProfileUpdatePayload(req.body)
     if (validationError) return res.status(400).json({ error: validationError, code: 'VALIDATION_ERROR' })
 
     try {

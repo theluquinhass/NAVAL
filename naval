@@ -68,7 +68,8 @@ cmd_dev() {
     local detach=()
     if [[ "${1:-}" == "-d" || "${1:-}" == "--detach" ]]; then detach=(-d); fi
     # -V recria o volume de node_modules do frontend, para refletir mudanças no package.json.
-    "${DEV[@]}" up --build -V --remove-orphans "${detach[@]}"
+    # ${a[@]+"${a[@]}"}: an empty array with "set -u" aborts on bash < 4.4 (macOS ships 3.2).
+    "${DEV[@]}" up --build -V --remove-orphans ${detach[@]+"${detach[@]}"}
     if ((${#detach[@]})); then
         bold "NAVAL (dev) rodando em segundo plano"
         info "App: http://localhost:${NAVAL_WEB_PORT:-5173}"

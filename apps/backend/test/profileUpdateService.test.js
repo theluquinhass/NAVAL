@@ -106,6 +106,14 @@ test('updates only the authenticated user profile and invalidates the cached id'
     assert.equal(calls.filter(([name]) => name === 'lookup:maybeSingle').length, 1)
 })
 
+test('without sellsProducts the update keeps the current product sales setting', async () => {
+    reset()
+
+    await updateProfileForUser(supabase, 'user-1', { ...payload, sellsProducts: undefined })
+
+    assert.equal('sells_products' in calls.find(([name]) => name === 'update')[1], false)
+})
+
 test('preserves the database cause when the slug is duplicated', async () => {
     reset()
     const duplicateError = { code: '23505', message: 'duplicate key value violates unique constraint' }

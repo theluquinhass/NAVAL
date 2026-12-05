@@ -158,14 +158,14 @@ async function createSubscriptionReturningToApp(asaas, subscription) {
 // registers the card on the Asaas Checkout and nothing is charged before the
 // period ends. The row stays 'canceled' until Asaas reports the subscription
 // the checkout created (see linkCheckoutSubscription).
-async function startCardReactivation(asaas, row, ids, userId) {
+async function startCardReactivation(asaas, row, ids, userId, firstChargeOn) {
     const returnUrl = getCheckoutReturnUrl()
     if (!returnUrl) throw new Error('CARD_CHECKOUT_NOT_CONFIGURED')
     if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
 
     const checkout = await asaas.createCheckout(buildReactivationCheckout({
         barbershopId: row.barbershop_id,
-        firstChargeOn: row.current_period_end,
+        firstChargeOn,
         returnUrl
     }))
     try {
@@ -177,7 +177,17 @@ async function startCardReactivation(asaas, row, ids, userId) {
         throw error
     }
     clearBillingAccessCache(userId)
-    return { checkoutUrl: checkout.link, firstChargeOn: row.current_period_end }
+    return { checkoutUrl: checkout.link, firstChargeOn }
+}
+
+// A row whose access still runs without a charge: the first charge of a new
+// subscription waits for current_period_end. A trial includes its last day
+// (same rule as billing_has_access), a canceled paid period does not.
+export function remainingFreePeriod(row, today) {
+    const stillFree = row.status === 'trial'
+        ? row.current_period_end >= today
+        : row.status === 'canceled' && row.current_period_end > today
+    return stillFree ? { firstChargeOn: row.current_period_end } : null
 }
 
 export async function startCheckout(token, user, { cpfCnpj, billingType }) {
@@ -192,8 +202,11 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
     const ids = await readAsaasIds(supabase, barbershopId)
     const today = fortalezaToday()
     // Canceled inside the paid period or on a free trial: charge only at its end.
-    const stillPaid = CARD_REACTIVATION_STATUSES.includes(row.status) && row.current_period_end > today
-    if (stillPaid && billingType === 'CREDIT_CARD') return startCardReactivation(asaas, row, ids, user.id)
+    const freePeriod = remainingFreePeriod(row, today)
+    const stillPaid = freePeriod !== null
+    if (stillPaid && billingType === 'CREDIT_CARD') {
+        return startCardReactivation(asaas, row, ids, user.id, freePeriod.firstChargeOn)
+    }
 
     // Any previous subscription (pending restart, blocked past_due, expired
     // active) is dropped before creating a new one so only one can ever
@@ -214,7 +227,7 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
         customer: customerId,
         billingType,
         value: SUBSCRIPTION_PRICE,
-        nextDueDate: stillPaid ? row.current_period_end : today,
+        nextDueDate: stillPaid ? freePeriod.firstChargeOn : today,
         cycle: 'MONTHLY',
         description: 'Assinatura NAVAL',
         externalReference: barbershopId
@@ -247,7 +260,7 @@ export async function startCheckout(token, user, { cpfCnpj, billingType }) {
 
     // Pix reactivation inside the paid period is active right away: confirm it now.
     if (stillPaid) {
-        await sendContractConfirmation({ asaas, customerId, billingType, nextChargeOn: row.current_period_end })
+        await sendContractConfirmation({ asaas, customerId, billingType, nextChargeOn: freePeriod.firstChargeOn })
     }
 
     return { checkoutUrl: stillPaid ? null : await openInvoiceUrl(asaas, subscription.id) }

@@ -15,6 +15,18 @@ export function fortalezaDateTimeParts(value) {
     return Object.fromEntries(parts.filter((part) => part.type !== 'literal').map(({ type, value: partValue }) => [type, partValue]))
 }
 
+/** @returns {string} the America/Fortaleza calendar date of `value`, as 'YYYY-MM-DD' */
+export function fortalezaDateKey(value) {
+    const { year, month, day } = fortalezaDateTimeParts(value)
+    return `${year}-${month}-${day}`
+}
+
+/** @returns {string} `dateKey` ('YYYY-MM-DD') moved by `days` calendar days */
+export function addDaysToDateKey(dateKey, days) {
+    const date = new Date(`${dateKey}T00:00:00Z`)
+    return new Date(date.getTime() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
 export function weekdayIndexForDate(value) {
     return WEEKDAY_NAMES.indexOf(fortalezaDateTimeParts(value).weekday)
 }

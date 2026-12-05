@@ -336,8 +336,8 @@ test('builds a product finance overview from sales, sale payments, refunds and s
     assert.ok(paymentCall.filters.some(([column, value]) => column === 'source_type' && value === 'product_sale'))
     assert.ok(purchaseCall.filters.some(([column, value]) => column === 'source_type' && value === 'stock_entry'))
     assert.deepEqual(refundCall.filters.find(([column]) => column === 'payment_id in')[1], ['pay-1'])
-    assert.ok(refundCall.filters.some(([column, value]) => column === 'refunded_at >=' && value === FROM))
-    assert.ok(refundCall.filters.some(([column, value]) => column === 'refunded_at <' && value === TO))
+    // Refunds of the listed payments from any period, so the remaining amount is right.
+    assert.ok(!refundCall.filters.some(([column]) => column.startsWith('refunded_at')))
 })
 
 test('fails closed when the authenticated user has no barbershop', async () => {

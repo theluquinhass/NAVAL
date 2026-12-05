@@ -257,3 +257,26 @@ test('recusa agendamento público além de 90 dias sem gravar nada', async () =>
     assert.equal(appointmentInserts.length, 0)
     assert.equal(notices.length, 0)
 })
+
+test('aceita o 90º dia inteiro no calendário de Fortaleza e recusa o 91º', async (t) => {
+    reset()
+    // 2026-12-05 10:00 em Fortaleza: o 90º dia é 2027-03-05 (sexta-feira).
+    t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-05T13:00:00.000Z') })
+    customHours = [{ day_of_week: 5, opens_at: '09:00:00', closes_at: '18:00:00' }]
+    const { createPublicAppointment } = await import('../src/services/schedulingService.js')
+    const booking = (startsAt) => ({
+        customerName: 'Cliente',
+        customerPhone: '84999999999',
+        serviceId: service.id,
+        startsAt
+    })
+
+    // 14:00 do 90º dia fica depois de agora + 90 × 24 h, mas está no horizonte.
+    await createPublicAppointment('naval', booking('2027-03-05T17:00:00.000Z'))
+    assert.equal(appointmentInserts.length, 1)
+
+    customHours = [{ day_of_week: 6, opens_at: '09:00:00', closes_at: '18:00:00' }]
+    await assert.rejects(createPublicAppointment('naval', booking('2027-03-06T12:00:00.000Z')),
+        { message: 'BOOKING_TOO_FAR' })
+    assert.equal(appointmentInserts.length, 1)
+})

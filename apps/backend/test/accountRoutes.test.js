@@ -160,3 +160,15 @@ test('POST /legal/acceptances recusa documento não publicado', async () => {
     assert.equal(response.status, 400)
     assert.equal(response.body.code, 'VALIDATION_ERROR')
 })
+
+test('DELETE /customers/:id apaga o cliente mesmo sem assinatura ativa (LGPD)', async () => {
+    const response = await request('DELETE', '/customers/8d8c9f3a-59f0-4d8c-9f0a-112233445566')
+    assert.equal(response.status, 204)
+    assert.deepEqual(calls, [['rpc', 'customers_erase']])
+})
+
+test('DELETE /customers/:id continua validando o id', async () => {
+    const response = await request('DELETE', '/customers/nao-e-uuid')
+    assert.equal(response.status, 400)
+    assert.equal(calls.length, 0)
+})

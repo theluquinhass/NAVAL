@@ -247,16 +247,16 @@ export async function getProductFinanceOverview(token, userId, from, to, paginat
     const purchases = purchasesResult.data ?? []
     let refunds = []
 
+    // Every refund of the listed sale payments, whatever its date: the panel
+    // computes each sale's remaining amount from them (a refund recorded in an
+    // earlier period still counts). The period totals come from the RPC above.
     if (payments.length > 0) {
         const refundsResult = await supabase
             .from(REFUNDS_TABLE)
             .select(FINANCE_REFUND_COLUMNS)
             .eq('profile_id', profileId)
             .in('payment_id', payments.map((payment) => payment.id))
-            .gte('refunded_at', from)
-            .lt('refunded_at', to)
             .order('refunded_at', { ascending: false })
-            .range(pagination.offset, pagination.offset + pagination.limit - 1)
 
         if (refundsResult.error) {
             throw new Error('PRODUCT_FINANCE_READ_FAILED', { cause: refundsResult.error })

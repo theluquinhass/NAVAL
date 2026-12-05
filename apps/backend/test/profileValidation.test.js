@@ -56,6 +56,14 @@ test('keeps the update validator compatible', () => {
 
     assert.equal(result.error, undefined)
     assert.equal(result.payload.barberName, 'Lucas')
+    // Absent on an update: keep the current setting instead of turning sales off.
+    assert.equal(result.payload.sellsProducts, undefined)
+    assert.equal(validateProfileUpdatePayload({
+        barberName: 'Lucas', name: 'NAVAL', phone: '123', slug: 'naval', sellsProducts: false
+    }).payload.sellsProducts, false)
+    assert.match(validateProfileUpdatePayload({
+        barberName: 'Lucas', name: 'NAVAL', phone: '123', slug: 'naval', sellsProducts: 'sim'
+    }).error, /produtos/i)
 })
 
 test('rejects empty barber names, barbershop names and phones', () => {

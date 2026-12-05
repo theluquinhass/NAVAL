@@ -45,8 +45,10 @@ export async function getNewBookingsController(req, res) {
     const earliest = now.getTime() - MAX_LOOKBACK_MS
     const from = new Date(Math.max(Date.parse(validation.since) - OVERLAP_MS, earliest)).toISOString()
     try {
-        const bookings = await listNewPublicBookings(req.accessToken, req.user.id, from, nowIso)
-        return res.status(200).json({ bookings, now: nowIso })
+        const { bookings, hasMore } = await listNewPublicBookings(req.accessToken, req.user.id, from, nowIso)
+        // A cut page resumes from its last booking, so the rest is not skipped.
+        const resumeFrom = hasMore ? bookings[bookings.length - 1].createdAt : nowIso
+        return res.status(200).json({ bookings, now: resumeFrom, hasMore })
     } catch (error) {
         return handleError(error, res)
     }

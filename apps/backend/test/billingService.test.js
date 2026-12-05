@@ -343,6 +343,36 @@ test('assinar com cartão durante o teste grátis abre o Checkout cobrando só n
     assert.equal(called('asaas.createSubscription').length, 0)
 })
 
+test('assinar no último dia do teste grátis mantém o acesso e cobra nesse dia', async () => {
+    const today = service.fortalezaToday()
+    state.row = ownerRow({ status: 'trial', has_access: true, current_period_end: today })
+
+    const result = await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.deepEqual(result, { checkoutUrl: null })
+    assert.equal(called('asaas.createSubscription')[0][1].nextDueDate, today)
+    assert.equal(called('store.replace')[0][3].status, 'active')
+})
+
+test('cartão no último dia do teste grátis vai para o Checkout sem cobrar antes', async () => {
+    const today = service.fortalezaToday()
+    state.row = ownerRow({ status: 'trial', has_access: true, current_period_end: today })
+
+    const result = await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' })
+
+    assert.equal(result.firstChargeOn, today)
+    assert.equal(called('asaas.createSubscription').length, 0)
+})
+
+test('cancelada no último dia pago assina como nova, cobrando hoje', async () => {
+    const today = service.fortalezaToday()
+    state.row = ownerRow({ status: 'canceled', has_access: false, current_period_end: today })
+
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.equal(called('store.replace')[0][3].status, 'pending')
+})
+
 test('teste grátis vencido assina normalmente, cobrando hoje', async () => {
     state.row = ownerRow({ status: 'trial', has_access: false, current_period_end: '2020-01-10' })
 

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 
 const calls = []
 let bookings = []
+let hasMore = false
 
 mock.module('../src/services/notificationService.js', {
     namedExports: {
         getNotificationSettings: async (...args) => { calls.push(['get', ...args]); return { email: true, sound: false } },
         updateNotificationSettings: async (...args) => { calls.push(['put', ...args]); return args[2] },
-        listNewPublicBookings: async (...args) => { calls.push(['list', ...args]); return bookings }
+        listNewPublicBookings: async (...args) => { calls.push(['list', ...args]); return { bookings, hasMore } }
     }
 })
 
@@ -24,7 +25,7 @@ function response() {
 }
 const REQ = { accessToken: 't', user: { id: 'u1' } }
 
-beforeEach(() => { calls.length = 0; bookings = [] })
+beforeEach(() => { calls.length = 0; bookings = []; hasMore = false })
 
 test('lê e salva as preferências de aviso, validando os campos', async () => {
     let res = response()
@@ -69,6 +70,19 @@ test('com "since" lista os agendamentos novos do link; "since" inválido é recu
     res = response()
     await controller.getNewBookingsController({ ...REQ, query: { since: 'ontem' } }, res)
     assert.equal(res.statusCode, 400)
+})
+
+test('página cortada continua do último agendamento devolvido, sem pular os demais', async () => {
+    bookings = [
+        { id: 'a1', createdAt: '2026-12-05T10:00:00.000Z' },
+        { id: 'a2', createdAt: '2026-12-05T10:05:00.000Z' }
+    ]
+    hasMore = true
+    const res = response()
+    await controller.getNewBookingsController({ ...REQ, query: { since: new Date(Date.now() - 60_000).toISOString() } }, res)
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.now, '2026-12-05T10:05:00.000Z')
+    assert.equal(res.body.hasMore, true)
 })
 
 test('"since" muito antigo é limitado às últimas 24 horas', async () => {

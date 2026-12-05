@@ -80,6 +80,22 @@ describe('avisos de agendamento novo', () => {
         expect(playNotificationSound).not.toHaveBeenCalled()
     })
 
+    it('lista cortada pelo servidor: busca o resto na hora, a partir do último agendamento', async () => {
+        render(<FeedbackProvider><Probe /></FeedbackProvider>)
+        await flush()
+        const firstPage = Array.from({ length: 20 }, (_, index) => ({ ...BOOKING, id: `p1-${index}` }))
+        const rest = [{ ...BOOKING, id: 'p2-0' }, { ...BOOKING, id: 'p2-1' }]
+        api.getNewBookings
+            .mockResolvedValueOnce({ bookings: firstPage, now: '2026-12-04T11:00:00.000Z', hasMore: true })
+            .mockResolvedValueOnce({ bookings: rest, now: '2026-12-04T12:00:30.000Z', hasMore: false })
+
+        await tick()
+        await flush()
+
+        expect(api.getNewBookings).toHaveBeenLastCalledWith('2026-12-04T11:00:00.000Z')
+        expect(screen.getByText('novos: 22')).toBeTruthy()
+    })
+
     it('segue tentando quando uma consulta falha', async () => {
         render(<FeedbackProvider><Probe /></FeedbackProvider>)
         await flush()

@@ -67,7 +67,8 @@ export async function updateProfileForUser(supabase, userId, payload) {
             name: payload.name,
             phone: payload.phone,
             slug: payload.slug,
-            sells_products: payload.sellsProducts
+            // Absent means "keep": an older client must not turn product sales off.
+            ...(payload.sellsProducts === undefined ? {} : { sells_products: payload.sellsProducts })
         })
         .eq('id', profileId)
         .eq('user_id', userId)

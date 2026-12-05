@@ -11,6 +11,8 @@ import { BOOKING_NOTICE_PATH } from '../../legal/documents.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 const QUICK_DAYS = 7
+// Same horizon as the API and the database (202612050001): 90 calendar days.
+const MAX_BOOKING_DAYS = 90
 const DEFAULT_DURATION_MINUTES = 30
 const MOBILE_QUERY = '(max-width: 48rem)'
 const DAY_PERIODS = [
@@ -323,7 +325,7 @@ export default function Booking() {
                             </div>
                             <div className="booking-field">
                                 <label htmlFor="booking-date">Outra data</label>
-                                <DatePicker id="booking-date" ariaLabel="Data do agendamento" min={today} value={date} onChange={handleDateChange} required />
+                                <DatePicker id="booking-date" ariaLabel="Data do agendamento" min={today} max={addDays(today, MAX_BOOKING_DAYS)} value={date} onChange={handleDateChange} required />
                             </div>
                         </section>
 

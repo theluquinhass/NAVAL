@@ -98,6 +98,23 @@ describe('Booking page', () => {
         })
     })
 
+    it('o calendário não passa do horizonte de 90 dias aceito pela API', async () => {
+        getPublicAvailability.mockResolvedValue({
+            barbershop: { name: 'Barbearia do Tiago' },
+            services: [SERVICE],
+            slots: []
+        })
+
+        renderBooking()
+
+        fireEvent.click(await screen.findByRole('radio', { name: /Corte degradê/ }))
+        fireEvent.click(await screen.findByRole('button', { name: /Data do agendamento/ }))
+        const nextMonth = screen.getByRole('button', { name: 'Próximo mês' })
+        // 90 dias cabem em no máximo 4 meses de calendário a partir de hoje.
+        for (let click = 0; click < 4 && !nextMonth.disabled; click += 1) fireEvent.click(nextMonth)
+        expect(nextMonth.disabled).toBe(true)
+    })
+
     it('pede o DDD antes de enviar quando o telefone vem sem ele', async () => {
         const slot = '2026-12-01T13:30:00.000Z'
         getPublicAvailability.mockImplementation(async (_slug, _date, serviceId) => ({

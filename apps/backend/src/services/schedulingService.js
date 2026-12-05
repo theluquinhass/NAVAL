@@ -1,6 +1,6 @@
 import { createPublicClient, createUserClient } from '../config/supabase.js'
 import { getBarbershopIdForAuthenticatedUser, getBarbershopIdForUser } from './barbershopService.js'
-import { isWithinWorkingHours, weekdayIndexForDate } from './workingHoursRules.js'
+import { addDaysToDateKey, fortalezaDateKey, isWithinWorkingHours, weekdayIndexForDate } from './workingHoursRules.js'
 import { DEFAULT_PAGINATION } from '../validation/shared.js'
 import { unpaidAppointments } from './paymentBalance.js'
 import { notifyNewPublicBooking } from './bookingNotifier.js'
@@ -133,7 +133,6 @@ export async function getPublicBookingData(slug, date, serviceId) {
 }
 
 const MAX_PUBLIC_BOOKING_DAYS = 90
-const DAY_MS = 24 * 60 * 60 * 1000
 
 export async function createPublicAppointment(slug, payload) {
     const supabase = createPublicClient()
@@ -150,8 +149,10 @@ export async function createPublicAppointment(slug, payload) {
 
     const startsAt = new Date(payload.startsAt)
     if (startsAt.getTime() <= Date.now()) throw new Error('SLOT_UNAVAILABLE')
-    // Same horizon as the database guard (202612050001) and the availability lookup.
-    if (startsAt.getTime() > Date.now() + MAX_PUBLIC_BOOKING_DAYS * DAY_MS) throw new Error('BOOKING_TOO_FAR')
+    // Same horizon as the database guard (202612050001) and the availability
+    // lookup: whole Fortaleza calendar days, so the 90th day is bookable all day.
+    const lastBookableDay = addDaysToDateKey(fortalezaDateKey(new Date()), MAX_PUBLIC_BOOKING_DAYS)
+    if (fortalezaDateKey(startsAt) > lastBookableDay) throw new Error('BOOKING_TOO_FAR')
     const endsAt = new Date(startsAt.getTime() + service.duration * 60_000)
     const { data: periods, error: hoursError } = await supabase
         .from(HOURS_TABLE)
