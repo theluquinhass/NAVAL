@@ -229,13 +229,14 @@ test('falha ao desfazer no Asaas não esconde o erro original do banco', async (
 
 test('refazer checkout pendente apaga a assinatura antiga e reaproveita o cliente', async () => {
     state.ids = { asaas_customer_id: 'cus_old', asaas_subscription_id: 'sub_old' }
-    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' })
+    await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' })
 
     assert.deepEqual(called('asaas.deleteSubscription')[0][1], 'sub_old')
     assert.equal(called('asaas.createCustomer').length, 0)
     assert.equal(called('asaas.createSubscription')[0][1].customer, 'cus_old')
     // A customer created before (e.g. with the barbershop name) gets the barber's name.
-    assert.deepEqual(called('asaas.updateCustomer')[0].slice(1), ['cus_old', { name: 'José da Silva', cpfCnpj: '52998224725' }])
+    // ...and the e-mail, without which Asaas cannot send the Pix charges.
+    assert.deepEqual(called('asaas.updateCustomer')[0].slice(1), ['cus_old', { name: 'José da Silva', cpfCnpj: '52998224725', email: 'dono@example.com' }])
 })
 
 test('falha ao atualizar o nome do cliente no Asaas não impede a assinatura', async () => {
@@ -987,4 +988,38 @@ test('status lê todas as cobranças da assinatura filtrando por ela (não só a
 
     assert.deepEqual(called('asaas.listPayments')[0][1], { subscription: 'sub_1', status: undefined })
     assert.equal(billing.invoiceUrl, 'https://asaas.test/i/late')
+})
+
+test('Pix ativo mostra a próxima cobrança em aberto com o vencimento', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, billing_type: 'PIX', current_period_end: '2099-01-10', has_asaas_subscription: true, plan: 'semiannual' })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.subscriptionPayments = [
+        { id: 'pay_later', status: 'PENDING', dueDate: '2099-07-10', invoiceUrl: 'https://asaas.test/i/later' },
+        { id: 'pay_next', status: 'PENDING', dueDate: '2099-01-10', invoiceUrl: 'https://asaas.test/i/next' }
+    ]
+
+    const billing = await service.getBilling('token')
+
+    assert.equal(billing.invoiceUrl, 'https://asaas.test/i/next')
+    assert.equal(billing.invoiceDueDate, '2099-01-10')
+    assert.equal(called('store.update').length, 0)
+})
+
+test('cartão ativo não consulta o Asaas ao abrir o status', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, billing_type: 'CREDIT_CARD', current_period_end: '2099-01-10', has_asaas_subscription: true })
+    const billing = await service.getBilling('token')
+    assert.equal(billing.invoiceUrl, null)
+    assert.equal(called('asaas.listPayments').length, 0)
+})
+
+test('com cobrança vencida, ela vem antes da próxima', async () => {
+    state.row = ownerRow({ status: 'past_due', has_access: true, billing_type: 'PIX', current_period_end: '2099-01-10', has_asaas_subscription: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.subscriptionPayments = [
+        { id: 'pay_next', status: 'PENDING', dueDate: '2099-01-10', invoiceUrl: 'https://asaas.test/i/next' },
+        { id: 'pay_late', status: 'OVERDUE', dueDate: '2098-12-10', invoiceUrl: 'https://asaas.test/i/late' }
+    ]
+    const billing = await service.getBilling('token')
+    assert.equal(billing.invoiceUrl, 'https://asaas.test/i/late')
+    assert.equal(billing.invoiceDueDate, '2098-12-10')
 })

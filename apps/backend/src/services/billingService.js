@@ -9,6 +9,8 @@ import { DEFAULT_PLAN, PLANS, addDays, buildReactivationCheckout, checkoutLinkPa
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
 const RECONCILABLE_STATUSES = ['pending', 'past_due']
+// Pix has no card charging by itself: an active Pix owner pays each renewal on
+// the Asaas invoice, so the panel shows the next open charge too.
 // Rows whose access still runs without an Asaas subscription charging: a new
 // subscription only charges when that period ends (card via Asaas Checkout).
 const CARD_REACTIVATION_STATUSES = ['canceled', 'trial']
@@ -44,8 +46,16 @@ async function readAsaasIds(supabase, barbershopId) {
     return data ?? {}
 }
 
+// The charge to pay now: an overdue one first, else the pending one due soonest.
+function findOpenInvoice(payments) {
+    const open = (payments ?? []).filter((payment) => OPEN_PAYMENT_STATUSES.includes(payment.status) && payment.invoiceUrl)
+    const overdue = open.find((payment) => payment.status === 'OVERDUE')
+    if (overdue) return overdue
+    return open.reduce((soonest, payment) => (!soonest || (payment.dueDate ?? '') < (soonest.dueDate ?? '') ? payment : soonest), null)
+}
+
 function findOpenInvoiceUrl(payments) {
-    return payments?.find((payment) => OPEN_PAYMENT_STATUSES.includes(payment.status))?.invoiceUrl ?? null
+    return findOpenInvoice(payments)?.invoiceUrl ?? null
 }
 
 async function openInvoiceUrl(asaas, subscriptionId) {
@@ -161,7 +171,7 @@ async function cancelRemoteCheckout(asaas, checkoutId) {
     }
 }
 
-function toBilling(row, { invoiceUrl = null, cardPending = false } = {}) {
+function toBilling(row, { invoiceUrl = null, invoiceDueDate = null, cardPending = false } = {}) {
     const plan = PLANS[row.plan] ? row.plan : DEFAULT_PLAN
     return {
         status: row.status,
@@ -175,6 +185,8 @@ function toBilling(row, { invoiceUrl = null, cardPending = false } = {}) {
         // Only a subscription that Asaas charges can switch plans.
         hasAsaasSubscription: Boolean(row.has_asaas_subscription),
         invoiceUrl,
+        // Due date of that open charge ('YYYY-MM-DD'), for "vence em".
+        invoiceDueDate: invoiceUrl ? invoiceDueDate : null,
         // Reactivation checkout opened but Asaas has not confirmed the card yet.
         cardPending
     }
@@ -187,7 +199,8 @@ export async function getBilling(token) {
         const ids = await readAsaasIds(supabase, row.barbershop_id)
         return toBilling(row, { cardPending: Boolean(ids.asaas_checkout_id) })
     }
-    if (!RECONCILABLE_STATUSES.includes(row.status) || !row.has_asaas_subscription || !isBillingConfigured()) {
+    const activePix = row.status === 'active' && row.billing_type === 'PIX'
+    if ((!RECONCILABLE_STATUSES.includes(row.status) && !activePix) || !row.has_asaas_subscription || !isBillingConfigured()) {
         return toBilling(row)
     }
     try {
@@ -198,7 +211,8 @@ export async function getBilling(token) {
         // whose webhook was lost (tunnel down, wrong URL) still unlocks NAVAL.
         const missed = missedPaymentEvent(row, ids.asaas_subscription_id, payments)
         const current = missed && (await handleWebhookEvent(missed)).applied ? await requireOwnerRow(supabase) : row
-        return toBilling(current, { invoiceUrl: findOpenInvoiceUrl(payments) })
+        const invoice = findOpenInvoice(payments)
+        return toBilling(current, { invoiceUrl: invoice?.invoiceUrl ?? null, invoiceDueDate: invoice?.dueDate ?? null })
     } catch (error) {
         // The status page still works without the invoice link or reconciliation.
         console.error('[billing] payment lookup failed', error.message, error.cause?.status ?? '')
@@ -223,7 +237,8 @@ async function ensureCustomer(asaas, supabase, { barbershopId, customerId, cpfCn
         return (await asaas.createCustomer({ name, cpfCnpj, email: email || undefined, externalReference: barbershopId })).id
     }
     try {
-        await asaas.updateCustomer(customerId, { name, cpfCnpj })
+        // The e-mail too: without it Asaas cannot send the Pix charges.
+        await asaas.updateCustomer(customerId, { name, cpfCnpj, ...(email ? { email } : {}) })
     } catch (error) {
         console.error('[billing] customer update failed', customerId, error.message, error.cause?.status ?? '')
     }

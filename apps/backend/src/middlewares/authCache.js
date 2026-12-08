@@ -44,7 +44,9 @@ export function cacheUser(token, user) {
     if (expiresAt <= now) return
 
     cache.delete(key)
-    cache.set(key, { user: { id: user.id }, expiresAt })
+    // The e-mail is kept too: the billing checkout sends it to Asaas, which
+    // e-mails the Pix charges (a cached user without it broke Pix).
+    cache.set(key, { user: { id: user.id, email: user.email ?? null }, expiresAt })
     while (cache.size > MAX_ENTRIES) {
         cache.delete(cache.keys().next().value)
     }

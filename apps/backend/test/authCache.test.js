@@ -132,3 +132,10 @@ test('expires the cached auth entry after the TTL', async () => {
 
     assert.equal(getUserCalls.length, 2)
 })
+
+test('o usuário em cache mantém o e-mail (o checkout manda ao Asaas)', async () => {
+    const { cacheUser, getCachedUser } = await import('../src/middlewares/authCache.js')
+    const token = 'header.' + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url') + '.sig'
+    cacheUser(token, { id: 'user-9', email: 'dono@example.com', extra: 'ignorado' })
+    assert.deepEqual(getCachedUser(token), { id: 'user-9', email: 'dono@example.com' })
+})

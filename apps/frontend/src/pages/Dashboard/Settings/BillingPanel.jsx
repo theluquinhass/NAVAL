@@ -204,6 +204,11 @@ export default function BillingPanel({ activeTab }) {
         ? `Plano ${planOf(details.plan).label} · ${planPriceLabel(details.plan)}`
         : 'Plano NAVAL'
     const openInvoice = paymentUrl ?? safePaymentUrl(details?.invoiceUrl)
+    // Active Pix: the renewal is paid on the Asaas invoice, before it is due.
+    const upcomingPix = details?.status === 'active' && !paymentUrl && details.invoiceDueDate
+    const invoiceLabel = upcomingPix
+        ? `Pagar com Pix (vence em ${formatDateOnly(details.invoiceDueDate)})`
+        : 'Pagar cobrança em aberto'
 
     return (
         <section className="dashboard-management__panel settings__panel" role="tabpanel" id="settings-panel-billing" aria-labelledby="settings-tab-billing" hidden={!isActiveTab}>
@@ -241,7 +246,7 @@ export default function BillingPanel({ activeTab }) {
                         <div className="dashboard-management__actions billing-panel__actions">
                             {openInvoice && (
                                 <a className="ui-button ui-button--primary" href={openInvoice} target="_blank" rel="noopener noreferrer">
-                                    Pagar cobrança em aberto<Icon name="external" />
+                                    {invoiceLabel}<Icon name="external" />
                                 </a>
                             )}
                             {canChangePlan && (

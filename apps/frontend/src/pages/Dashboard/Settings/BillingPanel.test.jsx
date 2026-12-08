@@ -39,6 +39,16 @@ afterEach(() => {
     billingApi.getRefundEligibility.mockResolvedValue({ eligible: false })
 })
 
+describe('Configurações – Pix', () => {
+    it('Pix ativo mostra o botão da próxima cobrança com o vencimento', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, billingType: 'PIX', plan: 'semiannual', invoiceUrl: 'https://asaas.test/i/next', invoiceDueDate: '2027-01-02' })
+        renderPanel()
+        const link = await screen.findByRole('link', { name: 'Pagar com Pix (vence em 02/01/2027)' })
+        expect(link.getAttribute('href')).toBe('https://asaas.test/i/next')
+        expect(link.getAttribute('target')).toBe('_blank')
+    })
+})
+
 describe('Configurações – troca de plano', () => {
     it('troca para o plano anual valendo da próxima cobrança e mostra o novo plano', async () => {
         billingApi.getBilling.mockResolvedValue({ ...ACTIVE, plan: 'monthly' })
