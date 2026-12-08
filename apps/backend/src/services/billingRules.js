@@ -64,10 +64,11 @@ export function adminStatusPatch(row, status, today, nowIso = new Date().toISOSt
     return { status }
 }
 
-export const MIN_TRIAL_DAYS = 1
-export const MAX_TRIAL_DAYS = 90
-// A trial would hide a paid subscription still charging in Asaas.
-const TRIAL_BLOCKED_STATUSES = ['active', 'past_due']
+// Free days the admin gives a barbershop (e.g. a referral reward).
+export const MIN_FREE_DAYS = 1
+export const MAX_FREE_DAYS = 365
+// Exempt already pays nothing; past_due must settle the late payment first.
+const FREE_DAYS_BLOCKED_STATUSES = ['exempt', 'past_due']
 
 /** 'YYYY-MM-DD' + n days (UTC calendar math, no time zone drift). */
 export function addDays(isoDate, days) {
@@ -77,16 +78,53 @@ export function addDays(isoDate, days) {
 }
 
 /**
- * Columns an admin free trial writes: access lasts through today + days
- * (billing_has_access() treats 'trial' as current_period_end >= today).
- * Re-granting replaces the end date, so it can extend or shorten a trial.
- * @param {{ status: string }} row
- * @param {number} days integer between MIN_TRIAL_DAYS and MAX_TRIAL_DAYS
+ * What giving `days` free days does to a subscription. Access never shrinks:
+ * - active (paying): the period and the next Asaas charge move `days` later
+ *   (postponeCharges, when there is an Asaas subscription);
+ * - trial still running / canceled with access left: the end moves `days` later;
+ * - anything else (pending, ended trial or cancellation): a trial of `days`
+ *   days from today, dropping any Asaas subscription still attached
+ *   (dropSubscription).
+ * billing_has_access(): trial includes current_period_end, canceled excludes it.
+ * @param {{ status: string, current_period_end?: string|null, asaas_subscription_id?: string|null,
+ *   asaas_checkout_id?: string|null }} row
+ * @param {number} days integer between MIN_FREE_DAYS and MAX_FREE_DAYS
  * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
+ * @returns {{ patch: object, postponeCharges: boolean, dropSubscription: boolean }}
  */
-export function adminTrialPatch(row, days, today) {
-    if (TRIAL_BLOCKED_STATUSES.includes(row.status)) throw new Error('TRIAL_NOT_ALLOWED')
-    return { status: 'trial', current_period_end: addDays(today, days), canceled_at: null }
+export function adminFreeDaysPlan(row, days, today) {
+    if (FREE_DAYS_BLOCKED_STATUSES.includes(row.status)) throw new Error('FREE_DAYS_NOT_ALLOWED')
+    // A card checkout already scheduled its first charge for the current end.
+    if (row.asaas_checkout_id) throw new Error('FREE_DAYS_CHECKOUT_OPEN')
+    const end = row.current_period_end ?? null
+
+    if (row.status === 'active' && end) {
+        return {
+            patch: { current_period_end: addDays(end, days) },
+            postponeCharges: Boolean(row.asaas_subscription_id),
+            dropSubscription: false
+        }
+    }
+    if (row.status === 'trial' && end && end >= today) {
+        return { patch: { current_period_end: addDays(end, days) }, postponeCharges: false, dropSubscription: false }
+    }
+    if (row.status === 'canceled' && end && end > today) {
+        return { patch: { current_period_end: addDays(end, days) }, postponeCharges: false, dropSubscription: false }
+    }
+
+    // Starts today: the last free day is today + days - 1. Any Asaas
+    // subscription still attached would keep charging during the trial.
+    const dropSubscription = Boolean(row.asaas_subscription_id)
+    return {
+        patch: {
+            status: 'trial',
+            current_period_end: addDays(today, days - 1),
+            canceled_at: null,
+            ...(dropSubscription ? { asaas_subscription_id: null } : {})
+        },
+        postponeCharges: false,
+        dropSubscription
+    }
 }
 
 // Asaas payment status -> the webhook event that would have announced it.

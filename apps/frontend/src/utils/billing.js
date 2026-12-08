@@ -31,18 +31,45 @@ export const REFUND_ERROR_MESSAGES = {
     503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
 }
 
-// Free trial granted by the admin (the API validates the same range).
-export const MIN_TRIAL_DAYS = 1
-export const MAX_TRIAL_DAYS = 90
 // The dashboard banner turns into a warning in the last days of a trial.
 export const TRIAL_WARNING_DAYS = 7
 const DAY_MS = 86_400_000
 
-/** Last free day of a trial granted today: 'YYYY-MM-DD' + days (calendar math). */
-export function trialEndDate(days, today = fortalezaToday()) {
-    const date = new Date(`${today}T00:00:00Z`)
+// Free days the admin gives a barbershop (the API validates the same range).
+export const MIN_FREE_DAYS = 1
+export const MAX_FREE_DAYS = 365
+
+/** 'YYYY-MM-DD' + n days (calendar math, no time zone drift). */
+export function addDaysTo(isoDate, days) {
+    const date = new Date(`${isoDate}T00:00:00Z`)
     date.setUTCDate(date.getUTCDate() + days)
     return date.toISOString().slice(0, 10)
+}
+
+/** Why free days cannot be given to this subscription, or null (same rules as the API). */
+export function freeDaysBlockedReason(sub) {
+    if (sub?.status === 'exempt') return 'Barbearia isenta: já não paga nada.'
+    if (sub?.status === 'past_due') return 'Pagamento em atraso: regularize antes de dar dias grátis.'
+    if (sub?.asaas_checkout_id) return 'O dono está cadastrando o cartão no Asaas. Tente depois que o cadastro terminar.'
+    return null
+}
+
+/**
+ * Preview of `days` free days, mirroring adminFreeDaysPlan in the API:
+ * { kind: 'charge' | 'period' | 'trial', date, dropsCharge }.
+ */
+export function freeDaysOutcome(sub, days, today = fortalezaToday()) {
+    const end = sub?.current_period_end ? String(sub.current_period_end).slice(0, 10) : null
+    if (sub?.status === 'active' && end) {
+        return { kind: sub.asaas_subscription_id ? 'charge' : 'period', date: addDaysTo(end, days), dropsCharge: false }
+    }
+    if (sub?.status === 'trial' && end && end >= today) return { kind: 'trial', date: addDaysTo(end, days), dropsCharge: false }
+    if (sub?.status === 'canceled' && end && end > today) return { kind: 'period', date: addDaysTo(end, days), dropsCharge: false }
+    return {
+        kind: 'trial',
+        date: addDaysTo(today, days - 1),
+        dropsCharge: Boolean(sub?.asaas_subscription_id)
+    }
 }
 
 /** Whole days from today until the trial's last day (0 = last day), or null. */

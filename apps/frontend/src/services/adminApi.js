@@ -14,7 +14,7 @@ export async function updateBillingStatus(barbershopId, status) {
     return data
 }
 
-export async function grantTrial(barbershopId, days) {
-    const { data } = await api.post(`/admin/billing/${barbershopId}/trial`, { days })
+export async function grantFreeDays(barbershopId, days) {
+    const { data } = await api.post(`/admin/billing/${barbershopId}/free-days`, { days })
     return data
 }

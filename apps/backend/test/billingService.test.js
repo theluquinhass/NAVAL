@@ -80,7 +80,23 @@ mock.module('../src/services/asaasClient.js', {
             cancelCheckout: asaasCall('cancelCheckout', { status: 'CANCELED' }),
             getSubscription: asaasCall('getSubscription', () => state.remoteSubscription),
             listCustomerPayments: asaasCall('listCustomerPayments', () => ({ data: state.customerPayments ?? [] })),
-            refundPayment: asaasCall('refundPayment', { id: 'pay_1', status: 'REFUNDED' })
+            refundPayment: asaasCall('refundPayment', { id: 'pay_1', status: 'REFUNDED' }),
+            updateSubscription: async (id, body) => {
+                calls.push(['asaas.updateSubscription', id, body])
+                if (state.asaasErrors.updateSubscription) throw state.asaasErrors.updateSubscription
+                return { id }
+            },
+            listPayments: async (filters) => {
+                calls.push(['asaas.listPayments', filters])
+                const all = state.subscriptionPayments ?? []
+                return { data: filters.status ? all.filter((payment) => payment.status === filters.status) : all }
+            },
+            updatePayment: async (id, body) => {
+                calls.push(['asaas.updatePayment', id, body])
+                const failure = state.asaasErrors.updatePayment
+                if (failure && (!state.failPaymentOnly || state.failPaymentOnly === `${id}:${body.dueDate}`)) throw failure
+                return { id }
+            }
         })
     }
 })
@@ -774,4 +790,76 @@ test('e-mail de contratação: reativação com Pix no período pago confirma na
     state.ids = {}
     await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
     assert.equal(called('email.contract').length, 0)
+})
+
+const PENDING_NEXT = { id: 'pay_next', status: 'PENDING', dueDate: '2099-01-10', billingType: 'CREDIT_CARD', value: 35 }
+
+test('dias grátis para assinante: adia a cobrança já gerada e a próxima da assinatura', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2099-02-10' }
+    state.subscriptionPayments = [{ id: 'pay_paid', status: 'RECEIVED', dueDate: '2098-12-10', billingType: 'CREDIT_CARD', value: 35 }, PENDING_NEXT]
+
+    const result = await service.postponeSubscriptionCharges('sub_1', 30)
+
+    assert.equal(result.movedPayments, 1)
+    // Filtered by subscription and status (not the 10-item default page).
+    assert.deepEqual(called('asaas.listPayments').map(([, filters]) => filters), [
+        { subscription: 'sub_1', status: 'OVERDUE' },
+        { subscription: 'sub_1', status: 'PENDING' }
+    ])
+    assert.deepEqual(called('asaas.updatePayment').map((call) => call.slice(1)), [
+        ['pay_next', { billingType: 'CREDIT_CARD', value: 35, dueDate: '2099-02-09' }]
+    ])
+    assert.deepEqual(called('asaas.updateSubscription')[0].slice(1), ['sub_1', { nextDueDate: '2099-03-12' }])
+
+    // undo puts both dates back (used when NAVAL cannot save afterwards).
+    calls.length = 0
+    assert.deepEqual(await result.undo(), [])
+    assert.deepEqual(called('asaas.updateSubscription')[0].slice(1), ['sub_1', { nextDueDate: '2099-02-10' }])
+    assert.deepEqual(called('asaas.updatePayment')[0].slice(1), ['pay_next', { billingType: 'CREDIT_CARD', value: 35, dueDate: '2099-01-10' }])
+})
+
+test('dias grátis: cobrança vencida no Asaas recusa sem mudar nada', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2099-02-10' }
+    state.subscriptionPayments = [{ ...PENDING_NEXT, status: 'OVERDUE' }]
+
+    await assert.rejects(service.postponeSubscriptionCharges('sub_1', 30), { message: 'FREE_DAYS_OVERDUE' })
+    assert.equal(called('asaas.updatePayment').length + called('asaas.updateSubscription').length, 0)
+})
+
+test('dias grátis: falha no meio desfaz o que já mudou e avisa que nada mudou', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2099-02-10' }
+    state.subscriptionPayments = [PENDING_NEXT]
+    state.asaasErrors.updateSubscription = new Error('ASAAS_REQUEST_FAILED')
+
+    await assert.rejects(service.postponeSubscriptionCharges('sub_1', 30), { message: 'FREE_DAYS_ASAAS_FAILED' })
+    // Moved, then put back.
+    assert.deepEqual(called('asaas.updatePayment').map(([, , body]) => body.dueDate), ['2099-02-09', '2099-01-10'])
+})
+
+test('dias grátis: se nem o desfazer funciona, avisa que ficou pela metade', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2099-02-10' }
+    state.subscriptionPayments = [PENDING_NEXT]
+    state.asaasErrors.updateSubscription = new Error('ASAAS_REQUEST_FAILED')
+    state.asaasErrors.updatePayment = new Error('ASAAS_UNAVAILABLE')
+    state.failPaymentOnly = 'pay_next:2099-01-10'
+
+    await assert.rejects(service.postponeSubscriptionCharges('sub_1', 30), { message: 'FREE_DAYS_ASAAS_PARTIAL' })
+})
+
+test('dias grátis: falha ao ler o Asaas vira FREE_DAYS_ASAAS_FAILED sem mudar nada', async () => {
+    state.asaasErrors.getSubscription = new Error('ASAAS_UNAVAILABLE')
+    await assert.rejects(service.postponeSubscriptionCharges('sub_1', 30), { message: 'FREE_DAYS_ASAAS_FAILED' })
+    assert.equal(called('asaas.updatePayment').length, 0)
+})
+
+test('dias grátis para pendente: apaga a assinatura sem pagamento, tolerando 404', async () => {
+    state.subscriptionPayments = [{ ...PENDING_NEXT, billingType: 'PIX' }]
+    await service.dropUnpaidSubscription('sub_1')
+    assert.deepEqual(called('asaas.deleteSubscription').map(([, id]) => id), ['sub_1'])
+})
+
+test('dias grátis para pendente que acabou de pagar: recusa e não apaga a assinatura', async () => {
+    state.subscriptionPayments = [{ ...PENDING_NEXT, status: 'CONFIRMED' }]
+    await assert.rejects(service.dropUnpaidSubscription('sub_1'), { message: 'FREE_DAYS_ALREADY_PAID' })
+    assert.equal(called('asaas.deleteSubscription').length, 0)
 })

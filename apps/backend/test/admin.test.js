@@ -22,6 +22,23 @@ mock.module('../src/config/supabase.js', {
     }
 })
 
+// Asaas side of the free days (postpone / drop), recorded instead of called.
+const asaasCalls = []
+let asaasError = null
+mock.module('../src/services/billingService.js', {
+    namedExports: {
+        postponeSubscriptionCharges: async (id, days) => {
+            if (asaasError) throw asaasError
+            asaasCalls.push(['postpone', id, days])
+            return { movedPayments: 1, undo: async () => { asaasCalls.push(['undo', id]); return [] } }
+        },
+        dropUnpaidSubscription: async (id) => {
+            if (asaasError) throw asaasError
+            asaasCalls.push(['drop', id])
+        }
+    }
+})
+
 function makeAdminClient() {
     return {
         from(table) {
@@ -30,6 +47,7 @@ function makeAdminClient() {
                 _patch: null,
                 select(columns) { dbReads.push({ table, select: columns }); return this },
                 eq(col, val) { this._filters[col] = val; return this },
+                is(col, val) { this._filters[col] = val; return this },
                 order(column) { dbReads.push({ table, order: column }); return this },
                 limit() { return this },
                 update(patch) { this._patch = patch; return this },
@@ -40,21 +58,21 @@ function makeAdminClient() {
                 async maybeSingle() {
                     const rows = adminDbState[table] ?? []
                     const filters = this._filters
-                    const row = rows.find(r => Object.entries(filters).every(([k, v]) => r[k] === v))
+                    const row = rows.find(r => Object.entries(filters).every(([k, v]) => (r[k] ?? null) === v))
                     return { data: row ?? null, error: null }
                 },
                 then(resolve) {
                     if (this._patch) {
                         dbWrites.push({ op: 'update', table, patch: this._patch, filters: this._filters })
                         const filters = this._filters
-                        const updated = (adminDbState[table] ?? []).filter(r => Object.entries(filters).every(([k, v]) => r[k] === v))
+                        const updated = (adminDbState[table] ?? []).filter(r => Object.entries(filters).every(([k, v]) => (r[k] ?? null) === v))
                         resolve({ data: updated, error: null })
                         return
                     }
                     const rows = adminDbState[table] ?? []
                     const filters = this._filters
                     const result = Object.keys(filters).length
-                        ? rows.filter(r => Object.entries(filters).every(([k, v]) => r[k] === v))
+                        ? rows.filter(r => Object.entries(filters).every(([k, v]) => (r[k] ?? null) === v))
                         : [...rows]
                     resolve({ data: result, error: null })
                 }
@@ -69,13 +87,15 @@ mock.module('../src/config/supabaseAdmin.js', {
 })
 
 const [
-    { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents, patchBillingStatus, grantTrial },
+    { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents, patchBillingStatus },
     { default: adminAuthMiddleware },
-    { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus, handleGrantTrial }
+    { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus, handleGrantFreeDays },
+    { grantFreeDays }
 ] = await Promise.all([
     import('../src/services/adminStore.js'),
     import('../src/middlewares/adminAuthMiddleware.js'),
-    import('../src/controllers/adminController.js')
+    import('../src/controllers/adminController.js'),
+    import('../src/services/adminFreeDays.js')
 ])
 
 const barbershopRows = [
@@ -330,73 +350,172 @@ test('handleUpdateBillingStatus returns 404 without writing when the barbershop 
     assert.equal(dbWrites.length, 0)
 })
 
-// --- teste grátis ---
+// --- dias grátis ---
 
-test('grantTrial grava o status trial com o fim do teste e audita com a barbearia', async () => {
+function resetFreeDays(subscription) {
     dbWrites.length = 0
-    adminDbState = { billing_subscriptions: subscriptionRows, billing_events: [] }
-    await grantTrial(SHOP_1, 14)
-    const update = dbWrites.find(w => w.op === 'update' && w.table === 'billing_subscriptions')
-    assert.equal(update.patch.status, 'trial')
-    assert.match(update.patch.current_period_end, /^\d{4}-\d{2}-\d{2}$/)
-    assert.equal(update.filters.barbershop_id, SHOP_1)
+    asaasCalls.length = 0
+    asaasError = null
+    adminDbState = {
+        barbershops: barbershopRows,
+        billing_subscriptions: [{ barbershop_id: SHOP_1, asaas_checkout_id: null, ...subscription }],
+        billing_events: []
+    }
+}
+
+const subscriptionUpdate = () => dbWrites.find(w => w.op === 'update' && w.table === 'billing_subscriptions')
+
+test('assinante ativo: adia a próxima cobrança no Asaas e o fim do período', async () => {
+    resetFreeDays({ status: 'active', current_period_end: '2099-01-10', asaas_subscription_id: 'sub_1' })
+
+    await grantFreeDays(SHOP_1, 30)
+
+    assert.deepEqual(asaasCalls, [['postpone', 'sub_1', 30]])
+    assert.deepEqual(subscriptionUpdate().patch, { current_period_end: '2099-02-09' })
     const audit = dbWrites.find(w => w.op === 'insert' && w.table === 'billing_events').row
-    assert.equal(audit.event, 'ADMIN_TRIAL_GRANTED_14_DAYS')
+    assert.equal(audit.event, 'ADMIN_FREE_DAYS_30')
     assert.equal(audit.barbershop_id, SHOP_1)
+    assert.equal(audit.asaas_subscription_id, 'sub_1')
 })
 
-test('grantTrial recusa assinatura ativa sem gravar nada', async () => {
-    dbWrites.length = 0
-    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'active', current_period_end: '2099-01-01' }], billing_events: [] }
-    await assert.rejects(grantTrial(SHOP_1, 30), { message: 'TRIAL_NOT_ALLOWED' })
+test('pendente com cobrança aberta vira teste e a cobrança do Asaas é cancelada', async () => {
+    resetFreeDays({ status: 'pending', current_period_end: null, asaas_subscription_id: 'sub_1' })
+
+    await grantFreeDays(SHOP_1, 15)
+
+    assert.deepEqual(asaasCalls, [['drop', 'sub_1']])
+    const patch = subscriptionUpdate().patch
+    assert.equal(patch.status, 'trial')
+    assert.equal(patch.asaas_subscription_id, null)
+})
+
+test('falha no Asaas não grava nada no NAVAL', async () => {
+    resetFreeDays({ status: 'active', current_period_end: '2099-01-10', asaas_subscription_id: 'sub_1' })
+    asaasError = new Error('FREE_DAYS_ASAAS_FAILED')
+
+    await assert.rejects(grantFreeDays(SHOP_1, 30), { message: 'FREE_DAYS_ASAAS_FAILED' })
     assert.equal(dbWrites.length, 0)
 })
 
+test('assinatura mudou no meio (ex.: webhook): a gravação condicional não sobrescreve', async () => {
+    resetFreeDays({ status: 'active', current_period_end: '2099-01-10', asaas_subscription_id: 'sub_1' })
+    // The webhook moved the period while Asaas was being called.
+    const { planFreeDays } = await import('../src/services/adminStore.js')
+    const planned = await planFreeDays(SHOP_1, 30)
+    adminDbState.billing_subscriptions = [{ ...adminDbState.billing_subscriptions[0], current_period_end: '2099-02-10' }]
+    const { applyFreeDays } = await import('../src/services/adminStore.js')
+    await assert.rejects(applyFreeDays(SHOP_1, planned.current, planned.plan, 30), { message: 'FREE_DAYS_ROW_CHANGED' })
+    assert.equal(dbWrites.filter(w => w.op === 'insert').length, 0)
+})
+
+test('grantFreeDays desfaz o Asaas quando o NAVAL não consegue salvar', async () => {
+    resetFreeDays({ status: 'active', current_period_end: '2099-01-10', asaas_subscription_id: 'sub_1' })
+    // Row disappears between the read and the save (conditional update hits nothing).
+    const original = adminDbState.billing_subscriptions
+    let reads = 0
+    Object.defineProperty(adminDbState, 'billing_subscriptions', {
+        configurable: true,
+        get() { reads += 1; return reads === 1 ? original : [] }
+    })
+
+    await assert.rejects(grantFreeDays(SHOP_1, 30), { message: 'FREE_DAYS_ROW_CHANGED' })
+    assert.deepEqual(asaasCalls, [['postpone', 'sub_1', 30], ['undo', 'sub_1']])
+})
+
+test('dois cliques ao mesmo tempo: o segundo é recusado', async () => {
+    resetFreeDays({ status: 'trial', current_period_end: '2099-01-10' })
+    const first = grantFreeDays(SHOP_1, 30)
+    await assert.rejects(grantFreeDays(SHOP_1, 30), { message: 'FREE_DAYS_IN_PROGRESS' })
+    await first
+})
+
+test('isenta, inadimplente ou com cartão sendo cadastrado: recusa sem gravar nada', async () => {
+    for (const [subscription, code] of [
+        [{ status: 'exempt', current_period_end: null }, 'FREE_DAYS_NOT_ALLOWED'],
+        [{ status: 'past_due', current_period_end: '2026-10-01', asaas_subscription_id: 'sub_1' }, 'FREE_DAYS_NOT_ALLOWED'],
+        [{ status: 'trial', current_period_end: '2099-01-10', asaas_checkout_id: 'chk_1' }, 'FREE_DAYS_CHECKOUT_OPEN']
+    ]) {
+        resetFreeDays(subscription)
+        await assert.rejects(grantFreeDays(SHOP_1, 30), { message: code })
+        assert.equal(dbWrites.length, 0)
+        assert.equal(asaasCalls.length, 0)
+    }
+})
+
 test('listAdminEvents lê os eventos gravados com a barbearia', async () => {
-    adminDbState = { billing_events: [{ id: 'admin_1', event: 'ADMIN_TRIAL_GRANTED_30_DAYS', barbershop_id: SHOP_1 }] }
+    adminDbState = { billing_events: [{ id: 'admin_1', event: 'ADMIN_FREE_DAYS_30', barbershop_id: SHOP_1 }] }
     const events = await listAdminEvents(SHOP_1)
     assert.deepEqual(events.map(e => e.id), ['admin_1'])
 })
 
-test('handleGrantTrial valida id e dias', async () => {
+test('handleGrantFreeDays valida id e dias (1 a 365)', async () => {
     for (const [params, body, code] of [
         [{ id: 'x' }, { days: 30 }, 'INVALID_ID'],
-        [{ id: SHOP_1 }, {}, 'INVALID_TRIAL_DAYS'],
-        [{ id: SHOP_1 }, { days: 0 }, 'INVALID_TRIAL_DAYS'],
-        [{ id: SHOP_1 }, { days: 91 }, 'INVALID_TRIAL_DAYS'],
-        [{ id: SHOP_1 }, { days: 7.5 }, 'INVALID_TRIAL_DAYS'],
-        [{ id: SHOP_1 }, { days: '30' }, 'INVALID_TRIAL_DAYS']
+        [{ id: SHOP_1 }, {}, 'INVALID_FREE_DAYS'],
+        [{ id: SHOP_1 }, { days: 0 }, 'INVALID_FREE_DAYS'],
+        [{ id: SHOP_1 }, { days: 366 }, 'INVALID_FREE_DAYS'],
+        [{ id: SHOP_1 }, { days: 7.5 }, 'INVALID_FREE_DAYS'],
+        [{ id: SHOP_1 }, { days: '30' }, 'INVALID_FREE_DAYS']
     ]) {
         const res = makeRes()
-        await handleGrantTrial({ params, body }, res)
+        await handleGrantFreeDays({ params, body }, res)
         assert.equal(res._status, 400, JSON.stringify(body))
         assert.equal(res._body.code, code)
     }
 })
 
-test('handleGrantTrial devolve a barbearia atualizada com os eventos do admin', async () => {
-    dbWrites.length = 0
-    adminDbState = {
-        barbershops: barbershopRows,
-        billing_subscriptions: subscriptionRows,
-        billing_events: [{ id: 'admin_9', event: 'ADMIN_TRIAL_GRANTED_30_DAYS', barbershop_id: SHOP_1, created_at: '2026-12-02T10:00:00Z' }]
-    }
+test('handleGrantFreeDays devolve a barbearia atualizada com os eventos do admin', async () => {
+    resetFreeDays({ status: 'trial', current_period_end: '2099-01-10' })
+    adminDbState.billing_events = [{ id: 'admin_9', event: 'ADMIN_FREE_DAYS_30', barbershop_id: SHOP_1, created_at: '2026-12-02T10:00:00Z' }]
     const res = makeRes()
-    await handleGrantTrial({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+    await handleGrantFreeDays({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
     assert.equal(res._status, 200)
     assert.ok(res._body.barbershop)
     assert.ok(res._body.events.some(e => e.id === 'admin_9'))
 })
 
-test('handleGrantTrial responde 409 para assinatura paga e 404 para barbearia inexistente', async () => {
-    adminDbState = { barbershops: barbershopRows, billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'past_due' }], billing_events: [] }
+test('handleGrantFreeDays traduz recusa (409), falha do Asaas (502) e barbearia inexistente (404)', async () => {
+    resetFreeDays({ status: 'past_due', current_period_end: '2026-10-01' })
     let res = makeRes()
-    await handleGrantTrial({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+    await handleGrantFreeDays({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
     assert.equal(res._status, 409)
-    assert.equal(res._body.code, 'TRIAL_NOT_ALLOWED')
+    assert.equal(res._body.code, 'FREE_DAYS_NOT_ALLOWED')
 
+    resetFreeDays({ status: 'active', current_period_end: '2099-01-10', asaas_subscription_id: 'sub_1' })
+    asaasError = new Error('FREE_DAYS_ASAAS_FAILED')
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        res = makeRes()
+        await handleGrantFreeDays({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+    } finally {
+        console.error = originalError
+    }
+    assert.equal(res._status, 502)
+    assert.equal(res._body.code, 'FREE_DAYS_ASAAS_FAILED')
+
+    asaasError = null
     adminDbState = { barbershops: [], billing_subscriptions: [], billing_events: [] }
     res = makeRes()
-    await handleGrantTrial({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+    await handleGrantFreeDays({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
     assert.equal(res._status, 404)
+})
+
+test('handleGrantFreeDays explica cobrança vencida (409) e Asaas não configurado (503)', async () => {
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        for (const [code, status] of [['FREE_DAYS_OVERDUE', 409], ['FREE_DAYS_ALREADY_PAID', 409], ['BILLING_NOT_CONFIGURED', 503], ['FREE_DAYS_ASAAS_PARTIAL', 500]]) {
+            resetFreeDays({ status: 'active', current_period_end: '2099-01-10', asaas_subscription_id: 'sub_1' })
+            asaasError = new Error(code)
+            const res = makeRes()
+            await handleGrantFreeDays({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+            assert.equal(res._status, status, code)
+            assert.equal(res._body.code, code)
+            assert.equal(dbWrites.length, 0)
+        }
+    } finally {
+        console.error = originalError
+        asaasError = null
+    }
 })

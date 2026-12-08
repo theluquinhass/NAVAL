@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Dialog from '../../../components/ui/Dialog.jsx'
-import { getBarbershop, grantTrial, updateBillingStatus } from '../../../services/adminApi.js'
+import { getBarbershop, grantFreeDays, updateBillingStatus } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { formatDateOnly, formatTimestampDate, subscriptionOf } from '../../../utils/billing.js'
+import { formatDateOnly, formatTimestampDate, freeDaysBlockedReason, subscriptionOf } from '../../../utils/billing.js'
 import StatusBadge from '../StatusBadge.jsx'
 import { STATUS_LABEL } from '../adminStatus.js'
-import TrialDialog from './TrialDialog.jsx'
+import FreeDaysDialog from './FreeDaysDialog.jsx'
 import '../admin.css'
 
 const ACTIONS = [
@@ -26,9 +26,14 @@ const ACTIONS = [
     },
 ]
 
-// A trial would hide a paid subscription still charging in Asaas (the API refuses too).
-const TRIAL_BLOCKED_STATUSES = ['active', 'past_due']
-const TRIAL_PENDING = 'trial'
+const FREE_DAYS_PENDING = 'free-days'
+
+function freeDaysSuccess(sub) {
+    const day = formatDateOnly(sub?.current_period_end)
+    if (sub?.status === 'active' && sub.asaas_subscription_id) return `Dias grátis aplicados. Próxima cobrança em ${day}.`
+    if (sub?.status === 'trial') return `Dias grátis aplicados. Teste grátis até ${day}.`
+    return `Dias grátis aplicados. O período termina em ${day}.`
+}
 
 function InfoRow({ label, children }) {
     return (
@@ -66,7 +71,7 @@ function BarbershopDetail({ id }) {
     const [actionSuccess, setActionSuccess] = useState('')
     const [pending, setPending] = useState(null)
     const [confirming, setConfirming] = useState(null)
-    const [choosingTrial, setChoosingTrial] = useState(false)
+    const [choosingFreeDays, setChoosingFreeDays] = useState(false)
 
     useEffect(() => {
         let active = true
@@ -113,19 +118,19 @@ function BarbershopDetail({ id }) {
         }
     }
 
-    async function handleGrantTrial(days) {
-        setPending(TRIAL_PENDING)
+    async function handleGrantFreeDays(days) {
+        setPending(FREE_DAYS_PENDING)
         setActionError('')
         setActionSuccess('')
         try {
-            const { barbershop: updated, events: updatedEvents } = await grantTrial(id, days)
+            const { barbershop: updated, events: updatedEvents } = await grantFreeDays(id, days)
             setBarbershop(updated)
             setEvents(updatedEvents ?? [])
-            setChoosingTrial(false)
-            setActionSuccess(`Teste grátis liberado até ${formatDateOnly(subscriptionOf(updated)?.current_period_end)}.`)
+            setChoosingFreeDays(false)
+            setActionSuccess(freeDaysSuccess(subscriptionOf(updated)))
         } catch (err) {
-            setChoosingTrial(false)
-            setActionError(getErrorMessage(err, 'Não foi possível liberar o teste grátis.'))
+            setChoosingFreeDays(false)
+            setActionError(getErrorMessage(err, 'Não foi possível dar os dias grátis.'))
         } finally {
             setPending(null)
         }
@@ -202,17 +207,20 @@ function BarbershopDetail({ id }) {
                                         {pending === action.status ? 'Aguarde…' : action.label}
                                     </button>
                                 ))}
-                                {!TRIAL_BLOCKED_STATUSES.includes(sub.status) && (
+                                {!freeDaysBlockedReason(sub) && (
                                     <button
                                         type="button"
-                                        className="admin-action-btn admin-action-btn--trial"
+                                        className="admin-action-btn admin-action-btn--free-days"
                                         disabled={pending !== null}
-                                        onClick={() => setChoosingTrial(true)}
+                                        onClick={() => setChoosingFreeDays(true)}
                                     >
-                                        {sub.status === 'trial' ? 'Alterar teste grátis' : 'Dar teste grátis'}
+                                        Dar dias grátis
                                     </button>
                                 )}
                             </div>
+                            {freeDaysBlockedReason(sub) && (
+                                <p className="admin-muted">Dias grátis indisponíveis. {freeDaysBlockedReason(sub)}</p>
+                            )}
                         </>
                     ) : (
                         <p className="admin-muted">Sem assinatura cadastrada.</p>
@@ -249,12 +257,12 @@ function BarbershopDetail({ id }) {
                 )}
             </section>
 
-            {choosingTrial && sub && (
-                <TrialDialog
-                    status={sub.status}
-                    pending={pending === TRIAL_PENDING}
-                    onConfirm={handleGrantTrial}
-                    onClose={() => setChoosingTrial(false)}
+            {choosingFreeDays && sub && (
+                <FreeDaysDialog
+                    subscription={sub}
+                    pending={pending === FREE_DAYS_PENDING}
+                    onConfirm={handleGrantFreeDays}
+                    onClose={() => setChoosingFreeDays(false)}
                 />
             )}
             {confirming && (

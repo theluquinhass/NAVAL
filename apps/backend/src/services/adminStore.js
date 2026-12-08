@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { getAdminClient } from '../config/supabaseAdmin.js'
-import { adminStatusPatch, adminTrialPatch } from './billingRules.js'
+import { adminFreeDaysPlan, adminStatusPatch } from './billingRules.js'
 
 // Second documented exception in AGENTS.md allowed to use the service_role
 // client. Reads barbershop and billing data cross-tenant for the admin panel.
 // The only writes allowed here are admin overrides of billing_subscriptions
-// (status, free trial) and their audit rows in billing_events; all
+// (status, free days) and their audit rows in billing_events; all
 // Asaas-driven writes stay in billingStore.js.
 const BARBERSHOP_COLS = 'id, name, slug, created_at, user_id'
 const SUBSCRIPTION_COLS = 'status, billing_type, current_period_end, canceled_at, asaas_subscription_id, asaas_customer_id'
@@ -36,7 +36,7 @@ function fortalezaToday() {
 async function readSubscription(client, barbershopId) {
     const { data, error } = await client
         .from('billing_subscriptions')
-        .select('status, current_period_end, asaas_subscription_id')
+        .select('status, current_period_end, asaas_subscription_id, asaas_checkout_id')
         .eq('barbershop_id', barbershopId)
         .maybeSingle()
     if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })
@@ -73,12 +73,43 @@ export async function patchBillingStatus(barbershopId, status) {
         `ADMIN_STATUS_CHANGED_TO_${status.toUpperCase()}`)
 }
 
-/** Free trial through today + days. Throws TRIAL_NOT_ALLOWED for paid subscriptions. */
-export async function grantTrial(barbershopId, days) {
+/**
+ * Reads the subscription and what `days` free days do to it (adminFreeDaysPlan).
+ * Throws FREE_DAYS_NOT_ALLOWED / FREE_DAYS_CHECKOUT_OPEN before anything changes.
+ */
+export async function planFreeDays(barbershopId, days) {
+    const current = await readSubscription(getAdminClient(), barbershopId)
+    return { current, plan: adminFreeDaysPlan(current, days, fortalezaToday()) }
+}
+
+function sameValue(query, column, value) {
+    return value === null || value === undefined ? query.is(column, null) : query.eq(column, value)
+}
+
+/**
+ * Saves the planned columns only if the row is still what planFreeDays read
+ * (a webhook or the owner may have changed it meanwhile), then the audit row
+ * (ADMIN_FREE_DAYS_<n>). Throws FREE_DAYS_ROW_CHANGED when it was changed.
+ */
+export async function applyFreeDays(barbershopId, current, plan, days) {
     const client = getAdminClient()
-    const current = await readSubscription(client, barbershopId)
-    const patch = adminTrialPatch(current, days, fortalezaToday())
-    await applyAdminPatch(client, barbershopId, current, patch, `ADMIN_TRIAL_GRANTED_${days}_DAYS`)
+    let query = client.from('billing_subscriptions').update(plan.patch).eq('barbershop_id', barbershopId).eq('status', current.status)
+    query = sameValue(query, 'current_period_end', current.current_period_end)
+    query = sameValue(query, 'asaas_subscription_id', current.asaas_subscription_id)
+    query = sameValue(query, 'asaas_checkout_id', current.asaas_checkout_id)
+    const { data, error } = await query.select('barbershop_id')
+    if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
+    if ((data?.length ?? 0) === 0) throw new Error('FREE_DAYS_ROW_CHANGED')
+
+    const { error: auditError } = await client
+        .from('billing_events')
+        .insert({
+            id: `admin_${randomUUID()}`,
+            event: `ADMIN_FREE_DAYS_${days}`,
+            barbershop_id: barbershopId,
+            asaas_subscription_id: current.asaas_subscription_id ?? null
+        })
+    if (auditError) console.error('[admin] audit log failed', auditError.message)
 }
 
 export async function listBillingEvents(asaasSubscriptionId) {

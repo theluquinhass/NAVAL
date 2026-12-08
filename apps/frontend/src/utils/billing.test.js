@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHECKOUT_ERROR_MESSAGES, MAX_TRIAL_DAYS, billingSummary, trialDaysLeft, trialEndDate, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument, safePaymentUrl, subscriptionOf } from './billing.js'
+import { CHECKOUT_ERROR_MESSAGES, addDaysTo, billingSummary, freeDaysBlockedReason, freeDaysOutcome, trialDaysLeft, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument, safePaymentUrl, subscriptionOf } from './billing.js'
 import { getErrorMessage } from './dashboard.js'
 
 describe('formatDateOnly', () => {
@@ -135,12 +135,33 @@ describe('teste grátis', () => {
             .toEqual({ label: 'Teste encerrado', tone: 'danger', detail: 'O teste grátis terminou. Assine para continuar usando o NAVAL.' })
     })
 
-    it('calcula o fim do teste e os dias restantes pelo calendário', () => {
-        expect(trialEndDate(30, '2026-12-02')).toBe('2027-01-01')
-        expect(trialEndDate(1, '2026-12-31')).toBe('2027-01-01')
-        expect(trialEndDate(MAX_TRIAL_DAYS, '2026-12-02')).toBe('2027-03-02')
+    it('calcula datas e os dias restantes do teste pelo calendário', () => {
+        expect(addDaysTo('2026-12-02', 30)).toBe('2027-01-01')
+        expect(addDaysTo('2026-12-31', 1)).toBe('2027-01-01')
         expect(trialDaysLeft('2027-01-01', '2026-12-02')).toBe(30)
         expect(trialDaysLeft('2026-12-02', '2026-12-02')).toBe(0)
         expect(trialDaysLeft(null, '2026-12-02')).toBe(null)
+    })
+})
+
+describe('dias grátis (admin)', () => {
+    const TODAY = '2026-12-08'
+
+    it('prevê o mesmo resultado da API para cada situação', () => {
+        expect(freeDaysOutcome({ status: 'active', current_period_end: '2027-01-10', asaas_subscription_id: 'sub_1' }, 30, TODAY))
+            .toEqual({ kind: 'charge', date: '2027-02-09', dropsCharge: false })
+        expect(freeDaysOutcome({ status: 'trial', current_period_end: '2026-12-08' }, 1, TODAY))
+            .toEqual({ kind: 'trial', date: '2026-12-09', dropsCharge: false })
+        expect(freeDaysOutcome({ status: 'canceled', current_period_end: '2026-12-20' }, 10, TODAY))
+            .toEqual({ kind: 'period', date: '2026-12-30', dropsCharge: false })
+        expect(freeDaysOutcome({ status: 'pending', current_period_end: null, asaas_subscription_id: 'sub_1' }, 30, TODAY))
+            .toEqual({ kind: 'trial', date: '2027-01-06', dropsCharge: true })
+    })
+
+    it('explica quando não se aplica', () => {
+        expect(freeDaysBlockedReason({ status: 'exempt' })).toMatch(/isenta/)
+        expect(freeDaysBlockedReason({ status: 'past_due' })).toMatch(/atraso/)
+        expect(freeDaysBlockedReason({ status: 'trial', asaas_checkout_id: 'chk_1' })).toMatch(/cartão/)
+        expect(freeDaysBlockedReason({ status: 'active' })).toBe(null)
     })
 })

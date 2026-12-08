@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOneMonth, adminStatusPatch, paymentSuccessUrl, adminTrialPatch, MAX_TRIAL_DAYS, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
+import { addOneMonth, adminStatusPatch, paymentSuccessUrl, adminFreeDaysPlan, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
 import { isValidCnpj, isValidCpf, validateCheckoutPayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
 
 test('addOneMonth respeita o fim do mês', () => {
@@ -196,17 +196,39 @@ test('webhook com vencimento nulo é aceito (evento ignorado não pode travar a 
     assert.equal(result.event.dueDate, null)
 })
 
-test('adminTrialPatch libera o acesso até hoje + dias e limpa o cancelamento', () => {
-    assert.deepEqual(adminTrialPatch({ status: 'pending', current_period_end: null }, 30, '2026-12-02'),
-        { status: 'trial', current_period_end: '2027-01-01', canceled_at: null })
-    assert.deepEqual(adminTrialPatch({ status: 'canceled', current_period_end: '2026-11-01' }, 7, '2026-12-30'),
-        { status: 'trial', current_period_end: '2027-01-06', canceled_at: null })
-    // Re-granting replaces the trial end, so the admin can shorten or extend it.
-    assert.equal(adminTrialPatch({ status: 'trial', current_period_end: '2027-03-01' }, 1, '2026-12-02').current_period_end, '2026-12-03')
-    assert.equal(adminTrialPatch({ status: 'exempt' }, MAX_TRIAL_DAYS, '2026-12-02').current_period_end, '2027-03-02')
+test('dias grátis: assinante ativo adia o período e a cobrança no Asaas', () => {
+    assert.deepEqual(adminFreeDaysPlan({ status: 'active', current_period_end: '2027-01-10', asaas_subscription_id: 'sub_1' }, 30, '2026-12-08'),
+        { patch: { current_period_end: '2027-02-09' }, postponeCharges: true, dropSubscription: false })
+    // Marked active by the admin, with no Asaas subscription: only the period moves.
+    assert.equal(adminFreeDaysPlan({ status: 'active', current_period_end: '2027-01-10' }, 30, '2026-12-08').postponeCharges, false)
 })
 
-test('adminTrialPatch recusa assinatura paga em andamento', () => {
-    assert.throws(() => adminTrialPatch({ status: 'active' }, 30, '2026-12-02'), { message: 'TRIAL_NOT_ALLOWED' })
-    assert.throws(() => adminTrialPatch({ status: 'past_due' }, 30, '2026-12-02'), { message: 'TRIAL_NOT_ALLOWED' })
+test('dias grátis: teste em andamento e cancelada com acesso somam ao fim atual', () => {
+    assert.deepEqual(adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-20' }, 30, '2026-12-08').patch,
+        { current_period_end: '2027-01-19' })
+    // Last trial day is still a free day.
+    assert.equal(adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-08' }, 1, '2026-12-08').patch.current_period_end, '2026-12-09')
+    assert.deepEqual(adminFreeDaysPlan({ status: 'canceled', current_period_end: '2026-12-20' }, 10, '2026-12-08').patch,
+        { current_period_end: '2026-12-30' })
+})
+
+test('dias grátis: sem acesso vira teste de N dias a partir de hoje', () => {
+    const expected = { status: 'trial', current_period_end: '2027-01-06', canceled_at: null }
+    assert.deepEqual(adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-01' }, 30, '2026-12-08').patch, expected)
+    assert.deepEqual(adminFreeDaysPlan({ status: 'canceled', current_period_end: '2026-12-08' }, 30, '2026-12-08').patch, expected)
+    assert.deepEqual(adminFreeDaysPlan({ status: 'pending', current_period_end: null }, 30, '2026-12-08'),
+        { patch: expected, postponeCharges: false, dropSubscription: false })
+    // Any Asaas subscription still attached is dropped with the trial.
+    assert.equal(adminFreeDaysPlan({ status: 'canceled', current_period_end: '2026-12-01', asaas_subscription_id: 'sub_1' }, 5, '2026-12-08').dropSubscription, true)
+    assert.equal(adminFreeDaysPlan({ status: 'active', current_period_end: null, asaas_subscription_id: 'sub_1' }, 5, '2026-12-08').dropSubscription, true)
+    // Pending with an open Asaas charge: the charge is dropped with the trial.
+    assert.deepEqual(adminFreeDaysPlan({ status: 'pending', current_period_end: null, asaas_subscription_id: 'sub_1' }, 1, '2026-12-08'),
+        { patch: { status: 'trial', current_period_end: '2026-12-08', canceled_at: null, asaas_subscription_id: null }, postponeCharges: false, dropSubscription: true })
+})
+
+test('dias grátis: recusa isenta, inadimplente e cartão sendo cadastrado', () => {
+    assert.throws(() => adminFreeDaysPlan({ status: 'exempt' }, 30, '2026-12-08'), { message: 'FREE_DAYS_NOT_ALLOWED' })
+    assert.throws(() => adminFreeDaysPlan({ status: 'past_due', current_period_end: '2026-12-01' }, 30, '2026-12-08'), { message: 'FREE_DAYS_NOT_ALLOWED' })
+    assert.throws(() => adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-20', asaas_checkout_id: 'chk_1' }, 30, '2026-12-08'),
+        { message: 'FREE_DAYS_CHECKOUT_OPEN' })
 })

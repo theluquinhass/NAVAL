@@ -61,12 +61,15 @@ mock.module('../src/services/adminStore.js', {
         listBillingEvents: async () => [],
         listAdminEvents: async () => [],
         patchBillingStatus: async () => {},
-        grantTrial: async () => {}
+        planFreeDays: async () => ({}),
+        applyFreeDays: async () => {}
     }
 })
 
 mock.module('../src/services/billingService.js', {
     namedExports: {
+        postponeSubscriptionCharges: async () => ({ movedPayments: 0, nextDueDate: null }),
+        dropUnpaidSubscription: async () => {},
         getBilling: recorded('getBilling'),
         startCheckout: recorded('startCheckout'),
         cancelSubscription: recorded('cancelSubscription'),

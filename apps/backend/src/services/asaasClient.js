@@ -32,6 +32,18 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         listSubscriptionPayments: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}/payments`),
         deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`),
         getSubscription: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}`),
+        // nextDueDate here only moves charges not generated yet; existing ones
+        // keep their due date (https://docs.asaas.com/reference/atualizar-assinatura-existente).
+        updateSubscription: (id, subscription) => request('PUT', `/subscriptions/${encodeURIComponent(id)}`, subscription),
+        // GET /payments filtered by subscription (and status): not limited to the
+        // 10-item default page of /subscriptions/{id}/payments.
+        listPayments: ({ subscription, status }) => request('GET', `/payments?${new URLSearchParams({
+            subscription,
+            ...(status ? { status } : {}),
+            limit: '100'
+        })}`),
+        // billingType, value and dueDate are required (atualizar-cobranca-existente).
+        updatePayment: (id, payment) => request('PUT', `/payments/${encodeURIComponent(id)}`, payment),
         // Hosted checkout: the owner types the card on Asaas, never on NAVAL.
         createCheckout: (checkout) => request('POST', '/checkouts', checkout),
         cancelCheckout: (id) => request('POST', `/checkouts/${encodeURIComponent(id)}/cancel`),

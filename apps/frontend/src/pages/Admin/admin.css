@@ -42,23 +42,20 @@
 .admin-badge--exempt { background: var(--color-primary-soft); color: var(--color-primary); }
 .admin-badge--trial { border: 1px dashed currentColor; background: transparent; color: var(--color-primary); }
 
-.admin-action-btn--trial { border-style: dashed; border-color: color-mix(in srgb, var(--color-primary) 55%, transparent); background: transparent; color: var(--color-primary); }
-.admin-action-btn--trial:hover:not(:disabled) { background: var(--color-primary-soft); }
-
-/* Free trial dialog: day presets as segmented radios, then an optional custom number. */
-.admin-trial { display: grid; gap: var(--space-4); }
-.admin-trial__presets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
-.admin-trial__presets legend { margin-bottom: var(--space-2); padding: 0; color: var(--color-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
-.admin-trial__preset { display: inline-flex; min-height: var(--tap-target); align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-full); background: var(--color-surface); color: var(--color-foreground); font-size: var(--font-size-sm); cursor: pointer; }
-.admin-trial__preset:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: var(--font-weight-semibold); }
-.admin-trial__preset:has(input:focus-visible) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-.admin-trial__preset input { accent-color: var(--color-primary); }
-.admin-trial__custom { display: grid; gap: var(--space-1); max-width: 12rem; font-size: var(--font-size-sm); }
-.admin-trial__custom input { min-height: var(--tap-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); font: inherit; }
-.admin-trial__custom input[aria-invalid='true'] { border-color: var(--color-danger); }
-.admin-trial__error { margin: 0; color: var(--color-danger); font-size: var(--font-size-xs); }
-.admin-trial__preview { margin: 0; padding: var(--space-3) var(--space-4); border-left: 3px solid var(--color-primary); border-radius: var(--radius-sm); background: var(--color-primary-soft); color: var(--color-foreground); font-weight: var(--font-weight-semibold); }
-.admin-trial__note { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
+/* Free days dialog: day presets as segmented radios, then an optional custom number. */
+.admin-free-days { display: grid; gap: var(--space-4); }
+.admin-free-days__presets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.admin-free-days__presets legend { margin-bottom: var(--space-2); padding: 0; color: var(--color-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.admin-free-days__preset { display: inline-flex; min-height: var(--tap-target); align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-full); background: var(--color-surface); color: var(--color-foreground); font-size: var(--font-size-sm); cursor: pointer; }
+.admin-free-days__preset:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: var(--font-weight-semibold); }
+.admin-free-days__preset:has(input:focus-visible) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.admin-free-days__preset input { accent-color: var(--color-primary); }
+.admin-free-days__custom { display: grid; gap: var(--space-1); max-width: 12rem; font-size: var(--font-size-sm); }
+.admin-free-days__custom input { min-height: var(--tap-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); font: inherit; }
+.admin-free-days__custom input[aria-invalid='true'] { border-color: var(--color-danger); }
+.admin-free-days__error { margin: 0; color: var(--color-danger); font-size: var(--font-size-xs); }
+.admin-free-days__preview { margin: 0; padding: var(--space-3) var(--space-4); border-left: 3px solid var(--color-primary); border-radius: var(--radius-sm); background: var(--color-primary-soft); color: var(--color-foreground); font-weight: var(--font-weight-semibold); }
+.admin-free-days__note { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
 
 .admin-feedback { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-size: var(--font-size-sm); }
 .admin-feedback--error { background: var(--color-danger-soft); color: var(--color-danger); }
@@ -75,6 +72,9 @@
 .admin-action-btn--warning:hover:not(:disabled) { background: color-mix(in srgb, var(--color-warning) 20%, var(--color-surface)); }
 .admin-action-btn--danger { background: var(--color-danger-soft); border-color: color-mix(in srgb, var(--color-danger) 30%, transparent); color: var(--color-danger); }
 .admin-action-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 20%, var(--color-surface)); }
+/* After the base rule, so the dashed border is not reset. */
+.admin-action-btn--free-days { border-style: dashed; border-color: color-mix(in srgb, var(--color-primary) 55%, transparent); background: transparent; color: var(--color-primary); }
+.admin-action-btn--free-days:hover:not(:disabled) { background: var(--color-primary-soft); }
 
 .admin-link { color: var(--color-primary); font-weight: var(--font-weight-medium); text-decoration: none; white-space: nowrap; }
 .admin-link:hover { text-decoration: underline; }

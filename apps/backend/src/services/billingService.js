@@ -4,7 +4,7 @@ import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
 import { sendContractConfirmation } from './contractEmail.js'
 import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceSubscriptionIfUnchanged, updateSubscription } from './billingStore.js'
-import { SUBSCRIPTION_PRICE, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl } from './billingRules.js'
+import { SUBSCRIPTION_PRICE, addDays, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
@@ -61,6 +61,92 @@ async function deleteRemoteSubscription(asaas, subscriptionId) {
         await asaas.deleteSubscription(subscriptionId)
     } catch (error) {
         if (!isNotFound(error)) throw error
+    }
+}
+
+const PAID_PAYMENT_STATUSES = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH']
+
+async function subscriptionPayments(asaas, subscriptionId, status) {
+    return (await asaas.listPayments({ subscription: subscriptionId, status }))?.data ?? []
+}
+
+function paymentDueOn(payment, dueDate) {
+    return { billingType: payment.billingType, value: payment.value, dueDate }
+}
+
+// Runs the undo steps newest first. Every step that fails is reported.
+async function runUndo(steps) {
+    const failures = []
+    for (const step of [...steps].reverse()) {
+        try {
+            await step()
+        } catch (error) {
+            failures.push(error)
+        }
+    }
+    return failures
+}
+
+/**
+ * Free days for a paying subscription (admin): the charges Asaas already
+ * generated and not paid yet, and the next one still to be generated, all move
+ * `days` later. Asaas generates each charge up to 40 days ahead, so moving only
+ * the subscription would leave the generated charge on its old date.
+ *
+ * All or nothing: when a step fails, the steps already done are undone
+ * (FREE_DAYS_ASAAS_FAILED); if the undo fails too, FREE_DAYS_ASAAS_PARTIAL.
+ * Refuses FREE_DAYS_OVERDUE when a charge is overdue (it would stay owed).
+ * @returns {Promise<{ movedPayments: number, undo: () => Promise<Error[]> }>}
+ *   undo puts Asaas back (when the database cannot be saved afterwards)
+ */
+export async function postponeSubscriptionCharges(subscriptionId, days) {
+    const asaas = requireAsaas()
+    let subscription
+    let pending
+    try {
+        if ((await subscriptionPayments(asaas, subscriptionId, 'OVERDUE')).length > 0) throw new Error('FREE_DAYS_OVERDUE')
+        subscription = await asaas.getSubscription(subscriptionId)
+        pending = (await subscriptionPayments(asaas, subscriptionId, 'PENDING')).filter((payment) => payment.dueDate)
+    } catch (error) {
+        if (error.message === 'FREE_DAYS_OVERDUE') throw error
+        throw new Error('FREE_DAYS_ASAAS_FAILED', { cause: error })
+    }
+
+    const undoSteps = []
+    try {
+        for (const payment of pending) {
+            await asaas.updatePayment(payment.id, paymentDueOn(payment, addDays(payment.dueDate, days)))
+            undoSteps.push(() => asaas.updatePayment(payment.id, paymentDueOn(payment, payment.dueDate)))
+        }
+        if (subscription?.nextDueDate) {
+            await asaas.updateSubscription(subscriptionId, { nextDueDate: addDays(subscription.nextDueDate, days) })
+            undoSteps.push(() => asaas.updateSubscription(subscriptionId, { nextDueDate: subscription.nextDueDate }))
+        }
+    } catch (error) {
+        const undoFailures = await runUndo(undoSteps)
+        throw new Error(undoFailures.length ? 'FREE_DAYS_ASAAS_PARTIAL' : 'FREE_DAYS_ASAAS_FAILED', { cause: error })
+    }
+    return { movedPayments: pending.length, undo: () => runUndo(undoSteps) }
+}
+
+/**
+ * Drops the Asaas subscription of a barbershop the admin turns into a trial.
+ * Refuses FREE_DAYS_ALREADY_PAID when a charge was paid (the webhook may not
+ * have reached NAVAL yet): deleting it would lose a paying subscription.
+ */
+export async function dropUnpaidSubscription(subscriptionId) {
+    const asaas = requireAsaas()
+    let payments
+    try {
+        payments = await subscriptionPayments(asaas, subscriptionId)
+    } catch (error) {
+        throw new Error('FREE_DAYS_ASAAS_FAILED', { cause: error })
+    }
+    if (payments.some((payment) => PAID_PAYMENT_STATUSES.includes(payment.status))) throw new Error('FREE_DAYS_ALREADY_PAID')
+    try {
+        await deleteRemoteSubscription(asaas, subscriptionId)
+    } catch (error) {
+        throw new Error('FREE_DAYS_ASAAS_FAILED', { cause: error })
     }
 }
 
