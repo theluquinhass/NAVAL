@@ -7,6 +7,7 @@ vi.mock('../../../services/billingApi.js', () => ({
     getBilling: vi.fn(),
     startCheckout: vi.fn(),
     cancelSubscription: vi.fn(),
+    changePlan: vi.fn(),
     getRefundEligibility: vi.fn().mockResolvedValue({ eligible: false }),
     requestRefund: vi.fn()
 }))
@@ -19,7 +20,7 @@ const CANCELED = { ...ACTIVE, status: 'canceled', graceEndsOn: null, cardPending
 
 async function submitReactivation() {
     fireEvent.change(await screen.findByLabelText('CPF ou CNPJ do responsável'), { target: { value: '52998224725' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Reativar por R$ 35,00/mês' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reativar por R$ 175,00' }))
 }
 
 function renderPanel(activeTab = 'billing') {
@@ -38,6 +39,48 @@ afterEach(() => {
     billingApi.getRefundEligibility.mockResolvedValue({ eligible: false })
 })
 
+describe('Configurações – troca de plano', () => {
+    it('troca para o plano anual valendo da próxima cobrança e mostra o novo plano', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, plan: 'monthly' })
+        billingApi.changePlan.mockResolvedValue({ ...ACTIVE, plan: 'yearly', price: '315.00' })
+        const { setBilling } = renderPanel()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Trocar plano' }))
+        const dialog = screen.getByRole('dialog', { name: 'Trocar de plano' })
+        expect(within(dialog).queryByRole('radio', { name: /Mensal/ })).toBeNull()
+        expect(dialog.textContent).toContain('Nada é cobrado nem devolvido agora')
+        fireEvent.click(within(dialog).getByRole('radio', { name: /Anual/ }))
+        expect(dialog.textContent).toContain('29/12/2026')
+        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Trocar para o anual' })) })
+
+        expect(billingApi.changePlan).toHaveBeenCalledWith('yearly')
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.getByText('Plano Anual · R$ 315,00/ano')).toBeTruthy()
+        expect(screen.getByRole('status').textContent).toContain('A próxima cobrança, em 29/12/2026, será de R$ 315,00')
+        expect(setBilling).toHaveBeenCalled()
+    })
+
+    it('se a troca falhar, mantém a janela aberta com o erro', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, plan: 'semiannual' })
+        billingApi.changePlan.mockRejectedValue({ response: { status: 502, data: {} } })
+        renderPanel()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Trocar plano' }))
+        const dialog = screen.getByRole('dialog', { name: 'Trocar de plano' })
+        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Trocar para o mensal' })) })
+
+        expect(within(dialog).getByRole('alert').textContent).toContain('Seu plano continua o mesmo')
+        expect(screen.getByText('Plano Semestral · R$ 175,00/semestre')).toBeTruthy()
+    })
+
+    it('só oferece a troca com a assinatura ativa', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, status: 'past_due', hasAccess: true })
+        renderPanel()
+        expect(await screen.findByRole('button', { name: 'Cancelar plano' })).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Trocar plano' })).toBeNull()
+    })
+})
+
 describe('Configurações – Assinatura', () => {
     it('só carrega a assinatura quando a aba é aberta', () => {
         renderPanel('business')
@@ -49,7 +92,7 @@ describe('Configurações – Assinatura', () => {
         renderPanel()
 
         expect(await screen.findByText('Ativa')).toBeTruthy()
-        expect(screen.getByText('Plano NAVAL · R$ 35,00/mês')).toBeTruthy()
+        expect(screen.getByText('Plano Mensal · R$ 35,00/mês')).toBeTruthy()
         expect(screen.getByText('Próxima cobrança em 29/12/2026.')).toBeTruthy()
         expect(screen.getByText('Cartão de crédito')).toBeTruthy()
     })
@@ -101,7 +144,7 @@ describe('Configurações – Assinatura', () => {
         billingApi.getBilling.mockResolvedValue({ ...ACTIVE, status: 'past_due', invoiceUrl: 'https://asaas.test/i/late' })
         renderPanel()
 
-        expect((await screen.findByRole('link', { name: 'Pagar mensalidade em aberto' })).getAttribute('href')).toBe('https://asaas.test/i/late')
+        expect((await screen.findByRole('link', { name: 'Pagar cobrança em aberto' })).getAttribute('href')).toBe('https://asaas.test/i/late')
         expect(screen.getByText('Pague até 05/01/2027 para o painel não ser bloqueado.')).toBeTruthy()
     })
 
@@ -110,7 +153,7 @@ describe('Configurações – Assinatura', () => {
         renderPanel()
 
         expect(await screen.findByText('Pague até 05/01/2027 para o painel não ser bloqueado.')).toBeTruthy()
-        expect(screen.queryByRole('link', { name: 'Pagar mensalidade em aberto' })).toBeNull()
+        expect(screen.queryByRole('link', { name: 'Pagar cobrança em aberto' })).toBeNull()
     })
 
     it('reativar com cartão no período pago abre o cadastro do cartão sem cobrar agora', async () => {
@@ -122,8 +165,8 @@ describe('Configurações – Assinatura', () => {
 
         const link = await screen.findByRole('link', { name: 'Cadastrar cartão' })
         expect(link.getAttribute('href')).toBe('https://asaas.test/checkout/chk_1')
-        expect(screen.getByText('Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de R$ 35,00 será em 29/12/2026.')).toBeTruthy()
-        expect(screen.queryByRole('link', { name: 'Pagar mensalidade em aberto' })).toBeNull()
+        expect(screen.getByText('Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de R$ 175,00 será em 29/12/2026.')).toBeTruthy()
+        expect(screen.queryByRole('link', { name: 'Pagar cobrança em aberto' })).toBeNull()
         expect(screen.queryByRole('heading', { name: 'Reativar assinatura' })).toBeNull()
         expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Último passo: cadastrar o cartão' }))
     })
@@ -177,7 +220,7 @@ describe('Configurações – Assinatura', () => {
         expect(screen.queryByRole('button', { name: 'Cancelar plano' })).toBeNull()
 
         fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '52998224725' } })
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' })) })
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 175,00' })) })
 
         expect(billingApi.startCheckout).toHaveBeenCalled()
         expect(await screen.findByText('Assinatura confirmada. A primeira cobrança será em 01/01/2027, o último dia do teste.')).toBeTruthy()
@@ -187,7 +230,7 @@ describe('Configurações – Assinatura', () => {
         billingApi.getBilling.mockResolvedValue({ status: 'exempt', hasAccess: true, billingType: null, price: '35.00', invoiceUrl: null })
         renderPanel()
 
-        expect(await screen.findByText('Sua conta não paga mensalidade.')).toBeTruthy()
+        expect(await screen.findByText('Sua conta não paga assinatura.')).toBeTruthy()
         expect(screen.queryByRole('button', { name: 'Cancelar plano' })).toBeNull()
     })
 

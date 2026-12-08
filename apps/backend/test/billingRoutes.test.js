@@ -73,6 +73,7 @@ mock.module('../src/services/billingService.js', {
         getBilling: recorded('getBilling'),
         startCheckout: recorded('startCheckout'),
         cancelSubscription: recorded('cancelSubscription'),
+        changePlan: recorded('changePlan'),
         stopBillingForAccountDeletion: recorded('stopBillingForAccountDeletion'),
         getRefundEligibility: recorded('getRefundEligibility'),
         refundFirstPayment: recorded('refundFirstPayment'),
@@ -154,7 +155,7 @@ test('checkout devolve o link de pagamento com o usuário autenticado', async ()
     const [, token, user, payload] = calls[0]
     assert.equal(token, 'valid-token')
     assert.equal(user.id, 'user-1')
-    assert.deepEqual(payload, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' })
+    assert.deepEqual(payload, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD', plan: 'monthly' })
 })
 
 test('checkout traduz assinatura já ativa e dados recusados pelo Asaas', async () => {
@@ -225,7 +226,7 @@ test('webhook válido é processado com o evento normalizado', async () => {
     const response = await request('/webhooks/asaas', { method: 'POST', body: EVENT, headers: { 'asaas-access-token': WEBHOOK_TOKEN } })
     assert.equal(response.status, 200)
     assert.deepEqual(calls[0], ['handleWebhookEvent', {
-        id: 'evt_1', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX'
+        id: 'evt_1', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX', value: null
     }])
 })
 
@@ -280,5 +281,25 @@ test('reembolso: fora do prazo responde 409 e falha do Asaas responde 502 com av
     } finally {
         console.error = originalError
         delete state.errors.refundFirstPayment
+    }
+})
+
+test('troca de plano valida o plano e devolve o novo status', async () => {
+    let response = await request('/billing/plan', { method: 'POST', headers: AUTH, body: { plan: 'weekly' } })
+    assert.equal(response.status, 400)
+    assert.equal(calls.length, 0)
+
+    response = await request('/billing/plan', { method: 'POST', headers: AUTH, body: { plan: 'yearly' } })
+    assert.equal(response.status, 200)
+    assert.equal(calls[0][0], 'changePlan')
+    assert.equal(calls[0].at(-1), 'yearly')
+})
+
+test('troca de plano traduz os erros do serviço', async () => {
+    for (const [code, status] of [['PLAN_CHANGE_NOT_ALLOWED', 409], ['SAME_PLAN', 409], ['PLAN_CHANGE_FAILED', 502]]) {
+        state.errors.changePlan = new Error(code)
+        const response = await request('/billing/plan', { method: 'POST', headers: AUTH, body: { plan: 'yearly' } })
+        assert.equal(response.status, status)
+        assert.equal((await response.json()).code, code)
     }
 })

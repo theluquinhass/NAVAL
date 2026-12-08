@@ -32,7 +32,7 @@ export default function SubscriptionBanner() {
 
     return (
         <div className="billing-banner billing-banner--warning" role="status">
-            <span>Sua mensalidade do NAVAL está em atraso. Pague para o painel não ser bloqueado.</span>
+            <span>O pagamento da sua assinatura do NAVAL está em atraso. Pague para o painel não ser bloqueado.</span>
             <Link to={BILLING_TAB}>Ver pagamento</Link>
         </div>
     )

@@ -8,6 +8,11 @@ export async function startCheckout(payload) {
     return (await api.post('/billing/checkout', payload)).data
 }
 
+// Switches the plan from the next charge on; answers the updated billing.
+export async function changePlan(plan) {
+    return (await api.post('/billing/plan', { plan })).data.billing
+}
+
 export async function cancelSubscription() {
     return (await api.post('/billing/cancel')).data.billing
 }

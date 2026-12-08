@@ -1,4 +1,4 @@
-import { SUBSCRIPTION_PRICE_LABEL } from '../utils/billing.js'
+import { planTermsLabel } from '../utils/billing.js'
 import { SUPPORT_WHATSAPP_NUMBER } from '../utils/support.js'
 
 // Who supplies NAVAL (Decreto 7.962/2013, art. 2º: name, CPF or CNPJ,
@@ -34,7 +34,9 @@ export function legalTokens(provider = PROVIDER) {
         'fornecedor.endereco': provider.address,
         'fornecedor.email': provider.email,
         'fornecedor.emailPrivacidade': provider.privacyEmail ?? provider.email,
-        'plano.preco': SUBSCRIPTION_PRICE_LABEL,
+        'plano.mensal': planTermsLabel('monthly'),
+        'plano.semestral': planTermsLabel('semiannual'),
+        'plano.anual': planTermsLabel('yearly'),
         'suporte.whatsapp': formatWhatsapp(SUPPORT_WHATSAPP_NUMBER)
     }
     return Object.fromEntries(Object.entries(values).map(([key, value]) => [

@@ -48,11 +48,34 @@ describe('Página de assinatura', () => {
         await waitFor(() => expect(billingApi.getBilling).toHaveBeenCalled())
         const summary = screen.getByRole('region', { name: 'Antes de assinar' })
 
-        expect(summary.textContent).toContain('Renova sozinho todo mês')
+        expect(summary.textContent).toContain('Renova sozinho a cada 6 meses')
         expect(summary.textContent).toContain('7 dias')
-        expect(summary.textContent).toContain('O mês já pago não é devolvido')
+        expect(summary.textContent).toContain('O semestre já pago não é devolvido')
         expect(screen.getByRole('link', { name: 'Termos de Uso' }).getAttribute('href')).toBe('/termos')
         expect(screen.getByRole('link', { name: 'Política de Privacidade' }).getAttribute('href')).toBe('/privacidade')
+    })
+
+    it('mostra os três planos com o semestral sugerido e muda o resumo e o botão conforme o plano', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'pending', hasAccess: false })
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: null })
+        renderSubscribe()
+        await waitFor(() => expect(billingApi.getBilling).toHaveBeenCalled())
+
+        expect(screen.getByRole('radio', { name: /Semestral/ }).checked).toBe(true)
+        expect(screen.getByRole('radio', { name: /Mensal/ }).closest('label').textContent).toContain('R$ 35,00/mês')
+        const yearly = screen.getByRole('radio', { name: /Anual/ })
+        expect(yearly.closest('label').textContent).toContain('R$ 26,25/mês')
+        expect(yearly.closest('label').textContent).toContain('economize R$ 105,00')
+
+        fireEvent.click(yearly)
+        const summary = screen.getByRole('region', { name: 'Antes de assinar' })
+        expect(summary.textContent).toContain('R$ 315,00/ano')
+        expect(summary.textContent).toContain('Renova sozinho todo ano')
+        expect(summary.textContent).toContain('O ano já pago não é devolvido')
+
+        fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '52998224725' } })
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 315,00' })) })
+        expect(billingApi.startCheckout).toHaveBeenCalledWith({ cpfCnpj: '52998224725', billingType: 'CREDIT_CARD', plan: 'yearly' })
     })
 
     it('primeiro pagamento: pede CPF/CNPJ e valida antes de chamar a API', async () => {
@@ -62,7 +85,7 @@ describe('Página de assinatura', () => {
         expect(screen.getByRole('heading', { name: 'Assine o NAVAL para começar' })).toBeTruthy()
         fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '529982' } })
         expect(screen.getByLabelText('CPF ou CNPJ do responsável').value).toBe('529.982')
-        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 175,00' }))
 
         expect((await screen.findByRole('alert')).textContent).toContain('CPF (11 dígitos) ou CNPJ (14 dígitos)')
         const documentInput = screen.getByLabelText('CPF ou CNPJ do responsável')
@@ -79,12 +102,12 @@ describe('Página de assinatura', () => {
 
         fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '529.982.247-25' } })
         fireEvent.click(screen.getByLabelText(/^Pix/))
-        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 175,00' }))
 
         const link = await screen.findByRole('link', { name: 'Abrir pagamento' })
         expect(link.getAttribute('href')).toBe('https://asaas.test/i/pay_1')
         expect(link.getAttribute('rel')).toContain('noopener')
-        expect(billingApi.startCheckout).toHaveBeenCalledWith({ cpfCnpj: '52998224725', billingType: 'PIX' })
+        expect(billingApi.startCheckout).toHaveBeenCalledWith({ cpfCnpj: '52998224725', billingType: 'PIX', plan: 'semiannual' })
         // The submit button is gone; focus lands on the next step instead of the page body.
         await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Falta só pagar' })))
 
@@ -142,7 +165,7 @@ describe('Página de assinatura', () => {
         renderSubscribe({ refreshProfile })
 
         fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '529.982.247-25' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 175,00' }))
 
         // A rejected refreshProfile without .catch would surface as an unhandled
         // rejection, which fails the Vitest run.

@@ -920,6 +920,27 @@ begin
     raise notice 'OK regras de acesso da assinatura (13 casos)';
 end $$;
 
+do $$
+declare
+    v_b uuid := 'bbbbbbbb-0000-4000-8000-000000000002';
+    v_plan text;
+begin
+    select plan into v_plan from public.billing_subscriptions where barbershop_id = v_b;
+    if v_plan is distinct from 'monthly' then
+        raise exception 'FALHOU plano padrão: %', v_plan;
+    end if;
+    update public.billing_subscriptions set plan = 'yearly' where barbershop_id = v_b;
+    update public.billing_subscriptions set plan = 'semiannual' where barbershop_id = v_b;
+    begin
+        update public.billing_subscriptions set plan = 'weekly' where barbershop_id = v_b;
+        raise exception 'FALHOU plano inválido aceito';
+    exception when check_violation then
+        null;
+    end;
+    update public.billing_subscriptions set plan = 'monthly' where barbershop_id = v_b;
+    raise notice 'OK planos: mensal por padrão, só mensal/semestral/anual';
+end $$;
+
 set local role authenticated;
 
 select rls_test.expect_visible('billing_subscriptions / A', 'public.billing_subscriptions', '11111111-1111-4111-8111-111111111111', 1);
@@ -930,7 +951,8 @@ declare v_row record;
 begin
     perform rls_test.actor('11111111-1111-4111-8111-111111111111');
     select * into v_row from public.billing_owner_status();
-    if v_row.status <> 'active' or not v_row.has_access or v_row.grace_ends_on <> current_date + 27 then
+    if v_row.status <> 'active' or not v_row.has_access or v_row.grace_ends_on <> current_date + 27
+       or v_row.plan <> 'monthly' then
         raise exception 'FALHOU billing_owner_status A: %', row_to_json(v_row);
     end if;
     perform rls_test.actor('22222222-2222-4222-8222-222222222222');
@@ -944,6 +966,9 @@ end $$;
 select rls_test.expect_blocked('billing_subscriptions update / próprio',
     $$update public.billing_subscriptions set status = 'exempt'$$,
     '22222222-2222-4222-8222-222222222222', '42501');
+select rls_test.expect_blocked('billing_subscriptions update plano / próprio',
+    $$update public.billing_subscriptions set plan = 'yearly'$$,
+    '11111111-1111-4111-8111-111111111111', '42501');
 select rls_test.expect_blocked('billing_subscriptions insert',
     $$insert into public.billing_subscriptions (barbershop_id, status)
       values ('bbbbbbbb-0000-4000-8000-000000000002', 'exempt')$$,

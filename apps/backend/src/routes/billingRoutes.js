@@ -8,6 +8,8 @@ const router = express.Router()
 router.get('/billing', controller.getBillingController)
 router.post('/billing/checkout', controller.postCheckoutController)
 router.post('/billing/cancel', controller.postCancelController)
+// Switches plan from the next charge on (nothing charged or refunded now).
+router.post('/billing/plan', controller.postPlanController)
 // Withdrawal within 7 days (CDC, art. 49): full refund of the first payment.
 router.get('/billing/refund', controller.getRefundController)
 router.post('/billing/refund', controller.postRefundController)

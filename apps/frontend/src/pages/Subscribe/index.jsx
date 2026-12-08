@@ -5,7 +5,7 @@ import Icon from '../../components/ui/Icon.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useBilling, useRefreshProfile } from '../../hooks/useProfile.js'
 import { getBilling } from '../../services/billingApi.js'
-import { billingSummary, safePaymentUrl } from '../../utils/billing.js'
+import { LOWEST_MONTHLY_LABEL, billingSummary, safePaymentUrl } from '../../utils/billing.js'
 import './subscribe.css'
 import DataRights from '../../components/account/DataRights.jsx'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
@@ -98,9 +98,9 @@ export default function Subscribe() {
         : trialEnded ? 'Seu teste grátis terminou'
             : 'Seu painel está bloqueado'
     const intro = isFirstPayment
-        ? 'Agenda online, clientes, aviso de retorno e financeiro por R$ 35,00 por mês. Sem fidelidade: cancele quando quiser.'
+        ? `Agenda online, clientes, aviso de retorno e financeiro a partir de ${LOWEST_MONTHLY_LABEL}. Sem fidelidade: cancele quando quiser.`
         : trialEnded
-            ? 'Assine para continuar usando a agenda online, os clientes e o financeiro por R$ 35,00 por mês. Enquanto isso, sua página de agendamento não recebe horários.'
+            ? `Assine para continuar usando a agenda online, os clientes e o financeiro a partir de ${LOWEST_MONTHLY_LABEL}. Enquanto isso, sua página de agendamento não recebe horários.`
             : `${summary.detail} Enquanto isso, sua página de agendamento também não recebe horários. ${waiting ? 'Pague a cobrança em aberto' : 'Assine de novo'} para liberar tudo.`
 
     return (

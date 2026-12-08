@@ -1,6 +1,8 @@
+import { DEFAULT_PLAN, PLAN_IDS } from '../services/billingRules.js'
 import { isStrictCalendarDate } from './shared.js'
 
 export const CHECKOUT_BILLING_TYPES = ['CREDIT_CARD', 'PIX']
+const PLAN_ERROR = 'Escolha o plano: mensal, semestral ou anual.'
 const MAX_ASAAS_ID_LENGTH = 100
 
 function isPlainObject(value) {
@@ -33,7 +35,7 @@ export function isValidCnpj(digits) {
 
 export function validateCheckoutPayload(body) {
     if (!isPlainObject(body)) return { error: 'Informe os dados da assinatura.' }
-    if (Object.keys(body).some((key) => !['cpfCnpj', 'billingType'].includes(key))) {
+    if (Object.keys(body).some((key) => !['cpfCnpj', 'billingType', 'plan'].includes(key))) {
         return { error: 'O payload contém campos não permitidos.' }
     }
     const digits = typeof body.cpfCnpj === 'string' ? body.cpfCnpj.replace(/\D/g, '') : ''
@@ -43,7 +45,19 @@ export function validateCheckoutPayload(body) {
     if (!CHECKOUT_BILLING_TYPES.includes(body.billingType)) {
         return { error: 'Escolha a forma de pagamento: cartão ou Pix.' }
     }
-    return { payload: { cpfCnpj: digits, billingType: body.billingType } }
+    // Older app versions send no plan: they only knew the monthly one.
+    const plan = body.plan ?? DEFAULT_PLAN
+    if (!PLAN_IDS.includes(plan)) return { error: PLAN_ERROR }
+    return { payload: { cpfCnpj: digits, billingType: body.billingType, plan } }
+}
+
+export function validatePlanChangePayload(body) {
+    if (!isPlainObject(body)) return { error: PLAN_ERROR }
+    if (Object.keys(body).some((key) => key !== 'plan')) {
+        return { error: 'O payload contém campos não permitidos.' }
+    }
+    if (!PLAN_IDS.includes(body.plan)) return { error: PLAN_ERROR }
+    return { plan: body.plan }
 }
 
 function optionalId(value) {
@@ -60,7 +74,7 @@ export function validateWebhookEvent(body) {
 
     const payment = body.payment
     if (payment === undefined || payment === null) {
-        return { event: { id: body.id, event: body.event, paymentId: null, subscriptionId: null, dueDate: null, billingType: null } }
+        return { event: { id: body.id, event: body.event, paymentId: null, subscriptionId: null, dueDate: null, billingType: null, value: null } }
     }
     if (!isPlainObject(payment)) return { error: 'Pagamento inválido.' }
 
@@ -80,7 +94,9 @@ export function validateWebhookEvent(body) {
             paymentId: paymentId.value,
             subscriptionId: subscriptionId.value,
             dueDate: payment.dueDate ?? null,
-            billingType: typeof payment.billingType === 'string' ? payment.billingType : null
+            billingType: typeof payment.billingType === 'string' ? payment.billingType : null,
+            // Decides how many months the charge pays for (see monthsPaidBy).
+            value: typeof payment.value === 'number' && Number.isFinite(payment.value) ? payment.value : null
         }
     }
 }

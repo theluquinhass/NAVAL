@@ -155,7 +155,7 @@ test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o
     assert.equal(subscription.billingType, 'PIX')
     assert.equal(subscription.nextDueDate, service.fortalezaToday())
     assert.deepEqual(called('store.replace')[0], ['store.replace', SHOP, null, {
-        status: 'pending', asaas_customer_id: 'cus_new', asaas_subscription_id: 'sub_new', billing_type: 'PIX', canceled_at: null
+        status: 'pending', asaas_customer_id: 'cus_new', asaas_subscription_id: 'sub_new', billing_type: 'PIX', plan: 'monthly', canceled_at: null
     }])
     assert.equal(called('asaas.deleteSubscription').length, 0)
 })
@@ -862,4 +862,110 @@ test('dias grátis para pendente que acabou de pagar: recusa e não apaga a assi
     state.subscriptionPayments = [{ ...PENDING_NEXT, status: 'CONFIRMED' }]
     await assert.rejects(service.dropUnpaidSubscription('sub_1'), { message: 'FREE_DAYS_ALREADY_PAID' })
     assert.equal(called('asaas.deleteSubscription').length, 0)
+})
+
+test('checkout anual cria assinatura de R$ 315 com ciclo anual e grava o plano', async () => {
+    await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX', plan: 'yearly' })
+
+    const subscription = called('asaas.createSubscription')[0][1]
+    assert.equal(subscription.value, 315)
+    assert.equal(subscription.cycle, 'YEARLY')
+    assert.match(subscription.description, /anual/)
+    assert.equal(called('store.replace')[0][3].plan, 'yearly')
+})
+
+test('reativação com cartão no plano semestral manda valor e ciclo do plano ao Checkout', async () => {
+    state.row = ownerRow({ status: 'canceled', has_access: true, current_period_end: '2099-01-10', has_asaas_subscription: true })
+    await service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD', plan: 'semiannual' })
+
+    const checkout = called('asaas.createCheckout')[0][1]
+    assert.equal(checkout.items[0].value, 175)
+    assert.deepEqual(checkout.subscription, { cycle: 'SEMIANNUALLY', nextDueDate: '2099-01-10' })
+})
+
+test('status mostra o plano e o preço dele', async () => {
+    state.row = ownerRow({ status: 'exempt', has_access: true, plan: 'semiannual' })
+    const billing = await service.getBilling('token')
+    assert.equal(billing.plan, 'semiannual')
+    assert.equal(billing.price, '175.00')
+
+    state.row = ownerRow({ status: 'exempt', has_access: true })
+    assert.equal((await service.getBilling('token')).plan, 'monthly')
+})
+
+test('trocar de plano atualiza a assinatura no Asaas a partir da próxima cobrança e grava o plano', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-10', has_asaas_subscription: true, plan: 'monthly' })
+    state.ids = { asaas_subscription_id: 'sub_1', asaas_customer_id: 'cus_1' }
+    state.remoteSubscription = { id: 'sub_1', value: 315, cycle: 'YEARLY' }
+
+    await service.changePlan('token', 'user-1', 'yearly')
+
+    const [, id, changes] = called('asaas.updateSubscription')[0]
+    assert.equal(id, 'sub_1')
+    assert.equal(changes.value, 315)
+    assert.equal(changes.cycle, 'YEARLY')
+    assert.equal(changes.updatePendingPayments, true)
+    assert.equal(changes.nextDueDate, undefined)
+    assert.deepEqual(called('store.update')[0], ['store.update', SHOP, { plan: 'yearly' }])
+    assert.equal(called('asaas.createSubscription').length, 0)
+    assert.equal(called('asaas.refundPayment').length, 0)
+})
+
+test('se o Asaas não confirmar a troca, volta o plano antigo e não grava nada', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-10', has_asaas_subscription: true, plan: 'monthly' })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.remoteSubscription = { id: 'sub_1', value: 35, cycle: 'YEARLY' }
+
+    await assert.rejects(service.changePlan('token', 'user-1', 'yearly'), { message: 'PLAN_CHANGE_FAILED' })
+
+    const updates = called('asaas.updateSubscription')
+    assert.equal(updates.length, 2)
+    assert.equal(updates[1][2].value, 35)
+    assert.equal(updates[1][2].cycle, 'MONTHLY')
+    assert.equal(called('store.update').length, 0)
+})
+
+test('se o banco falhar depois da troca, desfaz no Asaas', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2099-01-10', has_asaas_subscription: true, plan: 'yearly' })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.remoteSubscription = { id: 'sub_1', value: 35, cycle: 'MONTHLY' }
+    state.storeError = new Error('BILLING_WRITE_FAILED')
+
+    await assert.rejects(service.changePlan('token', 'user-1', 'monthly'), { message: 'BILLING_WRITE_FAILED' })
+    const updates = called('asaas.updateSubscription')
+    assert.equal(updates.at(-1)[2].cycle, 'YEARLY')
+    assert.equal(updates.at(-1)[2].value, 315)
+})
+
+test('troca de plano só com assinatura ativa, com assinatura no Asaas e para outro plano', async () => {
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    for (const status of ['past_due', 'canceled', 'trial', 'pending', 'exempt']) {
+        state.row = ownerRow({ status, has_access: true, plan: 'monthly' })
+        await assert.rejects(service.changePlan('token', 'user-1', 'yearly'), { message: 'PLAN_CHANGE_NOT_ALLOWED' })
+    }
+    state.row = ownerRow({ status: 'active', has_access: true, plan: 'yearly' })
+    await assert.rejects(service.changePlan('token', 'user-1', 'yearly'), { message: 'SAME_PLAN' })
+
+    state.ids = {}
+    state.row = ownerRow({ status: 'active', has_access: true, plan: 'monthly' })
+    await assert.rejects(service.changePlan('token', 'user-1', 'yearly'), { message: 'PLAN_CHANGE_NOT_ALLOWED' })
+    assert.equal(called('asaas.updateSubscription').length, 0)
+})
+
+test('pagamento anual confirmado pelo webhook libera 12 meses', async () => {
+    state.storedRow = { barbershop_id: SHOP, status: 'active', current_period_end: '2026-12-10', billing_type: 'PIX', plan: 'yearly', asaas_customer_id: 'cus_1' }
+    await service.handleWebhookEvent({ id: 'evt_y', event: 'PAYMENT_RECEIVED', paymentId: 'pay_y', subscriptionId: 'sub_1', dueDate: '2026-12-10', billingType: 'PIX', value: 315 })
+
+    assert.equal(called('store.update')[0][2].current_period_end, '2027-12-10')
+})
+
+test('cartão cadastrado no Checkout anual grava o plano anual', async () => {
+    state.storedRow = null
+    state.remoteSubscription = { id: 'sub_chk', customer: 'cus_1', billingType: 'CREDIT_CARD', cycle: 'YEARLY', checkoutSession: 'chk_1', nextDueDate: '2027-01-10' }
+    state.checkoutRow = { barbershop_id: SHOP, status: 'canceled', current_period_end: '2027-01-10', plan: 'monthly', asaas_checkout_id: 'chk_1' }
+
+    await service.handleWebhookEvent({ id: 'evt_c', event: 'SUBSCRIPTION_CREATED', paymentId: null, subscriptionId: 'sub_chk', dueDate: null, billingType: null, value: null })
+
+    assert.equal(called('store.update')[0][2].plan, 'yearly')
+    assert.equal(called('email.contract')[0][1].plan, 'yearly')
 })

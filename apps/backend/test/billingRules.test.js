@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOneMonth, adminStatusPatch, paymentSuccessUrl, adminFreeDaysPlan, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
-import { isValidCnpj, isValidCpf, validateCheckoutPayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
+import { addMonths, addOneMonth, adminStatusPatch, monthsPaidBy, planIdForCycle, paymentSuccessUrl, adminFreeDaysPlan, buildReactivationCheckout, checkoutLinkPatch, missedPaymentEvent, nextStateForEvent } from '../src/services/billingRules.js'
+import { isValidCnpj, isValidCpf, validateCheckoutPayload, validatePlanChangePayload, validateWebhookEvent } from '../src/validation/billingValidation.js'
 
 test('addOneMonth respeita o fim do mês', () => {
     assert.equal(addOneMonth('2026-11-29'), '2026-12-29')
@@ -65,7 +65,7 @@ test('CPF e CNPJ conferem dígitos verificadores', () => {
 
 test('checkout aceita CPF/CNPJ formatado e normaliza para dígitos', () => {
     assert.deepEqual(validateCheckoutPayload({ cpfCnpj: '529.982.247-25', billingType: 'PIX' }), {
-        payload: { cpfCnpj: '52998224725', billingType: 'PIX' }
+        payload: { cpfCnpj: '52998224725', billingType: 'PIX', plan: 'monthly' }
     })
     assert.deepEqual(validateCheckoutPayload({ cpfCnpj: '11.222.333/0001-81', billingType: 'CREDIT_CARD' }).payload.cpfCnpj, '11222333000181')
 })
@@ -83,7 +83,7 @@ test('webhook normaliza o evento de pagamento do Asaas', () => {
         payment: { id: 'pay_1', subscription: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX', value: 35 }
     })
     assert.deepEqual(result, {
-        event: { id: 'evt_1', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX' }
+        event: { id: 'evt_1', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-11-29', billingType: 'PIX', value: 35 }
     })
 })
 
@@ -94,7 +94,7 @@ test('webhook rejeita corpo sem id ou com data inválida', () => {
 
 test('webhook sem pagamento (outros eventos) é aceito para ser ignorado', () => {
     assert.deepEqual(validateWebhookEvent({ id: 'evt_2', event: 'SUBSCRIPTION_CREATED' }), {
-        event: { id: 'evt_2', event: 'SUBSCRIPTION_CREATED', paymentId: null, subscriptionId: null, dueDate: null, billingType: null }
+        event: { id: 'evt_2', event: 'SUBSCRIPTION_CREATED', paymentId: null, subscriptionId: null, dueDate: null, billingType: null, value: null }
     })
 })
 
@@ -110,7 +110,8 @@ test('conciliação acha o pagamento pago que o webhook não entregou', () => {
         paymentId: 'pay_1',
         subscriptionId: 'sub_1',
         dueDate: '2026-11-29',
-        billingType: 'CREDIT_CARD'
+        billingType: 'CREDIT_CARD',
+        value: null
     })
 })
 
@@ -231,4 +232,55 @@ test('dias grátis: recusa isenta, inadimplente e cartão sendo cadastrado', () 
     assert.throws(() => adminFreeDaysPlan({ status: 'past_due', current_period_end: '2026-12-01' }, 30, '2026-12-08'), { message: 'FREE_DAYS_NOT_ALLOWED' })
     assert.throws(() => adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-20', asaas_checkout_id: 'chk_1' }, 30, '2026-12-08'),
         { message: 'FREE_DAYS_CHECKOUT_OPEN' })
+})
+
+test('addMonths soma meses e respeita o fim do mês', () => {
+    assert.equal(addMonths('2026-12-10', 6), '2027-06-10')
+    assert.equal(addMonths('2026-12-10', 12), '2027-12-10')
+    assert.equal(addMonths('2026-08-31', 6), '2027-02-28')
+    assert.equal(addMonths('2027-02-28', 12), '2028-02-28')
+    assert.equal(addMonths('2026-07-15', 6), '2027-01-15')
+})
+
+test('cada pagamento libera os meses do valor pago, com o plano da assinatura como reserva', () => {
+    assert.equal(monthsPaidBy({ plan: 'monthly' }, 35), 1)
+    assert.equal(monthsPaidBy({ plan: 'monthly' }, 175), 6)
+    assert.equal(monthsPaidBy({ plan: 'monthly' }, 315), 12)
+    // A monthly charge confirmed after switching to yearly still pays one month.
+    assert.equal(monthsPaidBy({ plan: 'yearly' }, 35), 1)
+    assert.equal(monthsPaidBy({ plan: 'yearly' }, 299.9), 12)
+    assert.equal(monthsPaidBy({ plan: 'semiannual' }, null), 6)
+    assert.equal(monthsPaidBy({}, undefined), 1)
+})
+
+test('webhook de pagamento semestral e anual estende o acesso pelo período do plano', () => {
+    const row = { status: 'pending', current_period_end: null, plan: 'semiannual' }
+    const event = { event: 'PAYMENT_RECEIVED', dueDate: '2026-12-10', billingType: 'PIX', value: 175 }
+    assert.equal(nextStateForEvent(row, event).current_period_end, '2027-06-10')
+    assert.equal(nextStateForEvent({ ...row, plan: 'yearly' }, { ...event, value: 315 }).current_period_end, '2027-12-10')
+    assert.equal(nextStateForEvent({ ...row, plan: 'yearly' }, { ...event, value: 35 }).current_period_end, '2027-01-10')
+})
+
+test('checkout com cartão usa valor, ciclo e nome do plano', () => {
+    const checkout = buildReactivationCheckout({ barbershopId: 'shop', firstChargeOn: '2026-12-29', returnUrl: 'https://api.test/billing/return', plan: 'yearly' })
+    assert.equal(checkout.items[0].value, 315)
+    assert.equal(checkout.items[0].description, 'Plano anual')
+    assert.deepEqual(checkout.subscription, { cycle: 'YEARLY', nextDueDate: '2026-12-29' })
+})
+
+test('assinatura criada pelo Checkout grava o plano do ciclo dela', () => {
+    assert.equal(planIdForCycle('SEMIANNUALLY'), 'semiannual')
+    assert.equal(planIdForCycle('WEEKLY'), null)
+    assert.equal(checkoutLinkPatch({ id: 'sub_1', customer: 'cus_1', cycle: 'YEARLY' }).plan, 'yearly')
+    assert.equal('plan' in checkoutLinkPatch({ id: 'sub_1', customer: 'cus_1', cycle: 'WEEKLY' }), false)
+})
+
+test('checkout aceita só os planos do NAVAL e troca de plano exige um plano válido', () => {
+    const base = { cpfCnpj: '529.982.247-25', billingType: 'PIX' }
+    assert.equal(validateCheckoutPayload({ ...base, plan: 'semiannual' }).payload.plan, 'semiannual')
+    assert.match(validateCheckoutPayload({ ...base, plan: 'weekly' }).error, /plano/)
+    assert.deepEqual(validatePlanChangePayload({ plan: 'yearly' }), { plan: 'yearly' })
+    assert.match(validatePlanChangePayload({}).error, /plano/)
+    assert.match(validatePlanChangePayload({ plan: 'yearly', value: 1 }).error, /não permitidos/)
+    assert.match(validatePlanChangePayload(null).error, /plano/)
 })

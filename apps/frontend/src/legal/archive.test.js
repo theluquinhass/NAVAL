@@ -79,12 +79,12 @@ describe('npm run legal:snapshot', () => {
     }
 
     it('congela Termos e Anexo, registra o hash e nunca sobrescreve', () => {
-        setup({ 'termos.md': '# Termos\n\nPlano {{plano.preco}}.\n', 'tratamento-de-dados.md': '# Anexo\n' })
+        setup({ 'termos.md': '# Termos\n\nPlano {{plano.mensal}}.\n', 'tratamento-de-dados.md': '# Anexo\n' })
 
         const first = run('terms', '2026-12-15')
         expect(first.code).toBe(0)
         const archived = readFileSync(path.join(dir, 'versoes', 'terms-2026-12-15.md'), 'utf8')
-        expect(archived).toBe('# Termos\n\nPlano R$ 35,00/mês.\n')
+        expect(archived).toBe('# Termos\n\nPlano R$ 35,00 por mês.\n')
         const manifest = JSON.parse(readFileSync(path.join(dir, 'versoes', 'manifest.json'), 'utf8'))
         expect(manifest['terms-2026-12-15.md']).toBe(createHash('sha256').update(archived).digest('hex'))
         expect(manifest['data-processing-2026-12-15.md']).toBeTruthy()

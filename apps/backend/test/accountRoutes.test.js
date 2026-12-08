@@ -49,6 +49,7 @@ mock.module('../src/services/billingService.js', {
         getBilling: async () => ({}),
         startCheckout: async () => ({}),
         cancelSubscription: async () => ({}),
+        changePlan: async () => ({}),
         handleWebhookEvent: async () => ({}),
         fortalezaToday: () => '2026-12-03',
         getRefundEligibility: async () => ({ eligible: false }),

@@ -34,6 +34,7 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         getSubscription: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}`),
         // nextDueDate here only moves charges not generated yet; existing ones
         // keep their due date (https://docs.asaas.com/reference/atualizar-assinatura-existente).
+        // updatePendingPayments: true also updates charges generated and not paid yet.
         updateSubscription: (id, subscription) => request('PUT', `/subscriptions/${encodeURIComponent(id)}`, subscription),
         // GET /payments filtered by subscription (and status): not limited to the
         // 10-item default page of /subscriptions/{id}/payments.

@@ -38,7 +38,7 @@ describe('billingSummary', () => {
 
     it('pendente e isenta têm textos próprios', () => {
         expect(billingSummary({ status: 'pending', hasAccess: false }).label).toBe('Aguardando pagamento')
-        expect(billingSummary({ status: 'exempt', hasAccess: true }).detail).toBe('Sua conta não paga mensalidade.')
+        expect(billingSummary({ status: 'exempt', hasAccess: true }).detail).toBe('Sua conta não paga assinatura.')
     })
 
     it('atraso já fora da tolerância aparece como bloqueada', () => {
@@ -163,5 +163,24 @@ describe('dias grátis (admin)', () => {
         expect(freeDaysBlockedReason({ status: 'past_due' })).toMatch(/atraso/)
         expect(freeDaysBlockedReason({ status: 'trial', asaas_checkout_id: 'chk_1' })).toMatch(/cartão/)
         expect(freeDaysBlockedReason({ status: 'active' })).toBe(null)
+    })
+})
+
+describe('planos', () => {
+    it('formata preço, preço por mês, economia e o texto dos Termos', async () => {
+        const { planPriceLabel, planMonthlyLabel, planSavings, planTermsLabel, planOf, LOWEST_MONTHLY_LABEL } = await import('./billing.js')
+        expect(planPriceLabel('monthly')).toBe('R$ 35,00/mês')
+        expect(planPriceLabel('semiannual')).toBe('R$ 175,00/semestre')
+        expect(planMonthlyLabel('semiannual')).toBe('R$ 29,17/mês')
+        expect(planMonthlyLabel('yearly')).toBe('R$ 26,25/mês')
+        expect(planSavings('monthly')).toBe(0)
+        expect(planSavings('semiannual')).toBe(35)
+        expect(planSavings('yearly')).toBe(105)
+        expect(planTermsLabel('monthly')).toBe('R$ 35,00 por mês')
+        expect(planTermsLabel('semiannual')).toBe('R$ 175,00 a cada 6 meses (R$ 29,17 por mês)')
+        expect(planTermsLabel('yearly')).toBe('R$ 315,00 por ano (R$ 26,25 por mês)')
+        expect(planOf('weekly').id).toBe('monthly')
+        expect(planOf(undefined).id).toBe('monthly')
+        expect(LOWEST_MONTHLY_LABEL).toBe('R$ 26,25/mês')
     })
 })

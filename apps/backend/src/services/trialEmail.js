@@ -1,4 +1,4 @@
-import { SUBSCRIPTION_PRICE } from './billingRules.js'
+import { PLANS } from './billingRules.js'
 
 // "Your free trial is ending" e-mail to the owner (same plain look as the
 // contract confirmation). Pure: no I/O, so it is tested on its own.
@@ -36,7 +36,7 @@ export function buildTrialEndingEmail({ barbershopName, lastFreeDay, daysLeft, a
     const points = [
         `Depois disso, o painel e a sua página de agendamento ficam bloqueados até você assinar.`,
         'Nada é cobrado automaticamente: o teste não pediu cartão e continua sem cobrança.',
-        `Para continuar, assine o plano de ${formatPrice(SUBSCRIPTION_PRICE)} por mês, no Pix ou no cartão, sem fidelidade.`,
+        `Para continuar, assine um plano: mensal (${formatPrice(PLANS.monthly.price)} por mês), semestral (${formatPrice(PLANS.semiannual.price)} a cada 6 meses) ou anual (${formatPrice(PLANS.yearly.price)} por ano), no Pix ou no cartão, sem fidelidade.`,
         `Se assinar antes, a primeira cobrança fica para ${lastDay}, e você não perde nenhum dia de teste.`
     ]
 

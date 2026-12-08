@@ -26,10 +26,12 @@ test('barbeiro sem assinatura vai para a assinatura, paga e o painel é liberado
 
     await page.getByLabel('CPF ou CNPJ do responsável').fill('52998224725')
     await expect(page.getByLabel('CPF ou CNPJ do responsável')).toHaveValue('529.982.247-25')
-    await page.getByRole('button', { name: 'Assinar por R$ 35,00/mês' }).click()
+    await expect(page.getByRole('radio', { name: /Semestral/ })).toBeChecked()
+    await page.getByRole('radio', { name: /Anual/ }).check()
+    await page.getByRole('button', { name: 'Assinar por R$ 315,00' }).click()
 
     await expect(page.getByRole('link', { name: 'Abrir pagamento' })).toHaveAttribute('href', 'https://sandbox.asaas.com/i/pay_1')
-    expect(checkouts).toEqual([{ cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' }])
+    expect(checkouts).toEqual([{ cpfCnpj: '52998224725', billingType: 'CREDIT_CARD', plan: 'yearly' }])
 
     paid = true
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 })

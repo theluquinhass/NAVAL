@@ -1,13 +1,16 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { getAppOrigin, getAsaasConfig } from '../config/billing.js'
-import { cancelSubscription, getBilling, getRefundEligibility, handleWebhookEvent, refundFirstPayment, startCheckout } from '../services/billingService.js'
-import { validateCheckoutPayload, validateWebhookEvent } from '../validation/billingValidation.js'
+import { cancelSubscription, changePlan, getBilling, getRefundEligibility, handleWebhookEvent, refundFirstPayment, startCheckout } from '../services/billingService.js'
+import { validateCheckoutPayload, validatePlanChangePayload, validateWebhookEvent } from '../validation/billingValidation.js'
 
 const ERRORS = {
     BARBERSHOP_NOT_FOUND: [404, 'Perfil da barbearia não encontrado.'],
     ALREADY_SUBSCRIBED: [409, 'Sua assinatura já está ativa.'],
     CHECKOUT_IN_PROGRESS: [409, 'Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.'],
     NOTHING_TO_CANCEL: [409, 'Não há assinatura ativa para cancelar.'],
+    PLAN_CHANGE_NOT_ALLOWED: [409, 'Só dá para trocar de plano com a assinatura ativa e em dia.'],
+    SAME_PLAN: [409, 'Você já está neste plano.'],
+    PLAN_CHANGE_FAILED: [502, 'O serviço de pagamento não confirmou a troca. Seu plano continua o mesmo; tente de novo em instantes.'],
     NOT_REFUNDABLE: [409, 'O prazo de 7 dias para desistir terminou ou este pagamento já foi devolvido.'],
     REFUND_FAILED: [502, 'O plano foi cancelado, mas o Asaas não conseguiu devolver o valor agora. Tente de novo em alguns minutos ou fale com o suporte: a devolução está garantida.'],
     BILLING_NOT_CONFIGURED: [503, 'A cobrança ainda não está configurada. Tente novamente mais tarde.'],
@@ -49,6 +52,16 @@ export async function postCheckoutController(req, res) {
 export async function postCancelController(req, res) {
     try {
         return res.status(200).json({ billing: await cancelSubscription(req.accessToken, req.user.id) })
+    } catch (error) {
+        return handleBillingError(error, res)
+    }
+}
+
+export async function postPlanController(req, res) {
+    const validation = validatePlanChangePayload(req.body)
+    if (validation.error) return res.status(400).json({ error: validation.error, code: 'VALIDATION_ERROR' })
+    try {
+        return res.status(200).json({ billing: await changePlan(req.accessToken, req.user.id, validation.plan) })
     } catch (error) {
         return handleBillingError(error, res)
     }
@@ -123,6 +136,7 @@ export default {
     getBillingController,
     postCheckoutController,
     postCancelController,
+    postPlanController,
     getRefundController,
     postRefundController,
     asaasWebhookController

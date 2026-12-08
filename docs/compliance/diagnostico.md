@@ -49,7 +49,7 @@ Como o NAVAL é operado por **pessoa física**, três pontos mudaram:
 | Servidor da aplicação | VPS no Brasil; nome do provedor a informar | Resposta do dono (04/12/2026); `docs/deploy.md`, seção 1 |
 | E-mail transacional | Resend (EUA) pela API: confirmação da assinatura e aviso de novo agendamento ao dono (este leva nome e telefone do cliente). Login: SMTP do Supabase ou próprio | `apps/backend/src/services/resendClient.js`, `docs/deploy.md` |
 | Pagamento | Asaas (empresa brasileira). NAVAL envia nome, CPF/CNPJ e e-mail; cartão digitado só no Asaas | `apps/backend/src/services/billingService.js`, `apps/frontend/src/components/billing/SubscribeForm.jsx` |
-| Plano | R$ 35,00/mês, cartão (recorrente) ou Pix (cobrança mensal), primeira cobrança no ato | `apps/backend/src/services/billingRules.js:4` |
+| Planos | Mensal R$ 35,00, semestral R$ 175,00 e anual R$ 315,00; cartão (recorrente) ou Pix (uma cobrança por renovação), primeira cobrança no ato; troca de plano vale da próxima cobrança (Termos 2026-12-08) | `apps/backend/src/services/billingRules.js` (`PLANS`) |
 | Inadimplência | 7 dias de tolerância após o fim do período pago; página pública não revela o motivo do bloqueio | `billingRules.js:5`, `apps/frontend/src/pages/Booking/index.jsx:266-269` |
 | Teste grátis | Só concessão manual do admin (`trial`) | `supabase/migrations/202612020001_billing_trial.sql` |
 | Cancelamento | Pelo painel, sem retenção; apaga a assinatura no Asaas; sem reembolso | `billingService.js` (`cancelSubscription`) |

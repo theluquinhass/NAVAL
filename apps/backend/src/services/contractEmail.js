@@ -1,13 +1,19 @@
 import { getAppOrigin } from '../config/billing.js'
 import { LEGAL_DOCUMENT_VERSIONS } from '../config/legal.js'
-import { GRACE_DAYS, SUBSCRIPTION_PRICE, firstPaymentRefund } from './billingRules.js'
+import { GRACE_DAYS, firstPaymentRefund, planOf } from './billingRules.js'
 import { getEmailConfig } from '../config/email.js'
 import { sendEmail } from './resendClient.js'
 
 // Immediate confirmation of the contract (Decreto 7.962/2013, art. 4º, III)
 // with the summary and the terms the owner can keep (art. 4º, IV).
 
-const PAYMENT_LABELS = { CREDIT_CARD: 'cartão de crédito (cobrado sozinho todo mês)', PIX: 'Pix (uma cobrança nova todo mês)' }
+const PAYMENT_LABELS = { CREDIT_CARD: 'cartão de crédito (cobrado sozinho a cada renovação)', PIX: 'Pix (uma cobrança nova a cada renovação)' }
+// Per plan: how the price reads and how often it renews.
+const PLAN_TERMS = {
+    1: { per: 'por mês', renews: 'todo mês' },
+    6: { per: 'a cada 6 meses', renews: 'a cada 6 meses' },
+    12: { per: 'por ano', renews: 'todo ano' }
+}
 const TIME_ZONE = 'America/Fortaleza'
 
 function formatDate(isoDate) {
@@ -31,13 +37,15 @@ function todayInFortaleza(now = new Date()) {
 /**
  * Pure: the confirmation e-mail. Lines are plain sentences so the same content
  * goes in the text and HTML versions.
- * @param {{ name?: string, contractedOn: string, billingType?: string|null, nextChargeOn?: string|null,
+ * @param {{ name?: string, contractedOn: string, billingType?: string|null, plan?: string|null, nextChargeOn?: string|null,
  *   withdrawalUntil?: string|null, appOrigin: string, versions?: { terms?: string|null, privacy?: string|null } }} data
  */
 export function buildContractConfirmationEmail(data) {
     const firstName = (data.name || '').trim().split(/\s+/)[0]
     const greeting = firstName ? `Olá, ${firstName}!` : 'Olá!'
-    const price = `${formatPrice(SUBSCRIPTION_PRICE)} por mês`
+    const plan = planOf(data.plan)
+    const terms = PLAN_TERMS[plan.months]
+    const price = `${formatPrice(plan.price)} ${terms.per}`
     const versions = data.versions ?? {}
     // A published version links to its frozen copy, so the owner can always
     // reread exactly what was accepted (Decreto 7.962/2013, art. 4º, IV).
@@ -46,15 +54,15 @@ export function buildContractConfirmationEmail(data) {
     const billingUrl = `${data.appOrigin}/dashboard/settings?tab=billing`
 
     const summary = [
-        ['Plano', `NAVAL, ${price}, sem taxa de adesão`],
+        ['Plano', `NAVAL ${plan.label}, ${price}, sem taxa de adesão`],
         ['Data da contratação', formatDate(data.contractedOn)],
         ['Forma de pagamento', PAYMENT_LABELS[data.billingType] ?? 'conforme escolhido no pagamento'],
-        ['Renovação', 'automática, todo mês, até você cancelar'],
+        ['Renovação', `automática, ${terms.renews}, até você cancelar`],
         ...(data.nextChargeOn ? [['Próxima cobrança', formatDate(data.nextChargeOn)]] : [])
     ]
 
     const rules = [
-        'Cancele quando quiser em Configurações → Assinatura, sem multa. O mês já pago não é devolvido, e o acesso continua até o fim dele.',
+        'Cancele quando quiser em Configurações → Assinatura, sem multa. O período já pago não é devolvido, e o acesso continua até o fim dele.',
         ...(data.withdrawalUntil
             ? [`Mudou de ideia? Até ${formatDate(data.withdrawalUntil)} você pode desistir e receber de volta o primeiro pagamento inteiro, pelo botão "Desistir e receber o reembolso" em Configurações → Assinatura.`]
             : []),
@@ -115,7 +123,7 @@ ${documents.map(([label, url, version]) => `<li><a href="${escapeHtml(url)}" sty
  * problem cannot undo or retry a payment that was already applied.
  * @returns {Promise<boolean>} whether the e-mail was sent
  */
-export async function sendContractConfirmation({ asaas, customerId, billingType, nextChargeOn, now = new Date() }) {
+export async function sendContractConfirmation({ asaas, customerId, billingType, plan, nextChargeOn, now = new Date() }) {
     try {
         const config = getEmailConfig()
         if (!config || !customerId) return false
@@ -131,6 +139,7 @@ export async function sendContractConfirmation({ asaas, customerId, billingType,
             name: customer.name,
             contractedOn: today,
             billingType,
+            plan,
             nextChargeOn,
             withdrawalUntil: withdrawal?.until ?? null,
             appOrigin: getAppOrigin(),

@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import LandingPage from './index.jsx'
 import { DEMO_TAKEN_SLOTS, FAQ_ITEMS } from './content.js'
-import { SUBSCRIPTION_PRICE_LABEL } from '../../utils/billing.js'
 
 function renderLanding() {
     return render(<MemoryRouter><LandingPage /></MemoryRouter>)
@@ -37,7 +36,7 @@ describe('LandingPage', () => {
         expect(screen.getByRole('link', { name: /Começar meus 30 dias grátis/ }).getAttribute('href')).toBe('/register')
         expect(screen.getAllByText('30 dias grátis, sem cartão').length).toBeGreaterThan(0)
         expect(screen.getByText('No fim do teste, nada é cobrado sozinho: você escolhe se assina.')).toBeTruthy()
-        expect(screen.getByText('Depois, R$ 35,00/mês')).toBeTruthy()
+        expect(screen.getByText('Depois, a partir de R$ 26,25/mês')).toBeTruthy()
         expect(screen.getByText('Como funciona o teste grátis?')).toBeTruthy()
         expect(screen.getByRole('link', { name: 'Testar grátis' }).getAttribute('href')).toBe('/register')
         expect(screen.getByRole('link', { name: /Começar meu teste grátis/ }).getAttribute('href')).toBe('/register')
@@ -109,10 +108,12 @@ describe('LandingPage', () => {
 
     it('shows the subscription price and every FAQ question', () => {
         renderLanding()
-        const [price] = SUBSCRIPTION_PRICE_LABEL.split('/')
         const plan = screen.getByRole('article', { name: 'Plano NAVAL' })
 
-        expect(plan.textContent).toContain(price.trim())
+        expect(plan.textContent).toContain('R$ 35,00/mês')
+        expect(plan.textContent).toContain('R$ 175,00/semestre')
+        expect(plan.textContent).toContain('R$ 315,00/ano')
+        expect(plan.textContent).toContain('R$ 26,25/mês')
         FAQ_ITEMS.forEach((item) => expect(screen.getByText(item.question)).toBeTruthy())
     })
 })

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import Dialog from '../../../components/ui/Dialog.jsx'
 import { getBarbershop, grantFreeDays, updateBillingStatus } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { formatDateOnly, formatTimestampDate, freeDaysBlockedReason, subscriptionOf } from '../../../utils/billing.js'
+import { formatDateOnly, formatTimestampDate, freeDaysBlockedReason, planOf, subscriptionOf } from '../../../utils/billing.js'
 import StatusBadge from '../StatusBadge.jsx'
 import { STATUS_LABEL } from '../adminStatus.js'
 import FreeDaysDialog from './FreeDaysDialog.jsx'
@@ -189,6 +189,7 @@ function BarbershopDetail({ id }) {
                                 <InfoRow label="Status">
                                     <StatusBadge status={sub.status} />
                                 </InfoRow>
+                                <InfoRow label="Plano">{sub.plan ? planOf(sub.plan).label : '—'}</InfoRow>
                                 <InfoRow label="Tipo">{sub.billing_type ?? '—'}</InfoRow>
                                 <InfoRow label={sub.status === 'trial' ? 'Fim do teste' : 'Fim do período'}>{formatDateOnly(sub.current_period_end)}</InfoRow>
                                 <InfoRow label="Cancelamento">{formatTimestampDate(sub.canceled_at)}</InfoRow>

@@ -1,20 +1,59 @@
 // Pure subscription rules (Asaas webhook -> billing_subscriptions row).
 // Access itself is decided in SQL by public.billing_has_access().
 
-export const SUBSCRIPTION_PRICE = 35
+// Plans offered to the owner. The price is what Asaas charges per cycle; each
+// paid charge extends access by `months`.
+export const PLANS = Object.freeze({
+    monthly: Object.freeze({ price: 35, cycle: 'MONTHLY', months: 1, label: 'Mensal' }),
+    semiannual: Object.freeze({ price: 175, cycle: 'SEMIANNUALLY', months: 6, label: 'Semestral' }),
+    yearly: Object.freeze({ price: 315, cycle: 'YEARLY', months: 12, label: 'Anual' })
+})
+export const PLAN_IDS = Object.freeze(Object.keys(PLANS))
+export const DEFAULT_PLAN = 'monthly'
 export const GRACE_DAYS = 7
 export const PAID_EVENTS = ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']
 export const OVERDUE_EVENT = 'PAYMENT_OVERDUE'
 const STORED_BILLING_TYPES = ['CREDIT_CARD', 'PIX']
 
-/** 'YYYY-MM-DD' + 1 month, clamped to the last day of the target month. */
-export function addOneMonth(isoDate) {
+/** The plan with this id; unknown or missing ids are the monthly plan. */
+export function planOf(planId) {
+    return PLANS[planId] ?? PLANS[DEFAULT_PLAN]
+}
+
+/** Plan id for an Asaas subscription cycle, or null when NAVAL has no such plan. */
+export function planIdForCycle(cycle) {
+    return PLAN_IDS.find((id) => PLANS[id].cycle === cycle) ?? null
+}
+
+/** 'YYYY-MM-DD' + n months, clamped to the last day of the target month. */
+export function addMonths(isoDate, months) {
     const [year, month, day] = isoDate.split('-').map(Number)
-    const targetYear = month === 12 ? year + 1 : year
-    const targetMonth = month === 12 ? 1 : month + 1
+    const monthIndex = month - 1 + months
+    const targetYear = year + Math.floor(monthIndex / 12)
+    const targetMonth = (monthIndex % 12) + 1
     const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate()
     const clampedDay = Math.min(day, lastDay)
     return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`
+}
+
+/** 'YYYY-MM-DD' + 1 month, clamped to the last day of the target month. */
+export function addOneMonth(isoDate) {
+    return addMonths(isoDate, 1)
+}
+
+/**
+ * Months a paid charge pays for. The charge value decides (a monthly charge
+ * confirmed after the owner switched to the yearly plan still pays one month);
+ * a value no plan has (e.g. a future price) falls back to the row's plan.
+ * @param {{ plan?: string|null }} row
+ * @param {number|null|undefined} value
+ */
+export function monthsPaidBy(row, value) {
+    const cents = Math.round(Number(value) * 100)
+    const byValue = Number.isFinite(cents) && cents > 0
+        ? PLAN_IDS.find((id) => PLANS[id].price * 100 === cents)
+        : null
+    return planOf(byValue ?? row.plan).months
 }
 
 function laterDate(a, b) {
@@ -25,8 +64,8 @@ function laterDate(a, b) {
 
 /**
  * Columns to update for a webhook event, or null when the event changes nothing.
- * @param {{ status: string, current_period_end: string|null, billing_type?: string|null }} row
- * @param {{ event: string, dueDate?: string|null, billingType?: string|null }} event
+ * @param {{ status: string, current_period_end: string|null, billing_type?: string|null, plan?: string|null }} row
+ * @param {{ event: string, dueDate?: string|null, billingType?: string|null, value?: number|null }} event
  */
 export function nextStateForEvent(row, event) {
     if (row.status === 'exempt') return null
@@ -34,7 +73,7 @@ export function nextStateForEvent(row, event) {
     if (PAID_EVENTS.includes(event.event) && event.dueDate) {
         return {
             status: row.status === 'canceled' ? 'canceled' : 'active',
-            current_period_end: laterDate(row.current_period_end, addOneMonth(event.dueDate)),
+            current_period_end: laterDate(row.current_period_end, addMonths(event.dueDate, monthsPaidBy(row, event.value))),
             billing_type: STORED_BILLING_TYPES.includes(event.billingType) ? event.billingType : row.billing_type ?? null
         }
     }
@@ -138,7 +177,9 @@ const PAID_PAYMENT_EVENTS = {
  * Webhook-shaped event for the newest paid payment that still extends the paid
  * period, or null. Lets the status check recover a webhook that never arrived;
  * payments already counted (period end >= due date + 1 month) are ignored so an
- * old paid month cannot turn a past_due subscription back into active.
+ * old paid month cannot turn a past_due subscription back into active. One
+ * month (the shortest plan) on purpose: with the row's plan, a monthly charge
+ * paid before a switch to the yearly plan would look unpaid for a year.
  * @param {{ current_period_end: string|null }} row
  * @param {string} subscriptionId
  * @param {Array<{ id: string, status: string, dueDate?: string, billingType?: string }>|null} payments
@@ -161,18 +202,14 @@ export function missedPaymentEvent(row, subscriptionId, payments) {
         paymentId: latest.id,
         subscriptionId,
         dueDate: latest.dueDate,
-        billingType: latest.billingType ?? null
+        billingType: latest.billingType ?? null,
+        value: typeof latest.value === 'number' ? latest.value : null
     }
 }
 
 // 96x96 "N" mark shown next to the item on the Asaas Checkout (required field).
 const CHECKOUT_ITEM_IMAGE = 'iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAt1BMVEX///8cGxo0LSBqVS+kgD7QoErgrE5HOyXBlUYjIByXdjsqJh6BZTUgHhu9kkViTy2QcTmffD1PQSfeqk2LbTdJPSYuKR9PQSiphECZeDt6YDMfHRujfz4/NSMmIh3Jm0jbqU1WRik4LyFoUy5ZSCqcejw6MSJfTCwsJx7Pn0pnUi6thkFQQijap0zGmUd4XzKIazdTRCmviEGbeTzUo0t3XjJMPieGaTZEOSUzLCAwKh+3jkNzWzH9+12RAAAAAXRSTlMAQObYZgAAAf1JREFUaN7t2mlTwjAQBmC2x7blEijgAVZBxBPxxPP//y4nKbSFQSYNeR3LuN/YMvvMpCUlm5RKy0FbR2lDbF99o2Gq/A+EyfLrCNP1VwXz9ZcFRP2sgKmfCqj6iYAGcPXnAhpA1pdC4QFsfaKdBizbcVkhXMe2NADPVym+CN/LCQTlPOVFlIM8QEVpbFZGqqIOBBr1md1AGcg9PvNRUgU8vfrMniKQ6/nJhq8GWLr1mS0lwNYHbCXA0QccJUDrGY3DVQL06zP/A8UEqnG2Vk8ye8lXGyaAZiv+fXrhItPudGXG2j8wNESHMt9OE+ERUa9v8B4ci3x0kiZOI2qZvMkDeWGQyQzpzCQwokhcOU8z4/Vzoj7QuSCiSxcIXIl3+jUQiN+4N0CAb4loOAECd+JGT4EA3xNRrw4EQi+dMSAA13vJjIEBeJrMGCBgMiaiByDAj2KQnoCA/GslZgwY8NyNZwwYwH2SMwYO4JF4WU6AgJxWX4AAN8SMEQGBcCa/ZhQYLC2r/JpxYEzdMPOxahoQL7PXjBC+mQSarXeZ/pilq9vPnkGgmlz4SpNfhu+BcvwNAL4IhC9j4QtxeCsB3gzBt3PgDSl8Sw3eFMS3NfGNWcK3lk3FDgDF38PBA8XfCdyB3Vj8hjV+yx1/aAB/7AF/cAN/9OQXDs9gjv98A5xzck4M7geMAAAAAElFTkSuQmCC'
 
-/**
- * Asaas Checkout that only registers the card: the recurring subscription it
- * creates charges for the first time on firstChargeOn (end of the paid period).
- * @param {{ barbershopId: string, firstChargeOn: string, returnUrl: string }} input
- */
 /**
  * Where Asaas sends the owner after a successful payment: the API route that
  * redirects to the dashboard. returnUrl is getCheckoutReturnUrl() (or null).
@@ -182,7 +219,13 @@ export function paymentSuccessUrl(returnUrl) {
     return returnUrl ? `${returnUrl}/paid` : null
 }
 
-export function buildReactivationCheckout({ barbershopId, firstChargeOn, returnUrl }) {
+/**
+ * Asaas Checkout that only registers the card: the recurring subscription it
+ * creates charges for the first time on firstChargeOn (end of the paid period).
+ * @param {{ barbershopId: string, firstChargeOn: string, returnUrl: string, plan?: string }} input
+ */
+export function buildReactivationCheckout({ barbershopId, firstChargeOn, returnUrl, plan = DEFAULT_PLAN }) {
+    const chosen = planOf(plan)
     return {
         billingTypes: ['CREDIT_CARD'],
         chargeTypes: ['RECURRENT'],
@@ -192,12 +235,12 @@ export function buildReactivationCheckout({ barbershopId, firstChargeOn, returnU
         callback: { successUrl: paymentSuccessUrl(returnUrl), cancelUrl: returnUrl },
         items: [{
             name: 'Assinatura NAVAL',
-            description: 'Plano mensal',
+            description: `Plano ${chosen.label.toLowerCase()}`,
             quantity: 1,
-            value: SUBSCRIPTION_PRICE,
+            value: chosen.price,
             imageBase64: CHECKOUT_ITEM_IMAGE
         }],
-        subscription: { cycle: 'MONTHLY', nextDueDate: firstChargeOn }
+        subscription: { cycle: chosen.cycle, nextDueDate: firstChargeOn }
     }
 }
 
@@ -205,11 +248,13 @@ export function buildReactivationCheckout({ barbershopId, firstChargeOn, returnU
  * Columns that attach a subscription created by the reactivation checkout to
  * its barbershop. Access keeps running until current_period_end, which the
  * first paid charge extends.
- * @param {{ id: string, customer: string, billingType?: string }} subscription
+ * @param {{ id: string, customer: string, billingType?: string, cycle?: string }} subscription
  */
 export function checkoutLinkPatch(subscription) {
+    const plan = planIdForCycle(subscription.cycle)
     return {
         status: 'active',
+        ...(plan ? { plan } : {}),
         asaas_subscription_id: subscription.id,
         asaas_customer_id: subscription.customer,
         billing_type: STORED_BILLING_TYPES.includes(subscription.billingType) ? subscription.billingType : 'CREDIT_CARD',

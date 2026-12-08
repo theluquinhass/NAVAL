@@ -8,7 +8,7 @@ import { adminFreeDaysPlan, adminStatusPatch } from './billingRules.js'
 // (status, free days) and their audit rows in billing_events; all
 // Asaas-driven writes stay in billingStore.js.
 const BARBERSHOP_COLS = 'id, name, slug, created_at, user_id'
-const SUBSCRIPTION_COLS = 'status, billing_type, current_period_end, canceled_at, asaas_subscription_id, asaas_customer_id'
+const SUBSCRIPTION_COLS = 'status, plan, billing_type, current_period_end, canceled_at, asaas_subscription_id, asaas_customer_id'
 
 export async function listBarbershops() {
     const { data, error } = await getAdminClient()

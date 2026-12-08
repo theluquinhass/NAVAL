@@ -2,17 +2,41 @@ import { useState } from 'react'
 import Icon from '../ui/Icon.jsx'
 import { startCheckout } from '../../services/billingApi.js'
 import { getErrorMessage } from '../../utils/dashboard.js'
-import { CHECKOUT_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, documentDigits, formatCpfCnpj, isPlausibleDocument } from '../../utils/billing.js'
+import { CHECKOUT_ERROR_MESSAGES, PLANS, SUGGESTED_PLAN, documentDigits, formatBrl, formatCpfCnpj, isPlausibleDocument, planMonthlyLabel, planOf, planPriceLabel, planSavings } from '../../utils/billing.js'
 import './billing.css'
 
 const METHODS = [
-    { value: 'CREDIT_CARD', label: 'Cartão de crédito', hint: 'Cobrado sozinho todo mês. Recomendado.' },
-    { value: 'PIX', label: 'Pix', hint: 'Todo mês chega uma cobrança com QR Code para você pagar.' }
+    { value: 'CREDIT_CARD', label: 'Cartão de crédito', hint: 'Cobrado sozinho a cada renovação. Recomendado.' },
+    { value: 'PIX', label: 'Pix', hint: 'A cada renovação chega uma cobrança com QR Code para você pagar.' }
 ]
 
+function PlanOption({ plan, checked, onSelect }) {
+    const savings = planSavings(plan.id)
+    return (
+        <label className="subscribe-plan">
+            <input type="radio" name="billing-plan" value={plan.id} checked={checked} onChange={() => onSelect(plan.id)} />
+            <span className="subscribe-plan__body">
+                <span className="subscribe-plan__name">
+                    <strong>{plan.label}</strong>
+                    {plan.highlight && <span className="ui-badge ui-badge--brand">{plan.highlight}</span>}
+                </span>
+                <span className="subscribe-plan__price">{planPriceLabel(plan.id)}</span>
+                <small>
+                    {plan.months === 1
+                        ? 'Renova todo mês.'
+                        : `${planMonthlyLabel(plan.id)} · ${plan.deal}: economize ${formatBrl(savings)}.`}
+                </small>
+            </span>
+        </label>
+    )
+}
+
 // Starts (or restarts) the subscription checkout. Card data is typed on the
-// Asaas page; NAVAL only sends the CPF/CNPJ and the chosen method.
-export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por ${SUBSCRIPTION_PRICE_LABEL}` }) {
+// Asaas page; NAVAL only sends the CPF/CNPJ, the plan and the chosen method.
+// submitVerb: 'Assinar' or 'Reativar'; the button adds the chosen price.
+export default function SubscribeForm({ onCheckout, submitVerb = 'Assinar' }) {
+    const [plan, setPlan] = useState(SUGGESTED_PLAN)
+    const chosen = planOf(plan)
     const [document, setDocument] = useState('')
     const [billingType, setBillingType] = useState('CREDIT_CARD')
     const [submitting, setSubmitting] = useState(false)
@@ -30,8 +54,8 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
         setSubmitting(true)
         setError('')
         try {
-            const result = await startCheckout({ cpfCnpj: documentDigits(document), billingType })
-            onCheckout(result)
+            const result = await startCheckout({ cpfCnpj: documentDigits(document), billingType, plan })
+            onCheckout({ ...result, plan })
         } catch (requestError) {
             setError(getErrorMessage(requestError, 'Não foi possível iniciar a assinatura.', CHECKOUT_ERROR_MESSAGES))
         } finally {
@@ -41,6 +65,13 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
 
     return (
         <form className="subscribe-form" onSubmit={handleSubmit} noValidate>
+            <fieldset className="subscribe-form__plans">
+                <legend>Plano</legend>
+                {PLANS.map((option) => (
+                    <PlanOption key={option.id} plan={option} checked={plan === option.id} onSelect={setPlan} />
+                ))}
+            </fieldset>
+
             <div className="subscribe-form__field">
                 <label htmlFor="subscribe-document">CPF ou CNPJ do responsável</label>
                 <input
@@ -79,9 +110,10 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
             <section className="subscribe-summary" aria-labelledby="subscribe-summary-title">
                 <h2 id="subscribe-summary-title">Antes de assinar</h2>
                 <ul>
-                    <li><strong>{SUBSCRIPTION_PRICE_LABEL}</strong>, sem taxa de adesão.</li>
-                    <li><strong>Renova sozinho todo mês</strong> até você cancelar.</li>
-                    <li>Cancele quando quiser em Configurações → Assinatura, sem multa. <strong>O mês já pago não é devolvido</strong>, mas o acesso continua até o fim dele.</li>
+                    <li>Plano {chosen.label.toLowerCase()}: <strong>{planPriceLabel(plan)}</strong>, sem taxa de adesão.</li>
+                    <li><strong>Renova sozinho {chosen.renews}</strong> até você cancelar.</li>
+                    <li>Cancele quando quiser em Configurações → Assinatura, sem multa. <strong>O {chosen.period} já pago não é devolvido</strong>, mas o acesso continua até o fim dele.</li>
+                    <li>Dá para trocar de plano depois, em Configurações → Assinatura. A troca vale a partir da próxima cobrança.</li>
                     <li>Mudou de ideia? Em até <strong>7 dias</strong> da contratação devolvemos o primeiro pagamento inteiro.</li>
                     <li>Com pagamento atrasado, depois de <strong>7 dias de tolerância</strong> o painel e a página de agendamento ficam bloqueados.</li>
                 </ul>
@@ -91,7 +123,7 @@ export default function SubscribeForm({ onCheckout, submitLabel = `Assinar por $
             {error && <p className="ui-alert" id="subscribe-error" role="alert"><Icon name="alert" />{error}</p>}
 
             <button className="ui-button ui-button--primary ui-button--block" type="submit" disabled={submitting}>
-                {submitting ? 'Gerando cobrança...' : submitLabel}
+                {submitting ? 'Gerando cobrança...' : `${submitVerb} por ${formatBrl(chosen.price)}`}
             </button>
             <p className="subscribe-form__secure">O pagamento é feito no ambiente seguro do Asaas. O NAVAL não vê os dados do seu cartão.</p>
         </form>

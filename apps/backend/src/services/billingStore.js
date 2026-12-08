@@ -4,7 +4,7 @@ import { getAdminClient } from '../config/supabaseAdmin.js'
 // billing tables only; tenant data is always read with the user's JWT.
 const SUBSCRIPTIONS = 'billing_subscriptions'
 const EVENTS = 'billing_events'
-const ROW_COLUMNS = 'barbershop_id, status, asaas_customer_id, asaas_subscription_id, billing_type, current_period_end, canceled_at'
+const ROW_COLUMNS = 'barbershop_id, status, asaas_customer_id, asaas_subscription_id, billing_type, current_period_end, canceled_at, plan'
 
 export async function findSubscriptionByAsaasId(asaasSubscriptionId) {
     const { data, error } = await getAdminClient()

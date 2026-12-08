@@ -29,12 +29,16 @@ O NAVAL é uma ferramenta. Quem presta o serviço de barbearia, combina preços 
 
 ## 4. Plano, preço e pagamento
 
-- O NAVAL tem um plano único de **{{plano.preco}}**, sem taxa de adesão.
+- O NAVAL tem três planos, com o mesmo acesso a tudo e sem taxa de adesão:
+  - **Mensal:** {{plano.mensal}}, renovado todo mês;
+  - **Semestral:** {{plano.semestral}}, renovado a cada 6 meses;
+  - **Anual:** {{plano.anual}}, renovado todo ano.
 - O pagamento é feito por cartão de crédito ou Pix, pelo Asaas, empresa brasileira que processa os pagamentos. O NAVAL não vê nem guarda os dados do seu cartão.
 - Para emitir a cobrança, pedimos o CPF ou CNPJ do responsável, que é enviado ao Asaas.
-- A primeira cobrança acontece no dia da assinatura e libera o painel assim que o pagamento é confirmado. Cada pagamento dá direito a um mês de uso.
+- A primeira cobrança acontece no dia da assinatura e libera o painel assim que o pagamento é confirmado. Cada pagamento dá direito ao período do plano escolhido: 1 mês no mensal, 6 meses no semestral e 12 meses no anual.
+- Você pode trocar de plano pelo painel, em Configurações → Assinatura, enquanto a assinatura estiver ativa e em dia. A troca vale **a partir da próxima cobrança**: o período já pago continua igual, e nada é cobrado nem devolvido na hora da troca.
 
-> **Destaque: renovação automática.** O plano é mensal e se renova sozinho até você cancelar. No cartão, a cobrança é feita todo mês no mesmo cartão. No Pix, todo mês você recebe uma nova cobrança para pagar.
+> **Destaque: renovação automática.** O plano se renova sozinho no fim de cada período (todo mês, a cada 6 meses ou todo ano, conforme o plano) até você cancelar. No cartão, a cobrança é feita no mesmo cartão a cada renovação. No Pix, a cada renovação você recebe uma nova cobrança para pagar.
 
 ## 5. Teste grátis
 
@@ -65,7 +69,7 @@ A contratação é feita pela internet. Por isso você pode desistir em até **7
 - Não há fidelidade nem multa.
 - Depois de cancelar, nenhuma cobrança nova é feita.
 
-> **Destaque:** fora do prazo de arrependimento (item 7), o valor do mês já pago não é devolvido, nem em parte. Em troca, o acesso continua liberado até o fim do período pago.
+> **Destaque:** fora do prazo de arrependimento (item 7), o valor do período já pago (o mês, o semestre ou o ano, conforme o plano) não é devolvido, nem em parte. Em troca, o acesso continua liberado até o fim do período pago.
 
 ## 9. Atraso no pagamento e suspensão
 

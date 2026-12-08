@@ -468,7 +468,16 @@ markers as (
         (select count(*) from functions_
           where proname = 'billing_create_pending_subscription'
             and def ilike '%v_trial_days%') = 1
-            as m202612080001
+            as m202612080001,
+
+        -- 202612080002_billing_plans.sql
+        (select count(*) from columns_
+          where table_name = 'billing_subscriptions'
+            and column_name = 'plan') = 1
+        and (select count(*) from constraints_
+              where tbl = 'billing_subscriptions'
+                and conname = 'billing_subscriptions_plan_check') = 1
+            as m202612080002
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -509,7 +518,8 @@ expected(version, file_name, applied) as (
         ('202612040005', '202612040005_fix_expense_guard_privilege.sql', (select m202612040005 from markers)),
         ('202612050001', '202612050001_public_booking_guardrails.sql', (select m202612050001 from markers)),
         ('202612050002', '202612050002_fix_sale_refund_and_account_delete.sql', (select m202612050002 from markers)),
-        ('202612080001', '202612080001_signup_free_trial.sql', (select m202612080001 from markers))
+        ('202612080001', '202612080001_signup_free_trial.sql', (select m202612080001 from markers)),
+        ('202612080002', '202612080002_billing_plans.sql', (select m202612080002 from markers))
     ) as v(version, file_name, applied)
 )
 select

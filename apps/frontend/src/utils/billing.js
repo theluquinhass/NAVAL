@@ -2,7 +2,56 @@ import { fortalezaToday } from './dashboard.js'
 
 // Display rules for the NAVAL subscription. Access is decided by the API.
 
-export const SUBSCRIPTION_PRICE_LABEL = 'R$ 35,00/mês'
+// Same prices and cycles as the API (billingRules.PLANS); the API charges.
+export const PLANS = [
+    { id: 'monthly', label: 'Mensal', price: '35.00', months: 1, period: 'mês', renews: 'todo mês' },
+    { id: 'semiannual', label: 'Semestral', price: '175.00', months: 6, period: 'semestre', renews: 'a cada 6 meses', highlight: 'Mais escolhido', deal: 'Pague 5, leve 6' },
+    { id: 'yearly', label: 'Anual', price: '315.00', months: 12, period: 'ano', renews: 'todo ano', deal: 'Pague 9, leve 12' }
+]
+export const DEFAULT_PLAN = 'monthly'
+// Pre-selected on the subscribe form.
+export const SUGGESTED_PLAN = 'semiannual'
+
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+/** 12.5 or '12.50' -> 'R$ 12,50' (with a regular space). */
+export function formatBrl(value) {
+    return brl.format(Number(value)).replace(/\s/g, ' ')
+}
+
+/** The plan with this id; unknown or missing ids are the monthly plan. */
+export function planOf(planId) {
+    return PLANS.find((plan) => plan.id === planId) ?? PLANS[0]
+}
+
+/** 'R$ 175,00/semestre' */
+export function planPriceLabel(planId) {
+    const plan = planOf(planId)
+    return `${formatBrl(plan.price)}/${plan.period}`
+}
+
+/** Price per month, rounded to cents: 'R$ 29,17/mês'. */
+export function planMonthlyLabel(planId) {
+    const plan = planOf(planId)
+    return `${formatBrl(Math.round((Number(plan.price) * 100) / plan.months) / 100)}/mês`
+}
+
+/** How much the plan saves over paying monthly for the same period, in reais (0 for monthly). */
+export function planSavings(planId) {
+    const plan = planOf(planId)
+    return (Number(PLANS[0].price) * 100 * plan.months - Number(plan.price) * 100) / 100
+}
+
+/** Text used in the Terms: 'R$ 175,00 a cada 6 meses (R$ 29,17 por mês)'. */
+export function planTermsLabel(planId) {
+    const plan = planOf(planId)
+    if (plan.months === 1) return `${formatBrl(plan.price)} por mês`
+    const perMonth = planMonthlyLabel(planId).replace('/mês', ' por mês')
+    const every = plan.months === 12 ? 'por ano' : plan.renews
+    return `${formatBrl(plan.price)} ${every} (${perMonth})`
+}
+
+/** Cheapest price per month among the plans: 'R$ 26,25/mês'. */
+export const LOWEST_MONTHLY_LABEL = planMonthlyLabel('yearly')
 
 // Every new barbershop starts on this free trial (migration 202612080001).
 export const SIGNUP_TRIAL_DAYS = 30
@@ -23,6 +72,11 @@ export const CHECKOUT_ERROR_MESSAGES = {
 export const CANCEL_ERROR_MESSAGES = {
     409: 'Não há assinatura ativa para cancelar.',
     502: PAYMENT_SERVICE_DOWN,
+    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
+}
+
+export const PLAN_CHANGE_ERROR_MESSAGES = {
+    502: 'O serviço de pagamento não confirmou a troca. Seu plano continua o mesmo; tente de novo em instantes.',
     503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
 }
 
@@ -99,7 +153,7 @@ export function formatTimestampDate(value) {
 /** @returns {{ label: string, tone: 'success'|'warning'|'danger'|'neutral'|'brand', detail: string }} */
 export function billingSummary(billing) {
     const status = billing?.status
-    if (status === 'exempt') return { label: 'Isenta', tone: 'success', detail: 'Sua conta não paga mensalidade.' }
+    if (status === 'exempt') return { label: 'Isenta', tone: 'success', detail: 'Sua conta não paga assinatura.' }
     if (status === 'active') {
         return { label: 'Ativa', tone: 'success', detail: `Próxima cobrança em ${formatDateOnly(billing.currentPeriodEnd)}.` }
     }
@@ -111,7 +165,7 @@ export function billingSummary(billing) {
         }
     }
     if (status === 'past_due') {
-        return { label: 'Bloqueada', tone: 'danger', detail: 'A mensalidade não foi paga e o painel foi bloqueado.' }
+        return { label: 'Bloqueada', tone: 'danger', detail: 'O pagamento da assinatura não foi feito e o painel foi bloqueado.' }
     }
     if (status === 'trial' && !billing.hasAccess) {
         return { label: 'Teste encerrado', tone: 'danger', detail: 'O teste grátis terminou. Assine para continuar usando o NAVAL.' }
@@ -135,7 +189,7 @@ export function billingSummary(billing) {
             ? { label: 'Cancelada', tone: 'neutral', detail: `Você não será mais cobrado. O acesso termina em ${formatDateOnly(billing.currentPeriodEnd)}.` }
             : { label: 'Cancelada', tone: 'danger', detail: 'O plano foi cancelado e o acesso terminou.' }
     }
-    return { label: 'Aguardando pagamento', tone: 'warning', detail: 'Pague a primeira mensalidade para liberar o painel.' }
+    return { label: 'Aguardando pagamento', tone: 'warning', detail: 'Pague a primeira cobrança para liberar o painel.' }
 }
 
 export function canCancel(billing) {

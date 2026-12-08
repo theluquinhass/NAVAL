@@ -49,12 +49,12 @@ test('resume o contrato: preço, data, forma de pagamento, renovação e próxim
 
     assert.equal(subject, 'Confirmação da sua assinatura do NAVAL')
     assert.match(text, /^Olá, José!/)
-    assert.match(text, /Plano: NAVAL, R\$ 35,00 por mês, sem taxa de adesão/)
+    assert.match(text, /Plano: NAVAL Mensal, R\$ 35,00 por mês, sem taxa de adesão/)
     assert.match(text, /Data da contratação: 04\/12\/2026/)
     assert.match(text, /Forma de pagamento: cartão de crédito/)
     assert.match(text, /Renovação: automática, todo mês, até você cancelar/)
     assert.match(text, /Próxima cobrança: 04\/01\/2027/)
-    assert.match(text, /O mês já pago não é devolvido/)
+    assert.match(text, /O período já pago não é devolvido/)
     assert.match(text, /7 dias de tolerância/)
 })
 
@@ -121,4 +121,16 @@ test('sem RESEND_API_KEY não envia nem consulta o Asaas', async () => {
     assert.equal(await contractEmail.sendContractConfirmation({ asaas, customerId: 'cus_1' }), false)
     assert.equal(asked, false)
     assert.equal(sent.length, 0)
+})
+
+test('plano anual: preço por ano e renovação todo ano', () => {
+    const { text } = contractEmail.buildContractConfirmationEmail({ ...BASE, plan: 'yearly' })
+    assert.match(text, /Plano: NAVAL Anual, R\$ 315,00 por ano, sem taxa de adesão/)
+    assert.match(text, /Renovação: automática, todo ano, até você cancelar/)
+})
+
+test('plano semestral: preço a cada 6 meses', () => {
+    const { text } = contractEmail.buildContractConfirmationEmail({ ...BASE, plan: 'semiannual' })
+    assert.match(text, /Plano: NAVAL Semestral, R\$ 175,00 a cada 6 meses/)
+    assert.match(text, /Renovação: automática, a cada 6 meses/)
 })

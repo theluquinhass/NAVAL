@@ -47,7 +47,8 @@ describe('LegalPage', () => {
         expect((await screen.findByRole('note')).textContent).toContain('Minuta em revisão')
         expect(screen.getAllByText(/123\.801\.404-64/).length).toBeGreaterThan(0)
         expect(screen.queryByText(/\[PREENCHER: CPF/)).toBeNull()
-        expect(screen.getByText(/R\$ 35,00\/mês/)).toBeTruthy()
+        expect(screen.getByText(/R\$ 35,00 por mês/)).toBeTruthy()
+        expect(screen.getByText(/R\$ 315,00 por ano \(R\$ 26,25 por mês\)/)).toBeTruthy()
     })
 
     it('mostra a versão em vigor quando o documento é publicado', async () => {

@@ -6,13 +6,14 @@ import { useSetBilling } from '../../../hooks/useProfile.js'
 import { useToast } from '../../../components/ui/feedbackContext.js'
 import { cancelSubscription, getBilling, getRefundEligibility, requestRefund } from '../../../services/billingApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
-import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, REFUND_ERROR_MESSAGES, SUBSCRIPTION_PRICE_LABEL, billingSummary, canCancel, formatDateOnly, safePaymentUrl } from '../../../utils/billing.js'
+import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, REFUND_ERROR_MESSAGES, billingSummary, canCancel, formatBrl, formatDateOnly, planOf, planPriceLabel, safePaymentUrl } from '../../../utils/billing.js'
 import Feedback from './SettingsFeedback.jsx'
+import PlanChangeDialog from './PlanChangeDialog.jsx'
 
 function CancelDialog({ details, canceling, onConfirm, onClose }) {
     const consequence = details.status === 'active'
         ? `O painel e sua página de agendamento continuam funcionando até ${formatDateOnly(details.currentPeriodEnd)}. Depois disso, ficam bloqueados.`
-        : 'Como a mensalidade está em atraso, o painel e sua página de agendamento serão bloqueados agora.'
+        : 'Como o pagamento está em atraso, o painel e sua página de agendamento serão bloqueados agora.'
     return (
         <Dialog title="Cancelar plano?" titleId="billing-cancel-title" onClose={onClose}>
             <p>Você não será mais cobrado. {consequence}</p>
@@ -54,6 +55,7 @@ export default function BillingPanel({ activeTab }) {
     const [loadError, setLoadError] = useState('')
     const [reloadKey, setReloadKey] = useState(0)
     const [confirming, setConfirming] = useState(false)
+    const [changingPlan, setChangingPlan] = useState(false)
     const [canceling, setCanceling] = useState(false)
     const [feedback, setFeedback] = useState(null)
     const [refund, setRefund] = useState(null)
@@ -159,10 +161,19 @@ export default function BillingPanel({ activeTab }) {
         }
     }
 
+    function handlePlanChanged(updated, plan) {
+        applyBilling(updated)
+        setChangingPlan(false)
+        setFeedback({
+            type: 'success',
+            text: `Plano trocado para o ${plan.label.toLowerCase()}. A próxima cobrança${updated.currentPeriodEnd ? `, em ${formatDateOnly(updated.currentPeriodEnd)},` : ''} será de ${formatBrl(plan.price)}.`
+        })
+    }
+
     function handleResubscribe(result) {
         if (result.firstChargeOn) {
             focusTarget.current = 'card'
-            setCardCheckout({ url: safePaymentUrl(result.checkoutUrl), firstChargeOn: result.firstChargeOn })
+            setCardCheckout({ url: safePaymentUrl(result.checkoutUrl), firstChargeOn: result.firstChargeOn, plan: result.plan })
             return
         }
         const checkoutUrl = safePaymentUrl(result.checkoutUrl)
@@ -184,6 +195,8 @@ export default function BillingPanel({ activeTab }) {
     }
 
     const summary = details ? billingSummary(details) : null
+    // The API also requires a running Asaas subscription and refuses otherwise.
+    const canChangePlan = details?.status === 'active'
     const openInvoice = paymentUrl ?? safePaymentUrl(details?.invoiceUrl)
 
     return (
@@ -207,7 +220,7 @@ export default function BillingPanel({ activeTab }) {
                 <div className="billing-panel">
                     <div className="billing-summary">
                         <div className="billing-summary__plan">
-                            <strong>Plano NAVAL · {SUBSCRIPTION_PRICE_LABEL}</strong>
+                            <strong>Plano {planOf(details.plan).label} · {planPriceLabel(details.plan)}</strong>
                             <span className={`ui-badge${summary.tone === 'neutral' ? '' : ` ui-badge--${summary.tone}`}`}>{summary.label}</span>
                         </div>
                         <p className="billing-summary__detail">{summary.detail}</p>
@@ -218,12 +231,15 @@ export default function BillingPanel({ activeTab }) {
                         )}
                     </div>
 
-                    {(openInvoice || canCancel(details)) && (
+                    {(openInvoice || canCancel(details) || canChangePlan) && (
                         <div className="dashboard-management__actions billing-panel__actions">
                             {openInvoice && (
                                 <a className="ui-button ui-button--primary" href={openInvoice} target="_blank" rel="noopener noreferrer">
-                                    Pagar mensalidade em aberto<Icon name="external" />
+                                    Pagar cobrança em aberto<Icon name="external" />
                                 </a>
+                            )}
+                            {canChangePlan && (
+                                <button className="ui-button ui-button--secondary" type="button" onClick={() => setChangingPlan(true)}>Trocar plano</button>
                             )}
                             {canCancel(details) && (
                                 <button className="dashboard-management__danger" type="button" onClick={() => setConfirming(true)}>Cancelar plano</button>
@@ -246,7 +262,7 @@ export default function BillingPanel({ activeTab }) {
                     {cardCheckout && (
                         <div className="billing-waiting">
                             <h3 className="billing-waiting__title" ref={cardTitleRef} tabIndex={-1}>Último passo: cadastrar o cartão</h3>
-                            <p>Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de R$ 35,00 será em {formatDateOnly(cardCheckout.firstChargeOn)}.</p>
+                            <p>Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de {formatBrl(planOf(cardCheckout.plan).price)} será em {formatDateOnly(cardCheckout.firstChargeOn)}.</p>
                             <div className="billing-waiting__actions">
                                 {cardCheckout.url && (
                                     <a className="ui-button ui-button--primary" href={cardCheckout.url} target="_blank" rel="noopener noreferrer">
@@ -270,7 +286,7 @@ export default function BillingPanel({ activeTab }) {
                             )}
                             <SubscribeForm
                                 onCheckout={handleResubscribe}
-                                submitLabel={`${onTrial ? 'Assinar' : 'Reativar'} por ${SUBSCRIPTION_PRICE_LABEL}`}
+                                submitVerb={onTrial ? 'Assinar' : 'Reativar'}
                             />
                         </div>
                     )}
@@ -279,6 +295,10 @@ export default function BillingPanel({ activeTab }) {
 
             {confirming && details && (
                 <CancelDialog details={details} canceling={canceling} onConfirm={handleCancel} onClose={() => setConfirming(false)} />
+            )}
+
+            {changingPlan && details && (
+                <PlanChangeDialog details={details} onChanged={handlePlanChanged} onClose={() => setChangingPlan(false)} />
             )}
 
             {confirmingRefund && refund && (

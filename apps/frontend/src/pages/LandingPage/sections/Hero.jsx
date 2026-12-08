@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom'
 import Icon from '../../../components/ui/Icon.jsx'
-import { SIGNUP_TRIAL_LABEL, SUBSCRIPTION_PRICE_LABEL } from '../../../utils/billing.js'
+import { LOWEST_MONTHLY_LABEL, SIGNUP_TRIAL_LABEL } from '../../../utils/billing.js'
 import BookingDemo from './BookingDemo.jsx'
 
-const ASSURANCES = [SIGNUP_TRIAL_LABEL, `Depois, ${SUBSCRIPTION_PRICE_LABEL}`, 'Sem fidelidade', 'PIX ou cartão']
+const ASSURANCES = [SIGNUP_TRIAL_LABEL, `Depois, a partir de ${LOWEST_MONTHLY_LABEL}`, 'Sem fidelidade', 'PIX ou cartão']
 
 export default function Hero() {
     return (

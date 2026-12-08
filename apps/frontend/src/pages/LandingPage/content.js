@@ -76,7 +76,7 @@ export const FAQ_ITEMS = [
     },
     {
         question: 'Quanto custa e como eu pago?',
-        answer: 'Um plano único de R$ 35,00 por mês, com pagamento por PIX ou cartão de crédito, depois dos 30 dias grátis. Não tem fidelidade: você cancela quando quiser pelo painel.'
+        answer: 'Depois dos 30 dias grátis, você escolhe como pagar: R$ 35 por mês, R$ 175 por semestre ou R$ 315 por ano, por PIX ou cartão de crédito. Tudo incluído em qualquer plano. Não tem fidelidade: você cancela quando quiser pelo painel.'
     },
     {
         question: 'Como funciona o teste grátis?',
