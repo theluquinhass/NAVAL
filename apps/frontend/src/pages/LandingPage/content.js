@@ -51,7 +51,7 @@ export const FEATURE_GROUPS = [
 ]
 
 export const STEPS = [
-    { title: 'Crie sua conta', text: 'Informe o nome da barbearia e o seu telefone. Leva poucos minutos.' },
+    { title: 'Crie sua conta grátis', text: 'Informe o nome da barbearia e o seu telefone. Leva poucos minutos, e os primeiros 30 dias são grátis, sem cartão.' },
     { title: 'Cadastre serviços e horários', text: 'Corte, barba, preços, duração e os dias em que você atende.' },
     { title: 'Compartilhe seu link', text: 'Mande no WhatsApp, coloque na bio e deixe os clientes agendarem sozinhos.' }
 ]
@@ -76,7 +76,11 @@ export const FAQ_ITEMS = [
     },
     {
         question: 'Quanto custa e como eu pago?',
-        answer: 'Um plano único, cobrado por mês, com pagamento por PIX ou cartão de crédito. Não tem fidelidade: você cancela quando quiser pelo painel.'
+        answer: 'Um plano único de R$ 35,00 por mês, com pagamento por PIX ou cartão de crédito, depois dos 30 dias grátis. Não tem fidelidade: você cancela quando quiser pelo painel.'
+    },
+    {
+        question: 'Como funciona o teste grátis?',
+        answer: 'Toda barbearia nova usa o NAVAL completo por 30 dias, sem cadastrar cartão. Avisamos por e-mail nos 3 últimos dias. Quando o teste acaba, nada é cobrado sozinho: para continuar, você mesmo assina. Se assinar antes, a primeira cobrança fica para o último dia do teste.'
     },
     {
         question: 'Consigo usar tudo pelo celular?',

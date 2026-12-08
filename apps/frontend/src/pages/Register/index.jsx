@@ -54,7 +54,7 @@ export default function Register() {
                 </div>
 
                 <h1>Crie sua conta</h1>
-                <p className="auth-card__subtitle">Comece a organizar a agenda da sua barbearia em poucos minutos.</p>
+                <p className="auth-card__subtitle">Comece a organizar a agenda da sua barbearia em poucos minutos. Os primeiros 30 dias são grátis, sem cartão.</p>
 
                 <form className="auth-form" onSubmit={handleSubmit}>
                     {error && <p id="register-error" className="auth-feedback auth-feedback--error" role="alert">{error}</p>}

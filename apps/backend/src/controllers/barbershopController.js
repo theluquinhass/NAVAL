@@ -1,4 +1,5 @@
 import { createUserClient } from '../config/supabase.js'
+import { clearBillingAccessCache } from '../services/billingAccessService.js'
 import createProfileService, { updateProfileForUser } from '../services/barbershopService.js'
 import { validateProfilePayload, validateProfileUpdatePayload } from '../validation/profileValidation.js'
 
@@ -20,6 +21,8 @@ export async function createProfile(req, res) {
         }
 
         const data = await createProfileService(payload, req.accessToken)
+        // The new barbershop starts on a free trial: drop a cached "no barbershop yet".
+        clearBillingAccessCache(req.user.id)
         return res.status(201).json({
             profile: data
         })

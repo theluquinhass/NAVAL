@@ -2,6 +2,7 @@ import app from './app.js'
 import { missingBillingConfig } from './config/billing.js'
 import { pruneAccessLogs } from './middlewares/accessLog.js'
 import { getEmailConfig } from './config/email.js'
+import { sendTrialEndingReminders } from './services/trialReminder.js'
 
 const port = Number(process.env.PORT) || 3000
 const SHUTDOWN_TIMEOUT_MS = 8_000
@@ -25,6 +26,18 @@ if (accessLogDir) {
     setInterval(prune, DAY_MS).unref()
 } else if (process.env.NODE_ENV === 'production') {
     console.warn('[startup] ACCESS_LOG_DIR vazio: registros de acesso (Marco Civil, art. 15) não estão sendo guardados')
+}
+
+// E-mails owners whose free trial ends in the next days (once per trial).
+// Hourly, so a restart or a failed send is retried the same day.
+const HOUR_MS = 60 * 60 * 1000
+if (getEmailConfig()) {
+    const remindTrials = () => sendTrialEndingReminders()
+        .then(({ sent, failed }) => {
+            if (sent || failed) console.log(`[trial-reminder] ${sent} enviado(s), ${failed} com falha`)
+        })
+    remindTrials()
+    setInterval(remindTrials, HOUR_MS).unref()
 }
 
 const server = app.listen(port, () => {

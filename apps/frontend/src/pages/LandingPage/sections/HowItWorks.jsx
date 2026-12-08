@@ -19,7 +19,7 @@ export default function HowItWorks() {
                         </li>
                     ))}
                 </ol>
-                <Link className="ui-button ui-button--primary landing-cta" to="/register">Começar agora<Icon name="arrowRight" /></Link>
+                <Link className="ui-button ui-button--primary landing-cta" to="/register">Começar meu teste grátis<Icon name="arrowRight" /></Link>
             </div>
         </section>
     )

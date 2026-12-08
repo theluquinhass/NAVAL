@@ -4,6 +4,10 @@ import { fortalezaToday } from './dashboard.js'
 
 export const SUBSCRIPTION_PRICE_LABEL = 'R$ 35,00/mês'
 
+// Every new barbershop starts on this free trial (migration 202612080001).
+export const SIGNUP_TRIAL_DAYS = 30
+export const SIGNUP_TRIAL_LABEL = `${SIGNUP_TRIAL_DAYS} dias grátis, sem cartão`
+
 // How often a screen waiting for Asaas (payment or card) asks for the status.
 export const BILLING_POLL_INTERVAL_MS = 5_000
 
@@ -96,7 +100,7 @@ export function billingSummary(billing) {
         return {
             label: 'Teste grátis',
             tone: 'brand',
-            detail: `Seu teste grátis vai até ${formatDateOnly(billing.currentPeriodEnd)}. Assine antes para não perder o acesso: a primeira cobrança só acontece quando o teste acabar.`
+            detail: `Seu teste grátis vai até ${formatDateOnly(billing.currentPeriodEnd)}. Assine antes para não perder o acesso: a primeira cobrança fica para esse dia, nunca antes.`
         }
     }
     if (status === 'canceled') {

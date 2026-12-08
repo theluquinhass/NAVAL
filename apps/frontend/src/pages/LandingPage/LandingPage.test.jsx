@@ -30,6 +30,20 @@ describe('LandingPage', () => {
         expect(screen.getAllByRole('link', { name: 'Entrar' })[0].getAttribute('href')).toBe('/login')
     })
 
+    it('mostra a oferta de 30 dias grátis sem cartão e as condições depois do teste', () => {
+        renderLanding()
+
+        expect(screen.getByRole('link', { name: /Testar 30 dias grátis/ }).getAttribute('href')).toBe('/register')
+        expect(screen.getByRole('link', { name: /Começar meus 30 dias grátis/ }).getAttribute('href')).toBe('/register')
+        expect(screen.getAllByText('30 dias grátis, sem cartão').length).toBeGreaterThan(0)
+        expect(screen.getByText('No fim do teste, nada é cobrado sozinho: você escolhe se assina.')).toBeTruthy()
+        expect(screen.getByText('Depois, R$ 35,00/mês')).toBeTruthy()
+        expect(screen.getByText('Como funciona o teste grátis?')).toBeTruthy()
+        expect(screen.getByRole('link', { name: 'Testar grátis' }).getAttribute('href')).toBe('/register')
+        expect(screen.getByRole('link', { name: /Começar meu teste grátis/ }).getAttribute('href')).toBe('/register')
+        expect(screen.getByRole('heading', { name: 'Crie sua conta grátis' })).toBeTruthy()
+    })
+
     it('opens the mobile menu and closes it with Escape', () => {
         renderLanding()
         const toggle = screen.getByRole('button', { name: 'Abrir menu' })

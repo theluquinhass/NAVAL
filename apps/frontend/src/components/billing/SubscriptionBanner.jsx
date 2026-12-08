@@ -22,7 +22,7 @@ export default function SubscriptionBanner() {
         const warning = daysLeft <= TRIAL_WARNING_DAYS
         return (
             <div className={`billing-banner billing-banner--trial${warning ? ' billing-banner--warning' : ''}`} role="status">
-                <span>{trialMessage(daysLeft, billing.currentPeriodEnd)} Assine para não perder o acesso; a cobrança só começa quando o teste acabar.</span>
+                <span>{trialMessage(daysLeft, billing.currentPeriodEnd)} Assine para não perder o acesso; a primeira cobrança fica para o último dia do teste.</span>
                 <Link to={BILLING_TAB}>Assinar agora</Link>
             </div>
         )

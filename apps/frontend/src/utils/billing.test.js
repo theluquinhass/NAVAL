@@ -121,7 +121,7 @@ describe('teste grátis', () => {
     it('mostra até quando vai o teste e que a cobrança só vem no fim', () => {
         const summary = billingSummary({ status: 'trial', hasAccess: true, currentPeriodEnd: '2027-01-01' })
         expect(summary.label).toBe('Teste grátis')
-        expect(summary.detail).toBe('Seu teste grátis vai até 01/01/2027. Assine antes para não perder o acesso: a primeira cobrança só acontece quando o teste acabar.')
+        expect(summary.detail).toBe('Seu teste grátis vai até 01/01/2027. Assine antes para não perder o acesso: a primeira cobrança fica para esse dia, nunca antes.')
     })
 
     it('cartão cadastrado durante o teste aparece em confirmação', () => {

@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom'
 import Icon from '../../../components/ui/Icon.jsx'
-import { SUBSCRIPTION_PRICE_LABEL } from '../../../utils/billing.js'
+import { SIGNUP_TRIAL_LABEL, SUBSCRIPTION_PRICE_LABEL } from '../../../utils/billing.js'
 import BookingDemo from './BookingDemo.jsx'
 
-const ASSURANCES = [SUBSCRIPTION_PRICE_LABEL, 'Sem fidelidade', 'PIX ou cartão']
+const ASSURANCES = [SIGNUP_TRIAL_LABEL, `Depois, ${SUBSCRIPTION_PRICE_LABEL}`, 'Sem fidelidade', 'PIX ou cartão']
 
 export default function Hero() {
     return (
@@ -13,11 +13,11 @@ export default function Hero() {
                 <h1 id="landing-title">Sua cadeira cheia, sua agenda <em>em ordem</em>.</h1>
                 <p className="landing-hero__lead">
                     Agendamento online, clientes, serviços e financeiro da sua barbearia em um só painel,
-                    feito para usar no celular entre um corte e outro.
+                    feito para usar no celular entre um corte e outro. Teste 30 dias grátis, sem cartão.
                 </p>
                 <div className="landing-hero__actions">
                     <Link className="ui-button ui-button--primary landing-cta" to="/register">
-                        Criar minha barbearia<Icon name="arrowRight" />
+                        Testar 30 dias grátis<Icon name="arrowRight" />
                     </Link>
                     <a className="ui-button ui-button--secondary landing-cta" href="#demonstracao">Testar o agendamento</a>
                 </div>

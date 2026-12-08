@@ -6,8 +6,8 @@
 // next visit, the acceptance is recorded in public.legal_acceptances, and the
 // contract e-mail links to /termos/versoes/<version>.
 export const LEGAL_DOCUMENT_VERSIONS = Object.freeze({
-    terms: '2026-12-04',
-    privacy: '2026-12-04'
+    terms: '2026-12-08',
+    privacy: '2026-12-08'
 })
 
 export const LEGAL_DOCUMENTS = Object.keys(LEGAL_DOCUMENT_VERSIONS)

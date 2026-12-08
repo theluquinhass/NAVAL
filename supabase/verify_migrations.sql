@@ -462,7 +462,13 @@ markers as (
               where proname = 'account_delete'
                 and position('delete from public.expenses' in def)
                     < position('delete from public.inventory_movements' in def)) = 1
-            as m202612050002
+            as m202612050002,
+
+        -- 202612080001_signup_free_trial.sql
+        (select count(*) from functions_
+          where proname = 'billing_create_pending_subscription'
+            and def ilike '%v_trial_days%') = 1
+            as m202612080001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -502,7 +508,8 @@ expected(version, file_name, applied) as (
         ('202612040004', '202612040004_legal_acceptances.sql', (select m202612040004 from markers)),
         ('202612040005', '202612040005_fix_expense_guard_privilege.sql', (select m202612040005 from markers)),
         ('202612050001', '202612050001_public_booking_guardrails.sql', (select m202612050001 from markers)),
-        ('202612050002', '202612050002_fix_sale_refund_and_account_delete.sql', (select m202612050002 from markers))
+        ('202612050002', '202612050002_fix_sale_refund_and_account_delete.sql', (select m202612050002 from markers)),
+        ('202612080001', '202612080001_signup_free_trial.sql', (select m202612080001 from markers))
     ) as v(version, file_name, applied)
 )
 select

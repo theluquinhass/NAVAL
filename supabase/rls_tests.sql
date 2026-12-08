@@ -181,13 +181,20 @@ values
     ('44444444-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000002',
      'dddddddd-0000-4000-8000-000000000002', 'entry', 1, 10, 'entrada B', '22222222-2222-4222-8222-222222222222');
 
--- Billing: new barbershops start 'pending' (trigger). A pays, B does not.
+-- Billing: new barbershops start on a 30-day free trial (trigger), with
+-- access through sign-up day + 30 in Fortaleza. A pays, B does not.
 do $$
-declare v_pending bigint;
+declare
+    v_trials bigint;
+    v_last_free_day constant date := (now() at time zone 'America/Fortaleza')::date + 30;
 begin
-    select count(*) into v_pending from public.billing_subscriptions where status = 'pending';
-    if v_pending <> 2 then raise exception 'FALHOU assinatura pendente ao criar barbearia: %', v_pending; end if;
-    raise notice 'OK barbearia nova nasce com assinatura pendente (%)', v_pending;
+    select count(*) into v_trials from public.billing_subscriptions
+     where status = 'trial' and current_period_end = v_last_free_day;
+    if v_trials <> 2 then raise exception 'FALHOU teste grátis ao criar barbearia: %', v_trials; end if;
+    if not public.billing_has_access('aaaaaaaa-0000-4000-8000-000000000001') then
+        raise exception 'FALHOU barbearia nova em teste grátis sem acesso';
+    end if;
+    raise notice 'OK barbearia nova nasce em teste grátis de 30 dias com acesso (%)', v_trials;
 end $$;
 
 update public.billing_subscriptions

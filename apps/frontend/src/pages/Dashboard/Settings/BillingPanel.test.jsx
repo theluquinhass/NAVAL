@@ -180,7 +180,7 @@ describe('Configurações – Assinatura', () => {
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 35,00/mês' })) })
 
         expect(billingApi.startCheckout).toHaveBeenCalled()
-        expect(await screen.findByText('Assinatura confirmada. A primeira cobrança será em 01/01/2027, quando o teste acabar.')).toBeTruthy()
+        expect(await screen.findByText('Assinatura confirmada. A primeira cobrança será em 01/01/2027, o último dia do teste.')).toBeTruthy()
     })
 
     it('conta isenta não tem cobrança nem cancelamento', async () => {

@@ -2,6 +2,11 @@ import { after, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 let createError = null
+const clearedCaches = []
+
+mock.module('../src/services/billingAccessService.js', {
+    namedExports: { clearBillingAccessCache: (userId) => clearedCaches.push(userId) }
+})
 
 mock.module('../src/services/barbershopService.js', {
     defaultExport: async (payload) => {
@@ -49,4 +54,14 @@ test('creating a profile still answers 201 on success', async () => {
     const res = fakeResponse()
     await createProfile({ body: BODY, user: { id: 'user-1' }, accessToken: 'token-1' }, res)
     assert.equal(res.statusCode, 201)
+})
+
+test('creating a profile clears the cached billing access, so the new trial shows at once', async () => {
+    createError = null
+    clearedCaches.length = 0
+    const res = fakeResponse()
+    await createProfile({ body: BODY, user: { id: 'user-1' }, accessToken: 'token-1' }, res)
+
+    assert.equal(res.statusCode, 201)
+    assert.deepEqual(clearedCaches, ['user-1'])
 })

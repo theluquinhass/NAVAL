@@ -171,7 +171,7 @@ export default function BillingPanel({ activeTab }) {
             setFeedback({
                 type: 'success',
                 text: onTrial
-                    ? `Assinatura confirmada. A primeira cobrança será em ${formatDateOnly(details.currentPeriodEnd)}, quando o teste acabar.`
+                    ? `Assinatura confirmada. A primeira cobrança será em ${formatDateOnly(details.currentPeriodEnd)}, o último dia do teste.`
                     : 'Assinatura reativada.'
             })
         }

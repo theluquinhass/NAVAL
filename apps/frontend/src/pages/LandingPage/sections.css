@@ -167,6 +167,7 @@
 
 .landing-plan__price span { color: var(--color-muted); font-family: var(--font-family-sans); font-size: var(--font-size-base); font-weight: var(--font-weight-regular); }
 .landing-plan__terms { color: var(--color-muted); font-size: var(--font-size-sm); }
+.landing-plan__trial { justify-self: start; margin-bottom: var(--space-2); }
 
 .landing-plan__features { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .landing-plan__features li { display: flex; align-items: flex-start; gap: var(--space-3); font-size: var(--font-size-sm); }

@@ -50,7 +50,7 @@ export default function SiteHeader() {
                     </nav>
                     <div className="landing-header__actions">
                         <Link className="landing-header__login" to="/login">Entrar</Link>
-                        <Link className="ui-button ui-button--primary" to="/register">Criar conta</Link>
+                        <Link className="ui-button ui-button--primary" to="/register">Testar grátis</Link>
                     </div>
                 </div>
             </div>

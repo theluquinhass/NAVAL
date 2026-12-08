@@ -19,7 +19,7 @@ Como agente de tratamento de pequeno porte, o NAVAL não indicou um encarregado 
 | Nome, e-mail e senha (guardada de forma cifrada) | Criar e manter a sua conta e o seu acesso | Execução de contrato (art. 7º, V) |
 | Nome do barbeiro, nome e telefone da barbearia, endereço da página | Montar o seu painel e a sua página pública de agendamento | Execução de contrato (art. 7º, V) |
 | CPF ou CNPJ do responsável | Emitir a cobrança da assinatura, pelo Asaas | Execução de contrato (art. 7º, V) e obrigações fiscais (art. 7º, II) |
-| Situação da assinatura e forma de pagamento (cartão ou Pix, sem os dados do cartão) | Liberar ou bloquear o acesso conforme o pagamento | Execução de contrato (art. 7º, V) |
+| Situação da assinatura e forma de pagamento (cartão ou Pix, sem os dados do cartão) | Liberar ou bloquear o acesso conforme o pagamento ou o teste grátis, e avisar por e-mail quando o teste estiver acabando | Execução de contrato (art. 7º, V) |
 | Versão dos Termos e desta Política que você aceitou, data, IP e navegador | Provar o que foi combinado | Exercício regular de direitos (art. 7º, VI) |
 | Data, hora, IP, porta, página acessada e conta | Registros de acesso, para segurança e para responder a ordens judiciais | Legítimo interesse (art. 7º, IX) e exercício regular de direitos (art. 7º, VI) |
 | Mensagens que você nos envia pelo suporte | Responder você | Execução de contrato (art. 7º, V) |
@@ -43,7 +43,7 @@ São itens necessários para o site funcionar ou que só guardam uma preferênci
 | Asaas | Cobrança da assinatura (nome, CPF ou CNPJ, e-mail) | Brasil |
 | Supabase | Banco de dados e login | Brasil (São Paulo) |
 | Hostinger | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
-| Resend | E-mails de cadastro, de senha, de confirmação da assinatura e de aviso de novo agendamento (nome e e-mail) | Estados Unidos |
+| Resend | E-mails de cadastro, de senha, de confirmação da assinatura, de aviso de fim do teste grátis e de aviso de novo agendamento (nome e e-mail) | Estados Unidos |
 
 Não vendemos dados. Também podemos fornecer dados a autoridades quando a lei ou uma ordem judicial exigir.
 

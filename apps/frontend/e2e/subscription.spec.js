@@ -35,6 +35,22 @@ test('barbeiro sem assinatura vai para a assinatura, paga e o painel é liberado
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 })
 })
 
+test('barbearia recém-cadastrada entra no painel em teste grátis e vê os dias restantes', async ({ page }) => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
+    const lastDay = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10)
+    const [year, month, day] = lastDay.split('-')
+    const trial = { status: 'trial', hasAccess: true, currentPeriodEnd: lastDay }
+    await signInWithFakeSession(page, PROFILE, trial)
+    await page.route('**/api/dashboard**', (route) => route.fulfill({ json: { appointments: [], finance: null } }))
+
+    await page.goto('/dashboard')
+
+    await expect(page).toHaveURL(/\/dashboard$/)
+    const banner = page.getByRole('status').filter({ hasText: 'Teste grátis' })
+    await expect(banner).toContainText(`Teste grátis: faltam 30 dias (até ${day}/${month}/${year}).`)
+    await expect(banner.getByRole('link', { name: 'Assinar agora' })).toHaveAttribute('href', '/dashboard/settings?tab=billing')
+})
+
 test('dono cancela o plano nas configurações', async ({ page }) => {
     let canceled = false
     await signInWithFakeSession(page, PROFILE)

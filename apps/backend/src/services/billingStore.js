@@ -62,7 +62,20 @@ export async function recordEvent(event) {
             id: event.id,
             event: event.event,
             asaas_payment_id: event.paymentId,
-            asaas_subscription_id: event.subscriptionId
+            asaas_subscription_id: event.subscriptionId,
+            ...(event.barbershopId ? { barbershop_id: event.barbershopId } : {})
         }, { onConflict: 'id', ignoreDuplicates: true })
     if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+}
+
+/** Free trials whose last day ('YYYY-MM-DD', inclusive) is in [firstDay, lastDay]. */
+export async function listTrialsEndingBetween(firstDay, lastDay) {
+    const { data, error } = await getAdminClient()
+        .from(SUBSCRIPTIONS)
+        .select('barbershop_id, current_period_end')
+        .eq('status', 'trial')
+        .gte('current_period_end', firstDay)
+        .lte('current_period_end', lastDay)
+    if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
+    return data ?? []
 }
