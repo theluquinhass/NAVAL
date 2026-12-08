@@ -10,6 +10,8 @@ import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, R
 import Feedback from './SettingsFeedback.jsx'
 import PlanChangeDialog from './PlanChangeDialog.jsx'
 
+const PLAN_STATUSES = ['active', 'past_due', 'canceled']
+
 function CancelDialog({ details, canceling, onConfirm, onClose }) {
     const consequence = details.status === 'active'
         ? `O painel e sua página de agendamento continuam funcionando até ${formatDateOnly(details.currentPeriodEnd)}. Depois disso, ficam bloqueados.`
@@ -195,8 +197,12 @@ export default function BillingPanel({ activeTab }) {
     }
 
     const summary = details ? billingSummary(details) : null
-    // The API also requires a running Asaas subscription and refuses otherwise.
-    const canChangePlan = details?.status === 'active'
+    // Only a paying subscription that Asaas charges can switch (the API checks too).
+    const canChangePlan = details?.status === 'active' && details.hasAsaasSubscription === true
+    // Trial, pending and exempt owners never chose a plan: the column default is not theirs.
+    const planTitle = details && PLAN_STATUSES.includes(details.status)
+        ? `Plano ${planOf(details.plan).label} · ${planPriceLabel(details.plan)}`
+        : 'Plano NAVAL'
     const openInvoice = paymentUrl ?? safePaymentUrl(details?.invoiceUrl)
 
     return (
@@ -220,7 +226,7 @@ export default function BillingPanel({ activeTab }) {
                 <div className="billing-panel">
                     <div className="billing-summary">
                         <div className="billing-summary__plan">
-                            <strong>Plano {planOf(details.plan).label} · {planPriceLabel(details.plan)}</strong>
+                            <strong>{planTitle}</strong>
                             <span className={`ui-badge${summary.tone === 'neutral' ? '' : ` ui-badge--${summary.tone}`}`}>{summary.label}</span>
                         </div>
                         <p className="billing-summary__detail">{summary.detail}</p>

@@ -134,3 +134,14 @@ test('plano semestral: preço a cada 6 meses', () => {
     assert.match(text, /Plano: NAVAL Semestral, R\$ 175,00 a cada 6 meses/)
     assert.match(text, /Renovação: automática, a cada 6 meses/)
 })
+
+test('troca de plano: assunto e texto próprios, valendo da próxima cobrança', () => {
+    const { subject, text, html } = contractEmail.buildContractConfirmationEmail({ ...BASE, plan: 'yearly', planChange: true })
+    assert.equal(subject, 'Seu plano do NAVAL foi alterado')
+    assert.match(text, /Registramos a troca do seu plano/)
+    assert.match(text, /Data da troca de plano: 04\/12\/2026/)
+    assert.match(text, /Próxima cobrança, já no plano novo: 04\/01\/2027/)
+    assert.match(text, /Plano: NAVAL Anual, R\$ 315,00 por ano/)
+    assert.doesNotMatch(text, /Recebemos a sua contratação/)
+    assert.match(html, /Registramos a troca do seu plano/)
+})

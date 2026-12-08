@@ -15,7 +15,7 @@ vi.mock('../../../services/billingApi.js', () => ({
 const billingApi = await import('../../../services/billingApi.js')
 const { default: BillingPanel } = await import('./BillingPanel.jsx')
 
-const ACTIVE = { status: 'active', hasAccess: true, billingType: 'CREDIT_CARD', currentPeriodEnd: '2026-12-29', graceEndsOn: '2027-01-05', price: '35.00', invoiceUrl: null }
+const ACTIVE = { status: 'active', hasAccess: true, billingType: 'CREDIT_CARD', currentPeriodEnd: '2026-12-29', graceEndsOn: '2027-01-05', price: '35.00', invoiceUrl: null, hasAsaasSubscription: true }
 const CANCELED = { ...ACTIVE, status: 'canceled', graceEndsOn: null, cardPending: false }
 
 async function submitReactivation() {
@@ -71,6 +71,20 @@ describe('Configurações – troca de plano', () => {
 
         expect(within(dialog).getByRole('alert').textContent).toContain('Seu plano continua o mesmo')
         expect(screen.getByText('Plano Semestral · R$ 175,00/semestre')).toBeTruthy()
+    })
+
+    it('assinatura ativa sem cobrança no Asaas (liberada pelo admin) não oferece a troca', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, hasAsaasSubscription: false })
+        renderPanel()
+        expect(await screen.findByRole('button', { name: 'Cancelar plano' })).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Trocar plano' })).toBeNull()
+    })
+
+    it('teste grátis e conta isenta mostram "Plano NAVAL", não um plano que não escolheram', async () => {
+        billingApi.getBilling.mockResolvedValue({ status: 'trial', hasAccess: true, currentPeriodEnd: '2099-01-10', plan: 'monthly', hasAsaasSubscription: false })
+        renderPanel()
+        expect(await screen.findByText('Plano NAVAL')).toBeTruthy()
+        expect(screen.queryByText(/Plano Mensal/)).toBeNull()
     })
 
     it('só oferece a troca com a assinatura ativa', async () => {

@@ -88,6 +88,8 @@ app.use('/share', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
 app.use('/account', createRateLimit({ windowMs: MINUTE, max: 10 }))
 app.use('/billing/refund', createRateLimit({ windowMs: MINUTE, max: 10 }))
+// Each plan change makes up to 4 Asaas calls, and the Asaas limit is per account.
+app.use('/billing/plan', createRateLimit({ windowMs: MINUTE, max: 10 }))
 
 app.use(publicBookingRoutes)
 app.use(publicLegalRouter)

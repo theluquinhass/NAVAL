@@ -181,12 +181,13 @@ values
     ('44444444-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000002',
      'dddddddd-0000-4000-8000-000000000002', 'entry', 1, 10, 'entrada B', '22222222-2222-4222-8222-222222222222');
 
--- Billing: new barbershops start on a 30-day free trial (trigger), with
--- access through sign-up day + 30 in Fortaleza. A pays, B does not.
+-- Billing: new barbershops start on a 30-day free trial (trigger), counting
+-- the sign-up day: access through sign-up day + 29 in Fortaleza
+-- (202612080003). A pays, B does not.
 do $$
 declare
     v_trials bigint;
-    v_last_free_day constant date := (now() at time zone 'America/Fortaleza')::date + 30;
+    v_last_free_day constant date := (now() at time zone 'America/Fortaleza')::date + 29;
 begin
     select count(*) into v_trials from public.billing_subscriptions
      where status = 'trial' and current_period_end = v_last_free_day;

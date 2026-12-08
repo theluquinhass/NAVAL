@@ -49,7 +49,7 @@ function findOpenInvoiceUrl(payments) {
 }
 
 async function openInvoiceUrl(asaas, subscriptionId) {
-    return findOpenInvoiceUrl((await asaas.listSubscriptionPayments(subscriptionId))?.data)
+    return findOpenInvoiceUrl(await subscriptionPayments(asaas, subscriptionId))
 }
 
 function isNotFound(error) {
@@ -172,6 +172,8 @@ function toBilling(row, { invoiceUrl = null, cardPending = false } = {}) {
         canceledAt: row.canceled_at,
         plan,
         price: PLANS[plan].price.toFixed(2),
+        // Only a subscription that Asaas charges can switch plans.
+        hasAsaasSubscription: Boolean(row.has_asaas_subscription),
         invoiceUrl,
         // Reactivation checkout opened but Asaas has not confirmed the card yet.
         cardPending
@@ -190,7 +192,8 @@ export async function getBilling(token) {
     }
     try {
         const ids = await readAsaasIds(supabase, row.barbershop_id)
-        const payments = (await createAsaasClient(getAsaasConfig()).listSubscriptionPayments(ids.asaas_subscription_id))?.data ?? []
+        // Every charge of the subscription (up to 100), not the 10-item default page.
+        const payments = await subscriptionPayments(createAsaasClient(getAsaasConfig()), ids.asaas_subscription_id)
         // The checkout page polls this while the owner pays, so a paid charge
         // whose webhook was lost (tunnel down, wrong URL) still unlocks NAVAL.
         const missed = missedPaymentEvent(row, ids.asaas_subscription_id, payments)
@@ -403,6 +406,16 @@ export async function changePlan(token, userId, plan) {
         throw error
     }
     clearBillingAccessCache(userId)
+    // The price and the renewal changed: the owner gets the new summary
+    // (Decreto 7.962/2013, art. 4º). Best effort, never undoes the change.
+    await sendContractConfirmation({
+        asaas,
+        customerId: ids.asaas_customer_id,
+        billingType: row.billing_type,
+        plan,
+        nextChargeOn: row.current_period_end ?? null,
+        planChange: true
+    })
     return getBilling(token)
 }
 

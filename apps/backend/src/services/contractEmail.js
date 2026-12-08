@@ -37,7 +37,8 @@ function todayInFortaleza(now = new Date()) {
 /**
  * Pure: the confirmation e-mail. Lines are plain sentences so the same content
  * goes in the text and HTML versions.
- * @param {{ name?: string, contractedOn: string, billingType?: string|null, plan?: string|null, nextChargeOn?: string|null,
+ * planChange: the owner switched plans (same summary, saying the change applies from the next charge).
+ * @param {{ name?: string, contractedOn: string, billingType?: string|null, plan?: string|null, nextChargeOn?: string|null, planChange?: boolean,
  *   withdrawalUntil?: string|null, appOrigin: string, versions?: { terms?: string|null, privacy?: string|null } }} data
  */
 export function buildContractConfirmationEmail(data) {
@@ -55,11 +56,16 @@ export function buildContractConfirmationEmail(data) {
 
     const summary = [
         ['Plano', `NAVAL ${plan.label}, ${price}, sem taxa de adesão`],
-        ['Data da contratação', formatDate(data.contractedOn)],
+        [data.planChange ? 'Data da troca de plano' : 'Data da contratação', formatDate(data.contractedOn)],
         ['Forma de pagamento', PAYMENT_LABELS[data.billingType] ?? 'conforme escolhido no pagamento'],
         ['Renovação', `automática, ${terms.renews}, até você cancelar`],
-        ...(data.nextChargeOn ? [['Próxima cobrança', formatDate(data.nextChargeOn)]] : [])
+        ...(data.nextChargeOn
+            ? [[data.planChange ? 'Próxima cobrança, já no plano novo' : 'Próxima cobrança', formatDate(data.nextChargeOn)]]
+            : [])
     ]
+    const intro = data.planChange
+        ? 'Registramos a troca do seu plano do NAVAL. Nada foi cobrado nem devolvido agora: o período já pago continua igual, e o plano novo vale a partir da próxima cobrança. Guarde este e-mail: ele resume o que vale agora.'
+        : 'Recebemos a sua contratação do NAVAL. Guarde este e-mail: ele resume o que foi combinado.'
 
     const rules = [
         'Cancele quando quiser em Configurações → Assinatura, sem multa. O período já pago não é devolvido, e o acesso continua até o fim dele.',
@@ -78,7 +84,7 @@ export function buildContractConfirmationEmail(data) {
     const text = [
         greeting,
         '',
-        'Recebemos a sua contratação do NAVAL. Guarde este e-mail: ele resume o que foi combinado.',
+        intro,
         '',
         ...summary.map(([label, value]) => `${label}: ${value}`),
         '',
@@ -98,7 +104,7 @@ export function buildContractConfirmationEmail(data) {
 <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E2DBD0;border-radius:12px;padding:24px">
 <p style="margin:0 0 16px;font-weight:bold;color:#94570F">NAVAL</p>
 <p style="margin:0 0 12px">${escapeHtml(greeting)}</p>
-<p style="margin:0 0 16px">Recebemos a sua contratação do NAVAL. Guarde este e-mail: ele resume o que foi combinado.</p>
+<p style="margin:0 0 16px">${escapeHtml(intro)}</p>
 <table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 16px">
 ${summary.map(([label, value]) => `<tr><td style="padding:6px 0;color:#675F55;width:45%">${escapeHtml(label)}</td><td style="padding:6px 0;font-weight:bold">${escapeHtml(value)}</td></tr>`).join('\n')}
 </table>
@@ -114,7 +120,8 @@ ${documents.map(([label, url, version]) => `<li><a href="${escapeHtml(url)}" sty
 <p style="margin:0;color:#675F55;font-size:13px">Você recebeu este e-mail porque assinou o NAVAL.</p>
 </div></body></html>`
 
-    return { subject: 'Confirmação da sua assinatura do NAVAL', text, html }
+    const subject = data.planChange ? 'Seu plano do NAVAL foi alterado' : 'Confirmação da sua assinatura do NAVAL'
+    return { subject, text, html }
 }
 
 /**
@@ -123,7 +130,7 @@ ${documents.map(([label, url, version]) => `<li><a href="${escapeHtml(url)}" sty
  * problem cannot undo or retry a payment that was already applied.
  * @returns {Promise<boolean>} whether the e-mail was sent
  */
-export async function sendContractConfirmation({ asaas, customerId, billingType, plan, nextChargeOn, now = new Date() }) {
+export async function sendContractConfirmation({ asaas, customerId, billingType, plan, nextChargeOn, planChange = false, now = new Date() }) {
     try {
         const config = getEmailConfig()
         if (!config || !customerId) return false
@@ -140,6 +147,7 @@ export async function sendContractConfirmation({ asaas, customerId, billingType,
             contractedOn: today,
             billingType,
             plan,
+            planChange,
             nextChargeOn,
             withdrawalUntil: withdrawal?.until ?? null,
             appOrigin: getAppOrigin(),

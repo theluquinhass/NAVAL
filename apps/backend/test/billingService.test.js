@@ -50,6 +50,13 @@ function asaasCall(name, result) {
     }
 }
 
+const DEFAULT_SUBSCRIPTION_PAYMENTS = {
+    data: [
+        { id: 'pay_old', status: 'RECEIVED', invoiceUrl: 'https://asaas.test/i/old' },
+        { id: 'pay_1', status: 'PENDING', invoiceUrl: 'https://asaas.test/i/pay_1' }
+    ]
+}
+
 mock.module('../src/services/asaasClient.js', {
     namedExports: {
         createAsaasClient: () => ({
@@ -69,12 +76,6 @@ mock.module('../src/services/asaasClient.js', {
                 if (state.asaasErrors.createSubscription) throw state.asaasErrors.createSubscription
                 return { id: 'sub_new' }
             },
-            listSubscriptionPayments: asaasCall('listSubscriptionPayments', () => state.payments ?? ({
-                data: [
-                    { id: 'pay_old', status: 'RECEIVED', invoiceUrl: 'https://asaas.test/i/old' },
-                    { id: 'pay_1', status: 'PENDING', invoiceUrl: 'https://asaas.test/i/pay_1' }
-                ]
-            })),
             deleteSubscription: asaasCall('deleteSubscription', { deleted: true }),
             createCheckout: asaasCall('createCheckout', { id: 'chk_new', link: 'https://asaas.test/checkout/chk_new' }),
             cancelCheckout: asaasCall('cancelCheckout', { status: 'CANCELED' }),
@@ -88,7 +89,8 @@ mock.module('../src/services/asaasClient.js', {
             },
             listPayments: async (filters) => {
                 calls.push(['asaas.listPayments', filters])
-                const all = state.subscriptionPayments ?? []
+                if (state.asaasErrors.listPayments) throw state.asaasErrors.listPayments
+                const all = state.subscriptionPayments ?? (state.payments ?? DEFAULT_SUBSCRIPTION_PAYMENTS).data
                 return { data: filters.status ? all.filter((payment) => payment.status === filters.status) : all }
             },
             updatePayment: async (id, body) => {
@@ -510,7 +512,7 @@ test('status avisa o cartão em confirmação também durante o teste grátis', 
 test('status continua funcionando se o Asaas falhar', async () => {
     state.row = ownerRow({ status: 'past_due', has_access: true, has_asaas_subscription: true })
     state.ids = { asaas_subscription_id: 'sub_1' }
-    state.asaasErrors.listSubscriptionPayments = new Error('ASAAS_UNAVAILABLE')
+    state.asaasErrors.listPayments = new Error('ASAAS_UNAVAILABLE')
     const originalError = console.error
     console.error = () => {}
     try {
@@ -907,6 +909,11 @@ test('trocar de plano atualiza a assinatura no Asaas a partir da próxima cobran
     assert.equal(changes.updatePendingPayments, true)
     assert.equal(changes.nextDueDate, undefined)
     assert.deepEqual(called('store.update')[0], ['store.update', SHOP, { plan: 'yearly' }])
+    const [, email] = called('email.contract')[0]
+    assert.equal(email.planChange, true)
+    assert.equal(email.plan, 'yearly')
+    assert.equal(email.customerId, 'cus_1')
+    assert.equal(email.nextChargeOn, '2099-01-10')
     assert.equal(called('asaas.createSubscription').length, 0)
     assert.equal(called('asaas.refundPayment').length, 0)
 })
@@ -923,6 +930,7 @@ test('se o Asaas não confirmar a troca, volta o plano antigo e não grava nada'
     assert.equal(updates[1][2].value, 35)
     assert.equal(updates[1][2].cycle, 'MONTHLY')
     assert.equal(called('store.update').length, 0)
+    assert.equal(called('email.contract').length, 0)
 })
 
 test('se o banco falhar depois da troca, desfaz no Asaas', async () => {
@@ -968,4 +976,15 @@ test('cartão cadastrado no Checkout anual grava o plano anual', async () => {
 
     assert.equal(called('store.update')[0][2].plan, 'yearly')
     assert.equal(called('email.contract')[0][1].plan, 'yearly')
+})
+
+test('status lê todas as cobranças da assinatura filtrando por ela (não só a 1ª página)', async () => {
+    state.row = ownerRow({ status: 'past_due', has_access: true, current_period_end: '2099-01-10', has_asaas_subscription: true })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.subscriptionPayments = [{ id: 'pay_late', status: 'OVERDUE', invoiceUrl: 'https://asaas.test/i/late' }]
+
+    const billing = await service.getBilling('token')
+
+    assert.deepEqual(called('asaas.listPayments')[0][1], { subscription: 'sub_1', status: undefined })
+    assert.equal(billing.invoiceUrl, 'https://asaas.test/i/late')
 })

@@ -29,7 +29,6 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         updateCustomer: (id, customer) => request('PUT', `/customers/${encodeURIComponent(id)}`, customer),
         getCustomer: (id) => request('GET', `/customers/${encodeURIComponent(id)}`),
         createSubscription: (subscription) => request('POST', '/subscriptions', subscription),
-        listSubscriptionPayments: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}/payments`),
         deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`),
         getSubscription: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}`),
         // nextDueDate here only moves charges not generated yet; existing ones
