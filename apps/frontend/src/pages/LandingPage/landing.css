@@ -178,7 +178,8 @@
   letter-spacing: -0.03em;
 }
 
-.landing h1 em { color: var(--color-primary); font-style: italic; }
+.landing h1 { text-wrap: balance; }
+.landing h1 em { color: var(--color-primary); font-style: italic; white-space: nowrap; }
 
 .landing-hero__lead {
   max-width: 34rem;
@@ -299,5 +300,5 @@
   .landing-hero__actions .ui-button { flex: 1 1 100%; }
 }
 
-.landing-footer__provider { max-width: var(--landing-max); margin: 0 auto; padding: 0 var(--landing-gutter) var(--space-4); color: var(--color-muted); font-size: var(--font-size-xs); }
+.landing .landing-footer__provider { max-width: var(--landing-max); margin: 0 auto; padding: 0 var(--landing-gutter) var(--space-4); color: var(--color-muted); font-size: var(--font-size-xs); }
 .landing-footer__provider a { color: inherit; }

@@ -108,12 +108,19 @@ describe('LandingPage', () => {
 
     it('shows the subscription price and every FAQ question', () => {
         renderLanding()
-        const plan = screen.getByRole('article', { name: 'Plano NAVAL' })
+        const plans = within(screen.getByRole('list', { name: 'Planos do NAVAL' })).getAllByRole('listitem')
 
-        expect(plan.textContent).toContain('R$ 35,00/mês')
-        expect(plan.textContent).toContain('R$ 175,00/semestre')
-        expect(plan.textContent).toContain('R$ 315,00/ano')
-        expect(plan.textContent).toContain('R$ 26,25/mês')
+        expect(plans.map((card) => card.getAttribute('aria-labelledby'))).toEqual(['plan-monthly-title', 'plan-semiannual-title', 'plan-yearly-title'])
+        expect(plans[0].textContent).toContain('R$ 35,00/mês')
+        expect(plans[1].textContent).toContain('R$ 175,00/semestre')
+        expect(plans[1].textContent).toContain('Mais escolhido')
+        expect(plans[1].textContent).toContain('economize R$ 35,00')
+        expect(plans[2].textContent).toContain('R$ 315,00/ano')
+        expect(plans[2].textContent).toContain('R$ 26,25/mês')
+        expect(plans[2].textContent).toContain('economize R$ 105,00')
+        // Every card leads to the free trial, with the plan in the link name.
+        expect(within(plans[2]).getByRole('link', { name: 'Testar grátis — plano anual' }).getAttribute('href')).toBe('/register')
+        expect(screen.getByRole('heading', { name: 'Incluído em todos os planos' })).toBeTruthy()
         FAQ_ITEMS.forEach((item) => expect(screen.getByText(item.question)).toBeTruthy())
     })
 })
