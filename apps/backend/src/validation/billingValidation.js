@@ -74,7 +74,10 @@ export function validateWebhookEvent(body) {
 
     const payment = body.payment
     if (payment === undefined || payment === null) {
-        return { event: { id: body.id, event: body.event, paymentId: null, subscriptionId: null, dueDate: null, billingType: null, value: null } }
+        // Subscription events (e.g. SUBSCRIPTION_DELETED) carry the subscription itself.
+        const subscriptionId = isPlainObject(body.subscription) ? optionalId(body.subscription.id) : { value: null }
+        if (subscriptionId.error) return { error: 'Assinatura inválida.' }
+        return { event: { id: body.id, event: body.event, paymentId: null, subscriptionId: subscriptionId.value, dueDate: null, billingType: null, value: null } }
     }
     if (!isPlainObject(payment)) return { error: 'Pagamento inválido.' }
 

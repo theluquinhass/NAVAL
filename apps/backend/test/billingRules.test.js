@@ -284,3 +284,39 @@ test('checkout aceita só os planos do NAVAL e troca de plano exige um plano vá
     assert.match(validatePlanChangePayload({ plan: 'yearly', value: 1 }).error, /não permitidos/)
     assert.match(validatePlanChangePayload(null).error, /plano/)
 })
+
+test('estorno ou contestação da cobrança que pagou o período volta o acesso ao vencimento dela', () => {
+    const row = { status: 'active', current_period_end: '2027-01-10', plan: 'monthly' }
+    for (const name of ['PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE']) {
+        assert.deepEqual(nextStateForEvent(row, { event: name, dueDate: '2026-12-10', value: 35 }), { status: 'past_due', current_period_end: '2026-12-10' })
+    }
+    // Plano anual: a cobrança anual estornada leva os 12 meses.
+    assert.deepEqual(nextStateForEvent({ status: 'active', current_period_end: '2027-12-10', plan: 'yearly' }, { event: 'PAYMENT_REFUNDED', dueDate: '2026-12-10', value: 315 }),
+        { status: 'past_due', current_period_end: '2026-12-10' })
+    // Plano cancelado continua cancelado.
+    assert.deepEqual(nextStateForEvent({ ...row, status: 'canceled' }, { event: 'PAYMENT_REFUNDED', dueDate: '2026-12-10', value: 35 }),
+        { status: 'canceled', current_period_end: '2026-12-10' })
+})
+
+test('estorno de uma cobrança antiga não corta o período pago por uma cobrança mais nova', () => {
+    const row = { status: 'active', current_period_end: '2027-02-10', plan: 'monthly' }
+    assert.equal(nextStateForEvent(row, { event: 'PAYMENT_REFUNDED', dueDate: '2026-12-10', value: 35 }), null)
+    // Sem período depois do vencimento, nada a cortar.
+    assert.equal(nextStateForEvent({ ...row, current_period_end: '2026-12-10' }, { event: 'PAYMENT_REFUNDED', dueDate: '2026-12-10', value: 35 }), null)
+    assert.equal(nextStateForEvent({ status: 'exempt', current_period_end: null }, { event: 'PAYMENT_REFUNDED', dueDate: '2026-12-10', value: 35 }), null)
+})
+
+test('assinatura apagada ou inativada no Asaas cancela o plano no NAVAL, com acesso até o fim do período', () => {
+    const now = '2026-12-08T12:00:00.000Z'
+    for (const name of ['SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED']) {
+        assert.deepEqual(nextStateForEvent({ status: 'active', current_period_end: '2027-01-10' }, { event: name }, now), { status: 'canceled', canceled_at: now })
+        assert.deepEqual(nextStateForEvent({ status: 'past_due', current_period_end: '2026-12-01' }, { event: name }, now), { status: 'canceled', canceled_at: now })
+        assert.equal(nextStateForEvent({ status: 'canceled', current_period_end: '2027-01-10' }, { event: name }, now), null)
+        assert.equal(nextStateForEvent({ status: 'trial', current_period_end: '2027-01-10' }, { event: name }, now), null)
+    }
+})
+
+test('webhook de assinatura lê o id da assinatura do corpo', () => {
+    assert.equal(validateWebhookEvent({ id: 'evt_s', event: 'SUBSCRIPTION_DELETED', subscription: { id: 'sub_9' } }).event.subscriptionId, 'sub_9')
+    assert.ok(validateWebhookEvent({ id: 'evt_s', event: 'SUBSCRIPTION_DELETED', subscription: { id: 5 } }).error)
+})

@@ -49,6 +49,31 @@ describe('Configurações – Pix', () => {
     })
 })
 
+describe('Configurações – em atraso', () => {
+    it('ainda na tolerância, pode gerar a cobrança em outra forma de pagamento', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, status: 'past_due', plan: 'monthly', graceEndsOn: '2026-12-12', invoiceUrl: 'https://asaas.test/i/late' })
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: 'https://asaas.test/i/new' })
+        renderPanel()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Pagar de outra forma (Pix ou outro cartão)' }))
+        expect(screen.getByText(/continua com acesso até 12\/12\/2026/)).toBeTruthy()
+        expect(screen.getByRole('radio', { name: /Mensal/ }).checked).toBe(true)
+        fireEvent.click(screen.getByRole('radio', { name: /Pix/ }))
+        fireEvent.change(screen.getByLabelText('CPF ou CNPJ do responsável'), { target: { value: '52998224725' } })
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Gerar cobrança por R$ 35,00' })) })
+
+        expect(billingApi.startCheckout).toHaveBeenCalledWith({ cpfCnpj: '52998224725', billingType: 'PIX', plan: 'monthly' })
+        expect((await screen.findByRole('link', { name: 'Pagar cobrança em aberto' })).getAttribute('href')).toBe('https://asaas.test/i/new')
+    })
+
+    it('bloqueado (sem tolerância) não mostra a troca aqui', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, status: 'past_due', hasAccess: false })
+        renderPanel()
+        expect(await screen.findByRole('button', { name: 'Cancelar plano' })).toBeTruthy()
+        expect(screen.queryByRole('button', { name: /Pagar de outra forma/ })).toBeNull()
+    })
+})
+
 describe('Configurações – troca de plano', () => {
     it('troca para o plano anual valendo da próxima cobrança e mostra o novo plano', async () => {
         billingApi.getBilling.mockResolvedValue({ ...ACTIVE, plan: 'monthly' })

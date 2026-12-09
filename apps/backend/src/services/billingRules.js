@@ -13,6 +13,11 @@ export const DEFAULT_PLAN = 'monthly'
 export const GRACE_DAYS = 7
 export const PAID_EVENTS = ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']
 export const OVERDUE_EVENT = 'PAYMENT_OVERDUE'
+// Money that went back to the payer outside the 7-day withdrawal (refund in
+// the Asaas panel, card chargeback): the period that charge paid is taken back.
+export const REVERSED_EVENTS = ['PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE']
+// The subscription stopped in Asaas itself (e.g. deleted in the Asaas panel).
+export const SUBSCRIPTION_ENDED_EVENTS = ['SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED']
 const STORED_BILLING_TYPES = ['CREDIT_CARD', 'PIX']
 
 /** The plan with this id; unknown or missing ids are the monthly plan. */
@@ -66,9 +71,17 @@ function laterDate(a, b) {
  * Columns to update for a webhook event, or null when the event changes nothing.
  * @param {{ status: string, current_period_end: string|null, billing_type?: string|null, plan?: string|null }} row
  * @param {{ event: string, dueDate?: string|null, billingType?: string|null, value?: number|null }} event
+ * @param {string} [nowIso] timestamp for canceled_at
  */
-export function nextStateForEvent(row, event) {
+export function nextStateForEvent(row, event, nowIso = new Date().toISOString()) {
     if (row.status === 'exempt') return null
+
+    if (REVERSED_EVENTS.includes(event.event) && event.dueDate) return reversedPaymentPatch(row, event)
+
+    // Same as canceling in the panel: no new charges, access until the period end.
+    if (SUBSCRIPTION_ENDED_EVENTS.includes(event.event) && CHARGING_STATUSES.includes(row.status)) {
+        return { status: 'canceled', canceled_at: nowIso }
+    }
 
     if (PAID_EVENTS.includes(event.event) && event.dueDate) {
         return {
@@ -83,6 +96,21 @@ export function nextStateForEvent(row, event) {
     }
 
     return null
+}
+
+const CHARGING_STATUSES = ['active', 'past_due']
+
+/**
+ * A refunded or charged-back charge stops paying for its period: when it is
+ * the charge that set the current period end, access goes back to its due
+ * date (past_due, with the usual tolerance; a canceled plan stays canceled).
+ * A later paid charge keeps its own period (nothing is cut).
+ */
+function reversedPaymentPatch(row, event) {
+    const end = row.current_period_end
+    const paidUntil = addMonths(event.dueDate, monthsPaidBy(row, event.value))
+    if (!end || end <= event.dueDate || end > paidUntil) return null
+    return { status: row.status === 'canceled' ? 'canceled' : 'past_due', current_period_end: event.dueDate }
 }
 
 /**

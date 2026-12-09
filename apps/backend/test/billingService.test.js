@@ -1023,3 +1023,51 @@ test('com cobrança vencida, ela vem antes da próxima', async () => {
     assert.equal(billing.invoiceUrl, 'https://asaas.test/i/late')
     assert.equal(billing.invoiceDueDate, '2098-12-10')
 })
+
+test('refazer o checkout com um Pix já pago (webhook atrasado) aplica o pagamento e não cobra de novo', async () => {
+    state.row = ownerRow({ status: 'pending', has_access: false, has_asaas_subscription: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_old' }
+    state.subscriptionPayments = [{ id: 'pay_paid', status: 'RECEIVED', dueDate: '2026-12-08', billingType: 'PIX', value: 35 }]
+    state.storedRow = { barbershop_id: SHOP, status: 'pending', current_period_end: null, plan: 'monthly', asaas_customer_id: 'cus_1' }
+
+    await assert.rejects(service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' }),
+        { message: 'PAYMENT_ALREADY_RECEIVED' })
+
+    assert.equal(called('asaas.deleteSubscription').length, 0)
+    assert.equal(called('asaas.createSubscription').length, 0)
+    assert.equal(called('store.update')[0][2].status, 'active')
+    assert.equal(called('store.update')[0][2].current_period_end, '2027-01-08')
+})
+
+test('se não der para ler as cobranças no Asaas, o checkout não apaga a assinatura antiga', async () => {
+    state.row = ownerRow({ status: 'pending', has_access: false, has_asaas_subscription: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_old' }
+    state.asaasErrors.listPayments = new Error('ASAAS_UNAVAILABLE')
+
+    await assert.rejects(service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' }), { message: 'ASAAS_UNAVAILABLE' })
+    assert.equal(called('asaas.deleteSubscription').length, 0)
+})
+
+test('em atraso e ainda na tolerância, pode trocar a forma de pagamento e continua em atraso até pagar', async () => {
+    state.row = ownerRow({ status: 'past_due', has_access: true, billing_type: 'CREDIT_CARD', current_period_end: '2026-12-05', has_asaas_subscription: true })
+    state.ids = { asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_old' }
+    state.subscriptionPayments = [{ id: 'pay_late', status: 'OVERDUE', dueDate: '2026-12-05', billingType: 'CREDIT_CARD', value: 35, invoiceUrl: 'https://asaas.test/i/late' }]
+
+    await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+
+    assert.equal(called('asaas.deleteSubscription')[0][1], 'sub_old')
+    assert.equal(called('asaas.createSubscription')[0][1].billingType, 'PIX')
+    assert.equal(called('asaas.createSubscription')[0][1].nextDueDate, service.fortalezaToday())
+    const patch = called('store.replace')[0][3]
+    assert.equal(patch.status, 'past_due')
+    assert.equal(patch.billing_type, 'PIX')
+})
+
+test('o e-mail de contratação sai depois de gravar o evento do webhook', async () => {
+    state.storedRow = { barbershop_id: SHOP, status: 'pending', current_period_end: null, billing_type: 'PIX', plan: 'monthly', asaas_customer_id: 'cus_1' }
+    await service.handleWebhookEvent({ id: 'evt_order', event: 'PAYMENT_RECEIVED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-12-08', billingType: 'PIX', value: 35 })
+
+    const names = calls.map(([name]) => name)
+    assert.ok(names.indexOf('store.record') < names.indexOf('email.contract'))
+    assert.ok(called('email.contract')[0][1].asaas)
+})

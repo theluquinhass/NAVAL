@@ -6,6 +6,7 @@ import { validateCheckoutPayload, validatePlanChangePayload, validateWebhookEven
 const ERRORS = {
     BARBERSHOP_NOT_FOUND: [404, 'Perfil da barbearia não encontrado.'],
     ALREADY_SUBSCRIBED: [409, 'Sua assinatura já está ativa.'],
+    PAYMENT_ALREADY_RECEIVED: [409, 'Recebemos o seu pagamento. Atualize a página: o acesso já foi liberado.'],
     CHECKOUT_IN_PROGRESS: [409, 'Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.'],
     NOTHING_TO_CANCEL: [409, 'Não há assinatura ativa para cancelar.'],
     PLAN_CHANGE_NOT_ALLOWED: [409, 'Só dá para trocar de plano com a assinatura ativa e em dia.'],

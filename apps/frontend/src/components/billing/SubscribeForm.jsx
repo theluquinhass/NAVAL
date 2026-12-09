@@ -34,8 +34,8 @@ function PlanOption({ plan, checked, onSelect }) {
 // Starts (or restarts) the subscription checkout. Card data is typed on the
 // Asaas page; NAVAL only sends the CPF/CNPJ, the plan and the chosen method.
 // submitVerb: 'Assinar' or 'Reativar'; the button adds the chosen price.
-export default function SubscribeForm({ onCheckout, submitVerb = 'Assinar' }) {
-    const [plan, setPlan] = useState(SUGGESTED_PLAN)
+export default function SubscribeForm({ onCheckout, submitVerb = 'Assinar', initialPlan = SUGGESTED_PLAN }) {
+    const [plan, setPlan] = useState(initialPlan)
     const chosen = planOf(plan)
     const [document, setDocument] = useState('')
     const [billingType, setBillingType] = useState('CREDIT_CARD')

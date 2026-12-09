@@ -28,6 +28,16 @@ const ACTIONS = [
 
 const FREE_DAYS_PENDING = 'free-days'
 
+// "Marcar ativa" without a payment gives a free month while the Asaas charge
+// stays open (it can still be paid or turn the barbershop past due again).
+function withActivationWarning(action, sub) {
+    if (action.status !== 'active' || !sub.asaas_subscription_id || !['pending', 'past_due'].includes(sub.status)) return action
+    return {
+        ...action,
+        confirm: 'Marcar como ativa libera o acesso por 1 mês sem pagamento. A cobrança em aberto no Asaas continua valendo: se não for paga, a barbearia volta para inadimplente. Para dar tempo sem cobrar, use "Dar dias grátis".'
+    }
+}
+
 function freeDaysSuccess(sub) {
     const day = formatDateOnly(sub?.current_period_end)
     if (sub?.status === 'active' && sub.asaas_subscription_id) return `Dias grátis aplicados. Próxima cobrança em ${day}.`
@@ -203,7 +213,7 @@ function BarbershopDetail({ id }) {
                                         type="button"
                                         className={`admin-action-btn admin-action-btn--${action.variant}`}
                                         disabled={pending !== null}
-                                        onClick={() => requestStatusChange(action)}
+                                        onClick={() => requestStatusChange(withActivationWarning(action, sub))}
                                     >
                                         {pending === action.status ? 'Aguarde…' : action.label}
                                     </button>

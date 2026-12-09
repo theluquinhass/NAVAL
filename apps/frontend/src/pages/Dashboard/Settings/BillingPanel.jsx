@@ -73,6 +73,9 @@ export default function BillingPanel({ activeTab }) {
     // Canceled in the paid period or on a free trial: subscribing charges only when that period ends.
     const canSubscribeAhead = details?.status === 'canceled' || details?.status === 'trial'
     const onTrial = details?.status === 'trial'
+    // Late but still inside the tolerance: a new charge in another method.
+    const [switchingMethod, setSwitchingMethod] = useState(false)
+    const canSwitchMethod = details?.status === 'past_due' && details.hasAccess
     const waitingCard = Boolean(cardCheckout) || Boolean(canSubscribeAhead && details.cardPending)
 
     useEffect(() => {
@@ -173,6 +176,7 @@ export default function BillingPanel({ activeTab }) {
     }
 
     function handleResubscribe(result) {
+        setSwitchingMethod(false)
         if (result.firstChargeOn) {
             focusTarget.current = 'card'
             setCardCheckout({ url: safePaymentUrl(result.checkoutUrl), firstChargeOn: result.firstChargeOn, plan: result.plan })
@@ -283,6 +287,21 @@ export default function BillingPanel({ activeTab }) {
                                 <button className="ui-button ui-button--secondary" type="button" onClick={handleChangeMethod}>Trocar forma de pagamento</button>
                             </div>
                             <p className="billing-waiting__status" role="status">Esperando a confirmação do cartão...</p>
+                        </div>
+                    )}
+
+                    {canSwitchMethod && !paymentUrl && !switchingMethod && (
+                        <button className="ui-button ui-button--secondary billing-panel__switch" type="button" onClick={() => setSwitchingMethod(true)}>
+                            Pagar de outra forma (Pix ou outro cartão)
+                        </button>
+                    )}
+
+                    {canSwitchMethod && switchingMethod && !paymentUrl && (
+                        <div className="billing-panel__resubscribe">
+                            <h3>Pagar de outra forma</h3>
+                            <p>A cobrança em atraso é trocada por uma nova, com vencimento hoje, na forma que você escolher. Você continua com acesso até {formatDateOnly(details.graceEndsOn)} para pagar.</p>
+                            <SubscribeForm onCheckout={handleResubscribe} submitVerb="Gerar cobrança" initialPlan={details.plan} />
+                            <button className="ui-button ui-button--ghost" type="button" onClick={() => setSwitchingMethod(false)}>Voltar</button>
                         </div>
                     )}
 

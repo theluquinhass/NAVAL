@@ -8,9 +8,10 @@ import { DEFAULT_PLAN, PLANS, addDays, buildReactivationCheckout, checkoutLinkPa
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
+// Statuses whose open charge and late webhooks the status page checks in Asaas.
+// An active Pix owner is checked too (see getBilling): Pix does not charge by
+// itself, the owner pays each renewal on the Asaas invoice.
 const RECONCILABLE_STATUSES = ['pending', 'past_due']
-// Pix has no card charging by itself: an active Pix owner pays each renewal on
-// the Asaas invoice, so the panel shows the next open charge too.
 // Rows whose access still runs without an Asaas subscription charging: a new
 // subscription only charges when that period ends (card via Asaas Checkout).
 const CARD_REACTIVATION_STATUSES = ['canceled', 'trial']
@@ -297,12 +298,29 @@ export function remainingFreePeriod(row, today) {
     return stillFree ? { firstChargeOn: row.current_period_end } : null
 }
 
+/**
+ * Before a subscription is dropped to start a new checkout: a charge already
+ * paid whose webhook has not arrived (e.g. Pix paid seconds ago) is applied
+ * and the checkout stops with PAYMENT_ALREADY_RECEIVED, so the owner is never
+ * charged twice. When Asaas cannot be read, nothing is dropped.
+ */
+async function applyPaymentNotSeenYet(asaas, row, subscriptionId) {
+    const payments = await subscriptionPayments(asaas, subscriptionId)
+    const missed = missedPaymentEvent(row, subscriptionId, payments)
+    if (!missed) return
+    await handleWebhookEvent(missed)
+    clearBillingAccessCache()
+    throw new Error('PAYMENT_ALREADY_RECEIVED')
+}
+
 export async function startCheckout(token, user, { cpfCnpj, billingType, plan = DEFAULT_PLAN }) {
     const chosen = planOf(plan)
     const asaas = requireAsaas()
     const supabase = createUserClient(token)
     const row = await requireOwnerRow(supabase)
-    if (row.status === 'exempt' || (row.has_access && !CARD_REACTIVATION_STATUSES.includes(row.status))) {
+    // past_due still inside the tolerance may subscribe again to switch the
+    // payment method (e.g. a refused card to Pix) without waiting to be blocked.
+    if (row.status === 'exempt' || (row.has_access && !CARD_REACTIVATION_STATUSES.includes(row.status) && row.status !== 'past_due')) {
         throw new Error('ALREADY_SUBSCRIBED')
     }
 
@@ -312,6 +330,7 @@ export async function startCheckout(token, user, { cpfCnpj, billingType, plan = 
     // Canceled inside the paid period or on a free trial: charge only at its end.
     const freePeriod = remainingFreePeriod(row, today)
     const stillPaid = freePeriod !== null
+    const lateWithAccess = row.status === 'past_due' && row.has_access
     if (stillPaid && billingType === 'CREDIT_CARD') {
         return startCardReactivation(asaas, row, ids, user.id, freePeriod.firstChargeOn, plan)
     }
@@ -320,6 +339,7 @@ export async function startCheckout(token, user, { cpfCnpj, billingType, plan = 
     // active) is dropped before creating a new one so only one can ever
     // charge the owner. Already deleted ones (canceled) answer 404, tolerated.
     if (ids.asaas_subscription_id) {
+        await applyPaymentNotSeenYet(asaas, row, ids.asaas_subscription_id)
         await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
     }
     if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
@@ -349,7 +369,12 @@ export async function startCheckout(token, user, { cpfCnpj, billingType, plan = 
     let saved
     try {
         saved = await replaceSubscriptionIfUnchanged(barbershopId, ids.asaas_subscription_id ?? null, {
-            status: stillPaid ? 'active' : 'pending',
+            // Pix or a canceled plan inside its free/paid period is active at once,
+            // charged only when that period ends. On Pix the owner pays by hand,
+            // so the usual 7-day tolerance after that date applies (on purpose:
+            // without it a barber would be blocked the day the trial ends).
+            // A late owner switching method keeps the tolerance until paying.
+            status: stillPaid ? 'active' : (lateWithAccess ? 'past_due' : 'pending'),
             asaas_customer_id: customerId,
             asaas_subscription_id: subscription.id,
             billing_type: billingType,
@@ -546,7 +571,7 @@ export async function stopBillingForAccountDeletion(token) {
  * checkout id. Attach it to the barbershop waiting for that checkout.
  * @returns {Promise<object|null>} the linked row, or null when it is not ours
  */
-async function linkCheckoutSubscription(subscriptionId) {
+async function linkCheckoutSubscription(subscriptionId, contractEmails) {
     if (!isBillingConfigured()) return null
     let remote
     try {
@@ -567,8 +592,7 @@ async function linkCheckoutSubscription(subscriptionId) {
     await updateSubscription(waiting.barbershop_id, patch)
     clearBillingAccessCache()
     // Card registered on the reactivation checkout: the new contract starts now.
-    await sendContractConfirmation({
-        asaas: createAsaasClient(getAsaasConfig()),
+    contractEmails.push({
         customerId: patch.asaas_customer_id,
         billingType: patch.billing_type,
         plan: patch.plan ?? waiting.plan,
@@ -577,15 +601,29 @@ async function linkCheckoutSubscription(subscriptionId) {
     return { ...waiting, ...patch }
 }
 
+// The contract e-mail is sent after the webhook is recorded and without
+// waiting: its Asaas and Resend calls must not delay the answer to Asaas
+// (sendContractConfirmation never throws).
+function sendContractEmailsLater(contractEmails) {
+    if (contractEmails.length === 0 || !isBillingConfigured()) return
+    const asaas = createAsaasClient(getAsaasConfig())
+    for (const email of contractEmails) {
+        sendContractConfirmation({ asaas, ...email }).catch((error) => {
+            console.error('[billing] contract e-mail failed', error.message)
+        })
+    }
+}
+
 /** Applies an Asaas webhook event once. Unknown subscriptions/events are recorded and ignored. */
 export async function handleWebhookEvent(event) {
     if (await hasProcessedEvent(event.id)) return { duplicate: true, applied: false }
 
     let applied = false
+    const contractEmails = []
     if (event.subscriptionId) {
         let row = await findSubscriptionByAsaasId(event.subscriptionId)
         if (!row) {
-            row = await linkCheckoutSubscription(event.subscriptionId)
+            row = await linkCheckoutSubscription(event.subscriptionId, contractEmails)
             applied = Boolean(row)
         }
         const patch = row ? nextStateForEvent(row, event) : null
@@ -593,9 +631,8 @@ export async function handleWebhookEvent(event) {
             await updateSubscription(row.barbershop_id, patch)
             clearBillingAccessCache()
             applied = true
-            if (patch.status === 'active' && CONTRACT_START_STATUSES.includes(row.status) && isBillingConfigured()) {
-                await sendContractConfirmation({
-                    asaas: createAsaasClient(getAsaasConfig()),
+            if (patch.status === 'active' && CONTRACT_START_STATUSES.includes(row.status)) {
+                contractEmails.push({
                     customerId: row.asaas_customer_id,
                     billingType: patch.billing_type ?? row.billing_type,
                     plan: row.plan,
@@ -605,5 +642,6 @@ export async function handleWebhookEvent(event) {
         }
     }
     await recordEvent(event)
+    sendContractEmailsLater(contractEmails)
     return { duplicate: false, applied }
 }
