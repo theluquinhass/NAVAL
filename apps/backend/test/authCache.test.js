@@ -139,3 +139,31 @@ test('o usuário em cache mantém o e-mail (o checkout manda ao Asaas)', async (
     cacheUser(token, { id: 'user-9', email: 'dono@example.com', extra: 'ignorado' })
     assert.deepEqual(getCachedUser(token), { id: 'user-9', email: 'dono@example.com' })
 })
+
+function authError(name, status) {
+    return Object.assign(new Error('auth failure'), { name, status })
+}
+
+test('responde 503 AUTH_UNAVAILABLE (e não 401) quando o Supabase Auth está fora do ar', async () => {
+    const token = makeToken(Math.floor(Date.now() / 1000) + 3600)
+    for (const error of [authError('AuthRetryableFetchError', 0), authError('AuthRetryableFetchError', 502), authError('AuthUnknownError', 500)]) {
+        reset()
+        getUserResult = () => ({ data: { user: null }, error })
+        const consoleMock = mock.method(console, 'error', () => {})
+        try {
+            const response = await request(token)
+            assert.equal(response.status, 503)
+            assert.equal((await response.json()).code, 'AUTH_UNAVAILABLE')
+        } finally {
+            consoleMock.mock.restore()
+        }
+    }
+})
+
+test('token rejeitado pelo Supabase Auth (4xx) continua 401 SESSION_EXPIRED', async () => {
+    reset()
+    getUserResult = () => ({ data: { user: null }, error: authError('AuthApiError', 403) })
+    const response = await request(makeToken(Math.floor(Date.now() / 1000) + 3600))
+    assert.equal(response.status, 401)
+    assert.equal((await response.json()).code, 'SESSION_EXPIRED')
+})

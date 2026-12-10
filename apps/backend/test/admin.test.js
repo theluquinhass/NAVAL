@@ -219,6 +219,20 @@ test('adminAuthMiddleware returns 401 when getUser fails', async () => {
     assert.equal(res._status, 401)
 })
 
+test('adminAuthMiddleware returns 503 when Supabase Auth is unavailable', async () => {
+    supabaseGetUserResult = { data: { user: null }, error: Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', status: 0 }) }
+    const consoleMock = mock.method(console, 'error', () => {})
+    const req = { accessToken: 'tok' }
+    const res = makeRes()
+    try {
+        await adminAuthMiddleware(req, res, () => assert.fail('next() should not be called'))
+    } finally {
+        consoleMock.mock.restore()
+    }
+    assert.equal(res._status, 503)
+    assert.equal(res._body.code, 'AUTH_UNAVAILABLE')
+})
+
 test('adminAuthMiddleware returns 401 when accessToken is missing', async () => {
     const req = {}
     const res = makeRes()

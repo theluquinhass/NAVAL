@@ -1,5 +1,5 @@
 import { supabase } from '../config/supabase.js'
-import { AUTH_UNAVAILABLE, SESSION_EXPIRED, UNAUTHORIZED } from './authMiddleware.js'
+import { AUTH_UNAVAILABLE, SESSION_EXPIRED, UNAUTHORIZED, isAuthOutage } from './authMiddleware.js'
 
 // Runs after authMiddleware (which populates req.accessToken).
 // Makes a fresh getUser call to read app_metadata, which the auth cache does
@@ -15,6 +15,10 @@ export default async function adminAuthMiddleware(req, res, next) {
 
     try {
         const { data, error } = await supabase.auth.getUser(jwt)
+        if (isAuthOutage(error)) {
+            console.error('[admin-auth] Supabase Auth indisponível', error.name, error.status ?? '', error.message)
+            return res.status(503).json(AUTH_UNAVAILABLE)
+        }
         if (error || !data?.user) {
             return res.status(401).json(SESSION_EXPIRED)
         }
@@ -24,7 +28,8 @@ export default async function adminAuthMiddleware(req, res, next) {
         }
 
         next()
-    } catch {
+    } catch (error) {
+        console.error('[admin-auth] falha ao validar o token', error.message)
         return res.status(503).json(AUTH_UNAVAILABLE)
     }
 }
