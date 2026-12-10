@@ -2,6 +2,7 @@ import { after, beforeEach, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const calls = []
+const sentKeys = []
 let trials = []
 let processed = new Set()
 let contacts = {}
@@ -31,6 +32,7 @@ mock.module('../src/services/resendClient.js', {
         sendEmail: async (config, message) => {
             if (sendError) throw sendError
             calls.push(['send', message.to, message.subject])
+            sentKeys.push(message.idempotencyKey)
         }
     }
 })
@@ -43,6 +45,7 @@ const NOW = new Date('2027-01-04T12:00:00.000Z')
 
 beforeEach(() => {
     calls.length = 0
+    sentKeys.length = 0
     trials = [{ barbershop_id: 'shop-1', current_period_end: '2027-01-07' }]
     processed = new Set()
     contacts = { 'shop-1': { email: 'dono@example.com', barbershopName: 'Barbearia do Zé' } }
@@ -105,4 +108,10 @@ test('erro ao listar os testes não derruba o servidor', async () => {
     } finally {
         console.error = originalError
     }
+})
+
+test('usa o id do aviso como chave de idempotência no Resend (registro falho não reenvia o e-mail)', async () => {
+    await sendTrialEndingReminders(NOW)
+
+    assert.deepEqual(sentKeys, [trialReminderEventId('shop-1', '2027-01-07')])
 })

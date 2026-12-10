@@ -36,7 +36,9 @@ async function remindOne(config, trial, today) {
         daysLeft: daysBetween(today, trial.current_period_end),
         appOrigin: getAppOrigin()
     })
-    await sendEmail(config, { to: owner.email, ...email })
+    // Same key on every run: if recordEvent fails, or two runs overlap, Resend
+    // does not send the reminder twice.
+    await sendEmail(config, { to: owner.email, ...email, idempotencyKey: eventId })
     await recordEvent({ id: eventId, event: TRIAL_REMINDER_EVENT, barbershopId: trial.barbershop_id })
     return 'sent'
 }
