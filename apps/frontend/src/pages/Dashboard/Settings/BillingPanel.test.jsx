@@ -217,7 +217,8 @@ describe('Configurações – Assinatura', () => {
         expect(screen.getByText('Cadastre o cartão na página do Asaas. Nada é cobrado agora: a primeira cobrança de R$ 175,00 será em 29/12/2026.')).toBeTruthy()
         expect(screen.queryByRole('link', { name: 'Pagar cobrança em aberto' })).toBeNull()
         expect(screen.queryByRole('heading', { name: 'Reativar assinatura' })).toBeNull()
-        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Último passo: cadastrar o cartão' }))
+        // Focus moves in a passive effect after the render; wait for it instead of racing it.
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Último passo: cadastrar o cartão' })))
     })
 
     it('permite trocar a forma de pagamento durante o cadastro do cartão', async () => {
