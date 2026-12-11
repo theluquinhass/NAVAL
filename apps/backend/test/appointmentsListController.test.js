@@ -18,6 +18,16 @@ mock.module('../src/services/schedulingService.js', {
     }
 })
 
+// The controller imports config/supabase.js, which builds a client from the
+// env at import time; mock it so the test does not need a real .env.
+mock.module('../src/config/supabase.js', {
+    namedExports: {
+        createUserClient: () => ({}),
+        createPublicClient: () => ({}),
+        supabase: {}
+    }
+})
+
 const { getAppointmentsController } = await import('../src/controllers/schedulingController.js')
 
 after(() => mock.restoreAll())
