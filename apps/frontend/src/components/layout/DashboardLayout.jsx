@@ -5,6 +5,7 @@ import { useBookingNotifications } from '../../hooks/useBookingNotifications.js'
 import Header from './Header.jsx'
 import Sidebar from './Sidebar.jsx'
 import SubscriptionBanner from '../billing/SubscriptionBanner.jsx'
+import PushPrompt from '../notifications/PushPrompt.jsx'
 import './DashboardLayout.css'
 
 const MOBILE_QUERY = '(max-width: 48rem)'
@@ -138,6 +139,7 @@ export default function DashboardLayout({ children }) {
                 />
                 <div className="dashboard-layout__content" inert={mobileNavigationOpen}>
                     <SubscriptionBanner />
+                    <PushPrompt />
                     {children ?? (
                         <Suspense fallback={<p className="dashboard-loading" role="status">Carregando página...</p>}>
                             <Outlet />

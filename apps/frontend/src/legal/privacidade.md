@@ -20,6 +20,7 @@ Como agente de tratamento de pequeno porte, o NAVAL não indicou um encarregado 
 | Nome do barbeiro, nome e telefone da barbearia, endereço da página | Montar o seu painel e a sua página pública de agendamento | Execução de contrato (art. 7º, V) |
 | CPF ou CNPJ do responsável | Emitir a cobrança da assinatura, pelo Asaas | Execução de contrato (art. 7º, V) e obrigações fiscais (art. 7º, II) |
 | Situação da assinatura e forma de pagamento (cartão ou Pix, sem os dados do cartão) | Liberar ou bloquear o acesso conforme o pagamento ou o teste grátis, e avisar por e-mail quando o teste estiver acabando | Execução de contrato (art. 7º, V) |
+| Endereço de notificação de cada aparelho em que você ativar as notificações (criado pelo navegador) e o tipo de navegador | Avisar no celular quando um cliente agendar pelo seu link | Execução de contrato (art. 7º, V) |
 | Versão dos Termos e desta Política que você aceitou, data, IP e navegador | Provar o que foi combinado | Exercício regular de direitos (art. 7º, VI) |
 | Data, hora, IP, porta, página acessada e conta | Registros de acesso, para segurança e para responder a ordens judiciais | Legítimo interesse (art. 7º, IX) e exercício regular de direitos (art. 7º, VI) |
 | Mensagens que você nos envia pelo suporte | Responder você | Execução de contrato (art. 7º, V) |
@@ -32,7 +33,9 @@ O NAVAL **não usa** cookies de publicidade, pixels nem ferramentas de análise 
 
 - a sua sessão de login, para você não precisar entrar a cada página;
 - a sua preferência de tema, claro ou escuro;
-- se você já compartilhou o link de agendamento, para não repetir a dica.
+- se você já compartilhou o link de agendamento, para não repetir a dica;
+- se você dispensou a sugestão de ativar as notificações no celular;
+- se você ativar as notificações no celular, um pequeno programa do navegador (service worker) que só recebe e mostra essas notificações. Ele não guarda páginas nem dados.
 
 São itens necessários para o site funcionar ou que só guardam uma preferência sua, por isso não pedimos consentimento. Se isso mudar, esta Política será atualizada antes e pediremos a sua escolha.
 
@@ -44,16 +47,21 @@ São itens necessários para o site funcionar ou que só guardam uma preferênci
 | Supabase | Banco de dados e login | Brasil (São Paulo) |
 | Hostinger | Servidor onde o NAVAL roda e onde ficam os registros de acesso | Brasil |
 | Resend | E-mails de cadastro, de senha, de confirmação da assinatura, de aviso de fim do teste grátis e de aviso de novo agendamento (nome e e-mail) | Estados Unidos |
+| Serviço de notificação do seu navegador (Google, Apple, Mozilla ou Microsoft, conforme o aparelho) | Entregar a notificação de agendamento novo no seu celular, se você ativar. A mensagem vai criptografada: o serviço vê só o endereço do aparelho, não o conteúdo | Estados Unidos |
 
 Não vendemos dados. Também podemos fornecer dados a autoridades quando a lei ou uma ordem judicial exigir.
 
 ## 5. Transferência internacional
 
-O banco de dados e o servidor ficam no Brasil. Só os e-mails saem do país: o Resend, que os envia, fica nos Estados Unidos. Para essa transferência usamos os mecanismos da LGPD (arts. 33 a 36) e da Resolução CD/ANPD 19/2024. Com o Resend, adotamos as cláusulas-padrão contratuais aprovadas pela ANPD.
+O banco de dados e o servidor ficam no Brasil. Saem do país só os e-mails e, se você ativar, as notificações no celular:
+
+- **E-mails:** o Resend, que os envia, fica nos Estados Unidos. Para essa transferência usamos os mecanismos da LGPD (arts. 33 a 36) e da Resolução CD/ANPD 19/2024. Com o Resend, adotamos as cláusulas-padrão contratuais aprovadas pela ANPD.
+- **Notificações no celular:** passam pelo serviço de notificação do fabricante do seu navegador, que fica no exterior. A mensagem vai criptografada de ponta a ponta e não traz o nome dos seus clientes, só o serviço e o horário. Essa transferência é necessária para entregar o aviso que você pediu (LGPD, art. 33, IX, com o art. 7º, V). Você pode desativar a qualquer momento.
 
 ## 6. Por quanto tempo guardamos
 
 - **Conta e dados da barbearia:** enquanto a sua conta existir. Você pode excluir a conta a qualquer momento, em Configurações → Seus dados, e tudo é apagado na hora. Se você só cancelar o plano, os dados continuam guardados para quando você voltar, até você excluir a conta.
+- **Aparelhos com notificação no celular:** até você desativar no aparelho, excluir a conta ou o navegador avisar que a inscrição acabou. Nesse último caso, o endereço é apagado sozinho.
 - **Registros de acesso:** 186 dias (6 meses e alguns dias de margem). Depois são apagados automaticamente.
 - **Dados de cobrança no Asaas:** pelo prazo das obrigações fiscais e contábeis, sob responsabilidade também do Asaas.
 

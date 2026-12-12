@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthContext } from "./authContext.js";
 import { supabase } from "../lib/supabase";
 import { RESET_PASSWORD_PATH } from "../routes/authPaths.js";
+import { disablePushOnLogout } from "../utils/push.js";
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null)
@@ -41,7 +42,11 @@ export function AuthProvider({ children }) {
         }
     }, [])
 
-    const signOut = useCallback(() => supabase.auth.signOut(), [])
+    // A shared or borrowed phone must stop receiving this account's bookings.
+    const signOut = useCallback(async () => {
+        await disablePushOnLogout()
+        return supabase.auth.signOut()
+    }, [])
 
     const value = useMemo(() => ({
         session,

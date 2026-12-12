@@ -25,12 +25,18 @@ mock.module('../src/services/resendClient.js', {
     }
 })
 
+const pushed = []
+mock.module('../src/services/bookingPush.js', {
+    namedExports: { notifyNewPublicBookingPush: async (booking) => { pushed.push(booking); return { sent: 1, removed: 0, failed: 0 } } }
+})
+
 const { notifyNewPublicBooking } = await import('../src/services/bookingNotifier.js')
 after(() => mock.restoreAll())
 
 const BOOKING = { barbershopId: 'shop-1', customerName: 'João', customerPhone: '84996590488', serviceName: 'Corte', startsAt: '2026-12-05T17:00:00.000Z' }
 
 beforeEach(() => {
+    pushed.length = 0
     sent.length = 0
     target = { email: 'dono@barbearia.com', enabled: true, barbershopName: 'Barbearia do Zé' }
     configured = true
@@ -68,4 +74,20 @@ test('falha no envio ou na leitura nunca lança erro (o agendamento já foi feit
     } finally {
         console.error = originalError
     }
+})
+
+test('manda o push no celular junto com o e-mail, mesmo quando o e-mail falha ou está desligado', async () => {
+    sendError = new Error('RESEND_UNAVAILABLE')
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        assert.equal(await notifyNewPublicBooking(BOOKING), 'failed')
+    } finally {
+        console.error = originalError
+    }
+    sendError = null
+    target = { ...target, enabled: false }
+    assert.equal(await notifyNewPublicBooking(BOOKING), 'disabled')
+    assert.equal(pushed.length, 2)
+    assert.equal(pushed[0].barbershopId, 'shop-1')
 })

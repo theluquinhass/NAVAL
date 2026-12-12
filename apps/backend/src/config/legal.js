@@ -7,7 +7,7 @@
 // contract e-mail links to /termos/versoes/<version>.
 export const LEGAL_DOCUMENT_VERSIONS = Object.freeze({
     terms: '2026-12-09',
-    privacy: '2026-12-08'
+    privacy: '2026-12-11'
 })
 
 export const LEGAL_DOCUMENTS = Object.keys(LEGAL_DOCUMENT_VERSIONS)

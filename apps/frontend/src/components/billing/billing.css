@@ -79,3 +79,9 @@
 .billing-refund { display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-secondary); }
 .billing-refund h3 { margin: 0; font-size: var(--font-size-base); }
 .billing-refund p { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); }
+
+/* Phone notifications prompt (same look as the trial banner). */
+.push-prompt__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.push-prompt__dismiss { min-height: var(--tap-target); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--color-muted); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
+.push-prompt__dismiss:hover { color: var(--color-foreground); text-decoration: underline; }
+.push-prompt__dismiss:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }

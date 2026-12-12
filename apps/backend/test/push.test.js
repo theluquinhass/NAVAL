@@ -1,0 +1,77 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { getPushConfig, isAllowedPushEndpoint } from '../src/config/push.js'
+import { validatePushEndpoint, validatePushSubscription } from '../src/validation/pushValidation.js'
+import { sendPush } from '../src/services/pushSender.js'
+
+const P256DH = 'B' + 'A'.repeat(86)
+const AUTH = 'A'.repeat(22)
+const FCM = 'https://fcm.googleapis.com/fcm/send/abc123'
+const CONFIG = { publicKey: 'pub', privateKey: 'priv', subject: 'mailto:suporte@appnaval.com' }
+
+test('aceita só endereços dos serviços de push (sem SSRF para endereços internos)', () => {
+    for (const ok of [FCM, 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/abc', 'https://wns2-par02p.notify.windows.com/w/?token=x']) {
+        assert.equal(isAllowedPushEndpoint(ok), true, ok)
+    }
+    for (const bad of [
+        'http://fcm.googleapis.com/fcm/send/x',
+        'https://fcm.googleapis.com:8443/fcm/send/x',
+        'https://fcm.googleapis.com.evil.com/x',
+        'https://user:pass@fcm.googleapis.com/x',
+        'https://169.254.169.254/latest/meta-data',
+        'https://localhost/x',
+        'https://evilpush.apple.com.attacker.net/x',
+        'https://FCM.googleapis.com/fcm/send/x',
+        'https://fcm.googleapis.com:443/fcm/send/x',
+        'nao é url',
+        `https://fcm.googleapis.com/${'a'.repeat(1000)}`,
+        null
+    ]) {
+        assert.equal(isAllowedPushEndpoint(bad), false, String(bad).slice(0, 60))
+    }
+})
+
+test('configuração VAPID: exige as três variáveis e contato mailto/https', () => {
+    assert.deepEqual(getPushConfig({ VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:a@b.com' }),
+        { publicKey: 'pub', privateKey: 'priv', subject: 'mailto:a@b.com' })
+    assert.equal(getPushConfig({ VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: 'mailto:a@b.com' }), null)
+    assert.equal(getPushConfig({ VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'a@b.com' }), null)
+})
+
+test('valida a inscrição enviada pelo navegador', () => {
+    assert.deepEqual(validatePushSubscription({ endpoint: FCM, keys: { p256dh: P256DH, auth: AUTH } }),
+        { subscription: { endpoint: FCM, p256dh: P256DH, auth: AUTH } })
+    for (const body of [
+        null, [], {},
+        { endpoint: 'https://interno.local/x', keys: { p256dh: P256DH, auth: AUTH } },
+        { endpoint: FCM },
+        { endpoint: FCM, keys: { p256dh: 'curta', auth: AUTH } },
+        { endpoint: FCM, keys: { p256dh: P256DH, auth: 'com espaço e+/' } }
+    ]) {
+        assert.ok(validatePushSubscription(body).error, JSON.stringify(body))
+    }
+    assert.deepEqual(validatePushEndpoint({ endpoint: FCM }), { endpoint: FCM })
+    assert.ok(validatePushEndpoint({ endpoint: 'https://x.local/' }).error)
+})
+
+test('envio: mensagem criptografada com VAPID; 404/410 = aparelho saiu; outros erros sobem', async () => {
+    const calls = []
+    const ok = { sendNotification: async (...args) => { calls.push(args) } }
+    assert.equal(await sendPush(CONFIG, { endpoint: FCM, p256dh: P256DH, auth: AUTH }, { title: 'T', body: 'B', url: '/x' }, ok), 'sent')
+    const [subscription, payload, options] = calls[0]
+    assert.deepEqual(subscription, { endpoint: FCM, keys: { p256dh: P256DH, auth: AUTH } })
+    assert.deepEqual(JSON.parse(payload), { title: 'T', body: 'B', url: '/x' })
+    assert.deepEqual(options.vapidDetails, { subject: CONFIG.subject, publicKey: 'pub', privateKey: 'priv' })
+    assert.equal(options.urgency, 'high')
+
+    for (const statusCode of [404, 410]) {
+        const gone = { sendNotification: async () => { throw Object.assign(new Error('gone'), { statusCode }) } }
+        assert.equal(await sendPush(CONFIG, { endpoint: FCM, p256dh: P256DH, auth: AUTH }, {}, gone), 'gone')
+    }
+    const down = { sendNotification: async () => { throw Object.assign(new Error('down'), { statusCode: 503 }) } }
+    await assert.rejects(sendPush(CONFIG, { endpoint: FCM, p256dh: P256DH, auth: AUTH }, {}, down), { message: 'PUSH_SEND_FAILED' })
+
+    // A forbidden endpoint never leaves the server.
+    const never = { sendNotification: async () => { throw new Error('não deveria chamar') } }
+    assert.equal(await sendPush(CONFIG, { endpoint: 'https://interno.local/x', p256dh: P256DH, auth: AUTH }, {}, never), 'gone')
+})

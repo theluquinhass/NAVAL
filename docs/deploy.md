@@ -154,6 +154,7 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
 | `ASAAS_WEBHOOK_TOKEN` | 32 a 255 caracteres, ex.: `openssl rand -hex 32` |
 | `API_PUBLIC_URL` | `https://<domínio>/api` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Chave do Resend (permissão de envio, domínio verificado) e remetente. Envia a confirmação da assinatura e o aviso de novo agendamento ao dono; sem a chave, a API avisa na subida e não envia |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Notificação no celular (Web Push). Gere o par uma vez com `npx web-push generate-vapid-keys` (em `apps/backend`); `VAPID_SUBJECT` é um contato `mailto:` ou `https://`. Não troque o par depois: os aparelhos já ativados param de receber. Sem as três, a API avisa na subida e o push fica desligado |
 
 `apps/frontend/.env`: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (públicas; nada de segredo em `VITE_*`). O `VITE_API_URL` já é `/api` no build de produção.
 

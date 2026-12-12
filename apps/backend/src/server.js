@@ -3,6 +3,7 @@ import { missingBillingConfig } from './config/billing.js'
 import { pruneAccessLogs } from './middlewares/accessLog.js'
 import { getEmailConfig } from './config/email.js'
 import { sendTrialEndingReminders } from './services/trialReminder.js'
+import { getPushConfig } from './config/push.js'
 
 const port = Number(process.env.PORT) || 3000
 const SHUTDOWN_TIMEOUT_MS = 8_000
@@ -10,6 +11,10 @@ const SHUTDOWN_TIMEOUT_MS = 8_000
 const missingBilling = missingBillingConfig()
 if (missingBilling.length > 0) {
     console.warn(`[startup] cobrança incompleta: confira ${missingBilling.join(', ')} (sem isso barbearias novas não conseguem assinar)`)
+}
+
+if (process.env.NODE_ENV === 'production' && !getPushConfig()) {
+    console.warn('[startup] VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT vazios: as notificações no celular ficam desligadas')
 }
 
 if (process.env.NODE_ENV === 'production' && !getEmailConfig()) {

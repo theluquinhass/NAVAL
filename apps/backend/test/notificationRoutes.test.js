@@ -5,11 +5,25 @@ const calls = []
 let bookings = []
 let hasMore = false
 
+mock.module('../src/config/supabase.js', {
+    namedExports: { supabase: {}, createUserClient: () => ({}), createPublicClient: () => ({}) }
+})
+
 mock.module('../src/services/notificationService.js', {
     namedExports: {
         getNotificationSettings: async (...args) => { calls.push(['get', ...args]); return { email: true, sound: false } },
         updateNotificationSettings: async (...args) => { calls.push(['put', ...args]); return args[2] },
         listNewPublicBookings: async (...args) => { calls.push(['list', ...args]); return { bookings, hasMore } }
+    }
+})
+
+let pushError = null
+mock.module('../src/services/pushService.js', {
+    namedExports: {
+        getPushPublicKey: () => 'BPUBLICKEY',
+        savePushDevice: async (...args) => { calls.push(['pushSave', ...args]); if (pushError) throw pushError },
+        removePushDevice: async (...args) => { calls.push(['pushRemove', ...args]) },
+        sendTestPush: async (...args) => { calls.push(['pushTest', ...args]); if (pushError) throw pushError }
     }
 })
 
@@ -25,7 +39,7 @@ function response() {
 }
 const REQ = { accessToken: 't', user: { id: 'u1' } }
 
-beforeEach(() => { calls.length = 0; bookings = []; hasMore = false })
+beforeEach(() => { calls.length = 0; bookings = []; hasMore = false; pushError = null })
 
 test('lê e salva as preferências de aviso, validando os campos', async () => {
     let res = response()
@@ -90,4 +104,52 @@ test('"since" muito antigo é limitado às últimas 24 horas', async () => {
     await controller.getNewBookingsController({ ...REQ, query: { since: '2020-01-01T00:00:00.000Z' } }, res)
     const from = Date.parse(calls[0][3])
     assert.ok(Date.now() - from <= 24 * 60 * 60 * 1000 + 1000)
+})
+
+const PUSH_BODY = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) } }
+
+test('push: devolve a chave pública e salva o aparelho validado', async () => {
+    let res = response()
+    controller.getPushPublicKeyController(REQ, res)
+    assert.deepEqual(res.body, { publicKey: 'BPUBLICKEY' })
+
+    res = response()
+    res.end = function () { return this }
+    await controller.postPushSubscriptionController({ ...REQ, body: PUSH_BODY, get: () => 'Mozilla/5.0 Teste' }, res)
+    assert.equal(res.statusCode, 204)
+    assert.deepEqual(calls[0], ['pushSave', 't', { endpoint: PUSH_BODY.endpoint, p256dh: PUSH_BODY.keys.p256dh, auth: PUSH_BODY.keys.auth }, 'Mozilla/5.0 Teste'])
+})
+
+test('push: recusa endereço que não é de serviço de push, sem salvar', async () => {
+    const res = response()
+    await controller.postPushSubscriptionController({ ...REQ, body: { ...PUSH_BODY, endpoint: 'https://169.254.169.254/x' } }, res)
+    assert.equal(res.statusCode, 400)
+    assert.equal(res.body.code, 'VALIDATION_ERROR')
+    assert.equal(calls.length, 0)
+})
+
+test('push: teste traduz aparelho desativado (410) e push não configurado (503)', async () => {
+    for (const [code, status] of [['PUSH_DEVICE_GONE', 410], ['PUSH_NOT_CONFIGURED', 503], ['PUSH_DEVICE_NOT_FOUND', 404]]) {
+        pushError = new Error(code)
+        const res = response()
+        await controller.postPushTestController({ ...REQ, body: { endpoint: PUSH_BODY.endpoint } }, res)
+        assert.equal(res.statusCode, status, code)
+        assert.equal(res.body.code, code)
+    }
+})
+
+test('push: desativar remove o aparelho do próprio dono', async () => {
+    const res = response()
+    res.end = function () { return this }
+    await controller.deletePushSubscriptionController({ ...REQ, body: { endpoint: PUSH_BODY.endpoint } }, res)
+    assert.equal(res.statusCode, 204)
+    assert.deepEqual(calls[0], ['pushRemove', 't', PUSH_BODY.endpoint])
+})
+
+test('push: dono sem assinatura recebe 402 ao ativar', async () => {
+    pushError = new Error('SUBSCRIPTION_REQUIRED')
+    const res = response()
+    await controller.postPushSubscriptionController({ ...REQ, body: PUSH_BODY, get: () => '' }, res)
+    assert.equal(res.statusCode, 402)
+    assert.equal(res.body.code, 'SUBSCRIPTION_REQUIRED')
 })

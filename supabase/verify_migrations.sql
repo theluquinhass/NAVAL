@@ -84,7 +84,9 @@ functions_ as (
            'account_export',
            'account_delete',
            'finance_protect_stock_expenses',
-           'limit_public_bookings_per_phone'
+           'limit_public_bookings_per_phone',
+           'push_subscribe',
+           'push_unsubscribe'
        )
 ),
 markers as (
@@ -483,7 +485,12 @@ markers as (
         (select count(*) from functions_
           where proname = 'billing_create_pending_subscription'
             and def ilike '%v_trial_days - 1%') = 1
-            as m202612080003
+            as m202612080003,
+
+        -- 202612110001_push_subscriptions.sql
+        (select count(*) from tables_ where relname = 'push_subscriptions') = 1
+        and (select count(*) from functions_ where proname in ('push_subscribe', 'push_unsubscribe')) = 2
+            as m202612110001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -526,7 +533,8 @@ expected(version, file_name, applied) as (
         ('202612050002', '202612050002_fix_sale_refund_and_account_delete.sql', (select m202612050002 from markers)),
         ('202612080001', '202612080001_signup_free_trial.sql', (select m202612080001 from markers)),
         ('202612080002', '202612080002_billing_plans.sql', (select m202612080002 from markers)),
-        ('202612080003', '202612080003_signup_trial_exact_30_days.sql', (select m202612080003 from markers))
+        ('202612080003', '202612080003_signup_trial_exact_30_days.sql', (select m202612080003 from markers)),
+        ('202612110001', '202612110001_push_subscriptions.sql', (select m202612110001 from markers))
     ) as v(version, file_name, applied)
 )
 select

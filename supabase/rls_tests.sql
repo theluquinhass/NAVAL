@@ -1664,6 +1664,91 @@ begin
     raise notice 'OK exportação traz só os dados da própria barbearia';
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- Push devices: owner-only, written only through push_subscribe/unsubscribe,
+-- push-service hosts only, at most 10 devices per barbershop.
+-- ---------------------------------------------------------------------------
+
+select rls_test.expect_blocked('anon push_subscribe (sem EXECUTE)',
+    $$select public.push_subscribe('https://fcm.googleapis.com/fcm/send/anon', 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA', null)$$, null);
+
+select rls_test.expect_blocked('push_subscriptions insert direto',
+    $$insert into public.push_subscriptions (profile_id, user_id, endpoint, p256dh, auth_secret)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111',
+              'https://fcm.googleapis.com/fcm/send/direto', 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA')$$,
+    '11111111-1111-4111-8111-111111111111');
+
+select rls_test.expect_blocked('push_subscribe recusa endereço fora dos serviços de push',
+    $$select public.push_subscribe('https://interno.exemplo.local/hook', 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA', null)$$,
+    '11111111-1111-4111-8111-111111111111', '23514');
+
+do $$
+declare v_count bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    perform public.push_subscribe('https://fcm.googleapis.com/fcm/send/aparelho-a', 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA', 'Teste A');
+    perform public.push_subscribe('https://web.push.apple.com/aparelho-a2', 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA', null);
+
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    select count(*) into v_count from public.push_subscriptions;
+    if v_count <> 0 then raise exception 'FALHOU B vê aparelhos de A: %', v_count; end if;
+    -- B cannot remove A's device.
+    perform public.push_unsubscribe('https://fcm.googleapis.com/fcm/send/aparelho-a');
+
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    select count(*) into v_count from public.push_subscriptions;
+    if v_count <> 2 then raise exception 'FALHOU A deveria ver 2 aparelhos, vê %', v_count; end if;
+    raise notice 'OK aparelhos de push isolados por dono';
+end $$;
+
+-- B has no subscription here: activating push is refused like other panel RPCs.
+select rls_test.expect_blocked('push_subscribe sem assinatura (B bloqueada)',
+    $$select public.push_subscribe('https://web.push.apple.com/aparelho-b', 'B' || repeat('A', 86), repeat('A', 22), null)$$,
+    '22222222-2222-4222-8222-222222222222', 'PT402');
+
+set local role postgres;
+update public.billing_subscriptions set status = 'exempt' where barbershop_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set local role authenticated;
+
+do $$
+declare v_count bigint;
+begin
+
+    -- Same browser, new login: the device moves to B.
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    perform public.push_subscribe('https://web.push.apple.com/aparelho-a2', 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA', null);
+    select count(*) into v_count from public.push_subscriptions;
+    if v_count <> 1 then raise exception 'FALHOU aparelho não passou para B: %', v_count; end if;
+    perform public.push_unsubscribe('https://web.push.apple.com/aparelho-a2');
+    select count(*) into v_count from public.push_subscriptions;
+    if v_count <> 0 then raise exception 'FALHOU B não removeu o próprio aparelho: %', v_count; end if;
+    raise notice 'OK aparelho troca de dono e o dono remove o próprio aparelho';
+
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    for i in 1..12 loop
+        perform public.push_subscribe('https://fcm.googleapis.com/fcm/send/limite-' || i, 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA', null);
+    end loop;
+    select count(*) into v_count from public.push_subscriptions;
+    if v_count <> 10 then raise exception 'FALHOU limite de 10 aparelhos: %', v_count; end if;
+    if not exists (select 1 from public.push_subscriptions where endpoint like '%limite-12') then
+        raise exception 'FALHOU limite apagou o aparelho mais novo';
+    end if;
+    raise notice 'OK no máximo 10 aparelhos por barbearia, os mais novos ficam';
+end $$;
+
+do $$
+declare v_export jsonb;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    v_export := public.account_export();
+    if jsonb_array_length(v_export -> 'push_devices') <> 10
+       or (v_export -> 'push_devices' -> 0) ? 'p256dh'
+       or (v_export -> 'push_devices' -> 0) ? 'auth_secret' then
+        raise exception 'FALHOU exportação dos aparelhos de push: %', v_export -> 'push_devices' -> 0;
+    end if;
+    raise notice 'OK exportação lista os aparelhos de push, sem as chaves';
+end $$;
+
 do $$
 declare
     v_shop constant uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -1678,7 +1763,7 @@ begin
     foreach v_table in array array[
         'services', 'barbershop_working_hours', 'appointments', 'customers', 'customer_reminders',
         'customer_opt_out_events', 'payments', 'payment_refunds', 'expenses', 'expense_categories',
-        'products', 'inventory_movements', 'sales', 'sale_items'
+        'products', 'inventory_movements', 'sales', 'sale_items', 'push_subscriptions'
     ]
     loop
         execute format('select count(*) from public.%I where profile_id = $1', v_table) into v_count using v_shop;

@@ -4,6 +4,7 @@ import { getNotificationSettings, saveNotificationSettings } from '../../../serv
 import { getErrorMessage } from '../../../utils/dashboard.js'
 import { playNotificationSound } from '../../../utils/notificationSound.js'
 import Feedback from './SettingsFeedback.jsx'
+import PushSection from './PushSection.jsx'
 
 export default function NotificationsPanel({ activeTab }) {
     const isActive = activeTab === 'notifications'
@@ -77,6 +78,8 @@ export default function NotificationsPanel({ activeTab }) {
                     </div>
                 </form>
             )}
+
+            {isActive && <PushSection />}
         </section>
     )
 }
