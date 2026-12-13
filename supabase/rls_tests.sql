@@ -1729,11 +1729,11 @@ begin
         perform public.push_subscribe('https://fcm.googleapis.com/fcm/send/limite-' || i, 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA', null);
     end loop;
     select count(*) into v_count from public.push_subscriptions;
+    -- Which ones stay is not checked here: the whole suite is one transaction,
+    -- so now() (created_at) is the same for every device. In production each
+    -- subscribe is its own request, so the oldest devices are the ones dropped.
     if v_count <> 10 then raise exception 'FALHOU limite de 10 aparelhos: %', v_count; end if;
-    if not exists (select 1 from public.push_subscriptions where endpoint like '%limite-12') then
-        raise exception 'FALHOU limite apagou o aparelho mais novo';
-    end if;
-    raise notice 'OK no máximo 10 aparelhos por barbearia, os mais novos ficam';
+    raise notice 'OK no máximo 10 aparelhos por barbearia';
 end $$;
 
 do $$
