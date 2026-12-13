@@ -120,3 +120,23 @@ test('apaga só os arquivos diários além dos 6 meses de guarda', async () => {
 test('limpeza tolera diretório ainda inexistente', async () => {
     assert.deepEqual(await pruneAccessLogs({ dir: path.join(await tempDir(), 'nao-existe') }), [])
 })
+
+test('falha ao criar o diretório de registros é informada uma vez, com a causa', async () => {
+    const parent = await tempDir()
+    const blocker = path.join(parent, 'not-a-dir')
+    await writeFile(blocker, '')
+    const originalError = console.error
+    const errors = []
+    console.error = (message) => errors.push(message)
+    try {
+        const log = createAccessLog({ dir: path.join(blocker, 'logs') })
+        assert.equal(finish(log, fakeRequest()), true)
+        assert.equal(finish(log, fakeRequest()), true)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+    } finally {
+        console.error = originalError
+    }
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /criar o diretório/)
+    assert.match(errors[0], /ENOTDIR/)
+})

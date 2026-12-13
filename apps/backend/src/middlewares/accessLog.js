@@ -52,12 +52,16 @@ export function accessRecord(req, res, now, isTrustedProxy) {
 
 /**
  * Express middleware that appends one record per finished request. Writing is
- * asynchronous and never fails the request; a write error is logged once.
+ * asynchronous and never fails the request; a directory or write error is
+ * logged once.
  * @param {{ dir: string, now?: () => Date, append?: typeof appendFile }} options
  */
 export function createAccessLog({ dir, now = () => new Date(), append = appendFile }) {
     let reportedError = false
-    let ready = mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => {})
+    let ready = mkdir(dir, { recursive: true, mode: 0o700 }).catch((error) => {
+        reportedError = true
+        console.error(`[access-log] falha ao criar o diretório de registros de acesso: ${error.message}`)
+    })
 
     return function accessLog(req, res, next) {
         res.on('finish', () => {
