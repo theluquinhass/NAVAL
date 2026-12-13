@@ -46,6 +46,7 @@ mock.module('../src/services/billingService.js', {
     namedExports: {
         postponeSubscriptionCharges: async () => ({ movedPayments: 0, nextDueDate: null }),
         dropUnpaidSubscription: async () => {},
+        forgiveDueCharges: async () => ({ canceled: 0, nextChargeOn: null }),
         getBilling: async () => ({}),
         startCheckout: async () => ({}),
         cancelSubscription: async () => ({}),

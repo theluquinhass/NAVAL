@@ -88,18 +88,19 @@ describe('Detalhe da barbearia (admin)', () => {
         await waitFor(() => expect(adminApi.updateBillingStatus).toHaveBeenCalledWith(SHOP_A.id, 'past_due'))
     })
 
-    it('marcar ativa com cobrança em aberto no Asaas avisa que libera 1 mês sem pagamento', async () => {
+    it('marcar ativa com cobrança em aberto no Asaas avisa que ela será cancelada e informa quantas foram', async () => {
         const late = { ...SHOP_A, billing_subscriptions: { status: 'past_due', billing_type: 'PIX', current_period_end: '2026-12-04', asaas_subscription_id: 'sub_1' } }
         adminApi.getBarbershop.mockResolvedValue({ barbershop: late, events: [] })
-        adminApi.updateBillingStatus.mockResolvedValue({ barbershop: { ...late, billing_subscriptions: { ...late.billing_subscriptions, status: 'active' } }, events: [] })
+        adminApi.updateBillingStatus.mockResolvedValue({ barbershop: { ...late, billing_subscriptions: { ...late.billing_subscriptions, status: 'active' } }, events: [], canceledCharges: 1 })
         renderDetail()
 
         fireEvent.click(await screen.findByRole('button', { name: 'Marcar ativa' }))
         const dialog = screen.getByRole('dialog', { name: 'Marcar ativa?' })
-        expect(dialog.textContent).toContain('libera o acesso por 1 mês sem pagamento')
+        expect(dialog.textContent).toContain('as cobranças já vencidas no Asaas serão canceladas')
         expect(adminApi.updateBillingStatus).not.toHaveBeenCalled()
         fireEvent.click(within(dialog).getByRole('button', { name: 'Marcar ativa' }))
         await waitFor(() => expect(adminApi.updateBillingStatus).toHaveBeenCalledWith(SHOP_A.id, 'active'))
+        expect(await screen.findByText('Status alterado para "Ativa". 1 cobrança vencida foi cancelada no Asaas.')).toBeTruthy()
     })
 
     it('ações não destrutivas não pedem confirmação', async () => {

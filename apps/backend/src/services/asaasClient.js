@@ -44,6 +44,8 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         })}`),
         // billingType, value and dueDate are required (atualizar-cobranca-existente).
         updatePayment: (id, payment) => request('PUT', `/payments/${encodeURIComponent(id)}`, payment),
+        // Removes an unpaid charge (pending or overdue); the subscription stays.
+        deletePayment: (id) => request('DELETE', `/payments/${encodeURIComponent(id)}`),
         // Hosted checkout: the owner types the card on Asaas, never on NAVAL.
         createCheckout: (checkout) => request('POST', '/checkouts', checkout),
         cancelCheckout: (id) => request('POST', `/checkouts/${encodeURIComponent(id)}/cancel`),

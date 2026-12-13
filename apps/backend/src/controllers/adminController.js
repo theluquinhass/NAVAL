@@ -1,5 +1,6 @@
 import { isUuid } from '../validation/shared.js'
-import { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents, patchBillingStatus } from '../services/adminStore.js'
+import { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents } from '../services/adminStore.js'
+import { changeBillingStatus } from '../services/adminStatusChange.js'
 import { grantFreeDays } from '../services/adminFreeDays.js'
 import { MAX_FREE_DAYS, MIN_FREE_DAYS } from '../services/billingRules.js'
 import { clearBillingAccessCache } from '../services/billingAccessService.js'
@@ -23,10 +24,10 @@ async function eventsFor(barbershop) {
 }
 
 // Re-reads the barbershop after an admin write and answers like GET.
-async function respondWithDetail(res, id) {
+async function respondWithDetail(res, id, extra = {}) {
     const barbershop = await getBarbershopDetail(id)
     if (!barbershop) return res.status(404).json(NOT_FOUND)
-    return res.status(200).json({ barbershop, events: await eventsFor(barbershop) })
+    return res.status(200).json({ barbershop, events: await eventsFor(barbershop), ...extra })
 }
 
 export async function handleListBarbershops(req, res) {
@@ -70,15 +71,29 @@ export async function handleUpdateBillingStatus(req, res) {
     }
 
     try {
-        await patchBillingStatus(id, status)
+        const { canceledCharges } = await changeBillingStatus(id, status)
         // The owner's access is cached for a few seconds: apply the override now.
         clearBillingAccessCache()
-        return await respondWithDetail(res, id)
+        return await respondWithDetail(res, id, { canceledCharges })
     } catch (error) {
         if (error.message === 'BARBERSHOP_NOT_FOUND') return res.status(404).json(NOT_FOUND)
+        const known = STATUS_ERRORS[error.message]
+        if (known) {
+            if (known[0] >= 500) console.error('[admin] updateBillingStatus failed', error.message, error.cause?.message ?? '', error.cause?.cause?.message ?? '')
+            return res.status(known[0]).json({ error: known[1], code: error.message })
+        }
         console.error('[admin] updateBillingStatus failed', error.message)
         return res.status(500).json({ error: 'Erro ao alterar status da assinatura.', code: 'ADMIN_WRITE_FAILED' })
     }
+}
+
+const STATUS_ERRORS = {
+    ADMIN_BILLING_IN_PROGRESS: [409, 'Já há uma mudança de cobrança em andamento para esta barbearia. Aguarde.'],
+    ADMIN_STATUS_ROW_CHANGED: [409, 'A assinatura mudou enquanto o status era aplicado (por exemplo, um pagamento chegou). Nada foi alterado; atualize a página e tente de novo.'],
+    BILLING_NOT_CONFIGURED: [503, 'A cobrança (Asaas) não está configurada neste servidor.'],
+    ADMIN_ACTIVE_ASAAS_FAILED: [502, 'O Asaas não confirmou o cancelamento das cobranças vencidas. Nada foi alterado; tente de novo.'],
+    ADMIN_ACTIVE_ASAAS_PARTIAL: [500, 'Só parte das cobranças vencidas foi cancelada no Asaas e o status não mudou. Confira no Asaas antes de tentar de novo.'],
+    ADMIN_ACTIVE_PARTIAL: [500, 'As cobranças vencidas foram canceladas no Asaas, mas a assinatura mudou enquanto isso (por exemplo, um pagamento chegou) e o status não foi salvo. Atualize a página e confira antes de tentar de novo.']
 }
 
 const FREE_DAYS_ERRORS = {
@@ -87,7 +102,7 @@ const FREE_DAYS_ERRORS = {
     FREE_DAYS_OVERDUE: [409, 'Esta barbearia tem uma cobrança vencida no Asaas. Ela precisa ser paga antes de dar dias grátis.'],
     FREE_DAYS_ALREADY_PAID: [409, 'O Asaas já recebeu um pagamento desta assinatura. Atualize a página: o status deve mudar em instantes.'],
     FREE_DAYS_ROW_CHANGED: [409, 'A assinatura mudou enquanto os dias eram aplicados (por exemplo, um pagamento chegou). Nada foi alterado; atualize a página e tente de novo.'],
-    FREE_DAYS_IN_PROGRESS: [409, 'Já há dias grátis sendo aplicados para esta barbearia. Aguarde.'],
+    ADMIN_BILLING_IN_PROGRESS: [409, 'Já há uma mudança de cobrança em andamento para esta barbearia. Aguarde.'],
     BILLING_NOT_CONFIGURED: [503, 'A cobrança (Asaas) não está configurada neste servidor.'],
     FREE_DAYS_ASAAS_FAILED: [502, 'O Asaas não confirmou a mudança na cobrança. Nada foi alterado; tente de novo.'],
     FREE_DAYS_ASAAS_PARTIAL: [500, 'O Asaas mudou só parte das cobranças e não foi possível desfazer. Confira a assinatura no Asaas antes de tentar de novo.'],

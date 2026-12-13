@@ -28,13 +28,13 @@ const ACTIONS = [
 
 const FREE_DAYS_PENDING = 'free-days'
 
-// "Marcar ativa" without a payment gives a free month while the Asaas charge
-// stays open (it can still be paid or turn the barbershop past due again).
+// "Marcar ativa" on a pending/past_due row forgives what is owed: the API
+// cancels the Asaas charges already due and gives access until the next charge.
 function withActivationWarning(action, sub) {
     if (action.status !== 'active' || !sub.asaas_subscription_id || !['pending', 'past_due'].includes(sub.status)) return action
     return {
         ...action,
-        confirm: 'Marcar como ativa libera o acesso por 1 mês sem pagamento. A cobrança em aberto no Asaas continua valendo: se não for paga, a barbearia volta para inadimplente. Para dar tempo sem cobrar, use "Dar dias grátis".'
+        confirm: 'Marcar como ativa perdoa o que está em aberto: as cobranças já vencidas no Asaas serão canceladas e o barbeiro não vai precisar pagá-las. O acesso fica liberado até a próxima cobrança, que continua valendo. Para liberar dias sem nenhuma cobrança, use "Dar dias grátis".'
     }
 }
 
@@ -54,13 +54,20 @@ function InfoRow({ label, children }) {
     )
 }
 
+function activeSuccess(canceledCharges) {
+    if (!canceledCharges) return 'Status alterado para "Ativa".'
+    const charges = canceledCharges === 1 ? '1 cobrança vencida foi cancelada' : `${canceledCharges} cobranças vencidas foram canceladas`
+    return `Status alterado para "Ativa". ${charges} no Asaas.`
+}
+
 function ConfirmStatusDialog({ action, onConfirm, onClose }) {
+    const confirmClass = action.variant === 'danger' || action.variant === 'warning' ? 'ui-button--danger' : 'ui-button--primary'
     return (
         <Dialog title={`${action.label}?`} titleId="admin-confirm-status-title" onClose={onClose}>
             <p>{action.confirm}</p>
             <div className="ui-dialog__actions">
                 <button className="ui-button ui-button--secondary" type="button" onClick={onClose}>Voltar</button>
-                <button className="ui-button ui-button--danger" type="button" onClick={onConfirm}>{action.label}</button>
+                <button className={`ui-button ${confirmClass}`} type="button" onClick={onConfirm}>{action.label}</button>
             </div>
         </Dialog>
     )
@@ -117,10 +124,10 @@ function BarbershopDetail({ id }) {
         setActionError('')
         setActionSuccess('')
         try {
-            const { barbershop: updated, events: updatedEvents } = await updateBillingStatus(id, status)
+            const { barbershop: updated, events: updatedEvents, canceledCharges } = await updateBillingStatus(id, status)
             setBarbershop(updated)
             setEvents(updatedEvents ?? [])
-            setActionSuccess(`Status alterado para "${STATUS_LABEL[status]}".`)
+            setActionSuccess(status === 'active' ? activeSuccess(canceledCharges) : `Status alterado para "${STATUS_LABEL[status]}".`)
         } catch (err) {
             setActionError(getErrorMessage(err, 'Não foi possível alterar o status.'))
         } finally {

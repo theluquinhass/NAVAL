@@ -1,8 +1,6 @@
 import { dropUnpaidSubscription, postponeSubscriptionCharges } from './billingService.js'
 import { applyFreeDays, planFreeDays } from './adminStore.js'
-
-// One grant at a time per barbershop (a double click would move charges twice).
-const inProgress = new Set()
+import { withBarbershopLock } from './adminLocks.js'
 
 /**
  * Gives a barbershop `days` free days (admin; e.g. a referral reward).
@@ -14,14 +12,8 @@ const inProgress = new Set()
  * Errors: FREE_DAYS_* codes, ADMIN_FREE_DAYS_PARTIAL when Asaas changed and
  * could not be put back (check Asaas before trying again).
  */
-export async function grantFreeDays(barbershopId, days) {
-    if (inProgress.has(barbershopId)) throw new Error('FREE_DAYS_IN_PROGRESS')
-    inProgress.add(barbershopId)
-    try {
-        await grant(barbershopId, days)
-    } finally {
-        inProgress.delete(barbershopId)
-    }
+export function grantFreeDays(barbershopId, days) {
+    return withBarbershopLock(barbershopId, () => grant(barbershopId, days))
 }
 
 async function grant(barbershopId, days) {

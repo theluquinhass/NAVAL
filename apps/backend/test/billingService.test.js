@@ -87,6 +87,11 @@ mock.module('../src/services/asaasClient.js', {
                 if (state.asaasErrors.updateSubscription) throw state.asaasErrors.updateSubscription
                 return { id }
             },
+            deletePayment: async (id) => {
+                calls.push(['asaas.deletePayment', id])
+                if (state.asaasErrors.deletePayment && id === state.failDeleteId) throw state.asaasErrors.deletePayment
+                return { deleted: true }
+            },
             listPayments: async (filters) => {
                 calls.push(['asaas.listPayments', filters])
                 if (state.asaasErrors.listPayments) throw state.asaasErrors.listPayments
@@ -1070,4 +1075,42 @@ test('o e-mail de contratação sai depois de gravar o evento do webhook', async
     const names = calls.map(([name]) => name)
     assert.ok(names.indexOf('store.record') < names.indexOf('email.contract'))
     assert.ok(called('email.contract')[0][1].asaas)
+})
+
+test('Marcar ativa: perdoa só o que já venceu; a mensalidade seguinte já gerada fica e vira o fim do acesso', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2027-02-03' }
+    state.subscriptionPayments = [
+        { id: 'pay_overdue', status: 'OVERDUE', dueDate: '2026-12-03', billingType: 'PIX', value: 35 },
+        { id: 'pay_next', status: 'PENDING', dueDate: '2027-01-03', billingType: 'PIX', value: 35 },
+        { id: 'pay_paid', status: 'RECEIVED', dueDate: '2026-11-03', billingType: 'PIX', value: 35 }
+    ]
+
+    const result = await service.forgiveDueCharges('sub_1', '2026-12-13')
+
+    assert.deepEqual(result, { canceled: 1, nextChargeOn: '2027-01-03' })
+    assert.deepEqual(called('asaas.deletePayment').map(([, id]) => id), ['pay_overdue'])
+})
+
+test('Marcar ativa: sem cobrança futura gerada, o fim do acesso é a próxima da assinatura', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2027-01-03' }
+    state.subscriptionPayments = [{ id: 'pay_overdue', status: 'OVERDUE', dueDate: '2026-12-03', billingType: 'PIX', value: 35 }]
+    assert.deepEqual(await service.forgiveDueCharges('sub_1', '2026-12-13'), { canceled: 1, nextChargeOn: '2027-01-03' })
+})
+
+test('Marcar ativa: falha no meio avisa que ficou pela metade; 404 não conta como cancelada', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2027-01-03' }
+    state.subscriptionPayments = [
+        { id: 'pay_a', status: 'OVERDUE', dueDate: '2026-11-03', billingType: 'PIX', value: 35 },
+        { id: 'pay_b', status: 'OVERDUE', dueDate: '2026-12-03', billingType: 'PIX', value: 35 }
+    ]
+    state.asaasErrors.deletePayment = new Error('ASAAS_UNAVAILABLE')
+    state.failDeleteId = 'pay_b'
+    await assert.rejects(service.forgiveDueCharges('sub_1', '2026-12-13'), { message: 'ADMIN_ACTIVE_ASAAS_PARTIAL' })
+
+    state.failDeleteId = 'pay_a'
+    await assert.rejects(service.forgiveDueCharges('sub_1', '2026-12-13'), { message: 'ADMIN_ACTIVE_ASAAS_FAILED' })
+
+    state.asaasErrors.deletePayment = Object.assign(new Error('ASAAS_REQUEST_FAILED'), { cause: { status: 404 } })
+    state.failDeleteId = 'pay_a'
+    assert.deepEqual(await service.forgiveDueCharges('sub_1', '2026-12-13'), { canceled: 1, nextChargeOn: '2027-01-03' })
 })

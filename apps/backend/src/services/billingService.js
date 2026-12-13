@@ -141,6 +141,47 @@ export async function postponeSubscriptionCharges(subscriptionId, days) {
 }
 
 /**
+ * "Marcar ativa" on a pending or past_due barbershop (admin): forgives the
+ * open charges already due (due date up to today), removing them in Asaas.
+ * The subscription and its next charge stay: access goes until that charge,
+ * which opens the next period, so the owner always has an invoice to pay.
+ * Errors: ADMIN_ACTIVE_ASAAS_FAILED (nothing removed) or
+ * ADMIN_ACTIVE_ASAAS_PARTIAL (some removed, then a failure).
+ * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
+ * @returns {Promise<{ canceled: number, nextChargeOn: string|null }>}
+ */
+export async function forgiveDueCharges(subscriptionId, today) {
+    const asaas = requireAsaas()
+    let open
+    let subscription
+    try {
+        open = [
+            ...await subscriptionPayments(asaas, subscriptionId, 'PENDING'),
+            ...await subscriptionPayments(asaas, subscriptionId, 'OVERDUE')
+        ].filter((payment) => payment.dueDate)
+        subscription = await asaas.getSubscription(subscriptionId)
+    } catch (error) {
+        throw new Error('ADMIN_ACTIVE_ASAAS_FAILED', { cause: error })
+    }
+
+    let canceled = 0
+    for (const payment of open.filter((charge) => charge.dueDate <= today)) {
+        try {
+            await asaas.deletePayment(payment.id)
+            canceled += 1
+        } catch (error) {
+            if (!isNotFound(error)) {
+                throw new Error(canceled ? 'ADMIN_ACTIVE_ASAAS_PARTIAL' : 'ADMIN_ACTIVE_ASAAS_FAILED', { cause: error })
+            }
+        }
+    }
+
+    const upcoming = open.map((charge) => charge.dueDate).filter((dueDate) => dueDate > today).sort()
+    const nextChargeOn = upcoming[0] ?? (subscription?.nextDueDate > today ? subscription.nextDueDate : null)
+    return { canceled, nextChargeOn }
+}
+
+/**
  * Drops the Asaas subscription of a barbershop the admin turns into a trial.
  * Refuses FREE_DAYS_ALREADY_PAID when a charge was paid (the webhook may not
  * have reached NAVAL yet): deleting it would lose a paying subscription.

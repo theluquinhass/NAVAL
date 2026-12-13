@@ -44,16 +44,10 @@ async function readSubscription(client, barbershopId) {
     return data
 }
 
-// Writes an admin override and its audit row. The audit is non-fatal: a failed
-// insert does not roll back the change. It carries the barbershop (listed by
-// listAdminEvents) and, when there is one, the Asaas subscription.
-async function applyAdminPatch(client, barbershopId, current, patch, event) {
-    const { error } = await client
-        .from('billing_subscriptions')
-        .update(patch)
-        .eq('barbershop_id', barbershopId)
-    if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
-
+// Audit row of an admin override. Non-fatal: a failed insert does not roll
+// back the change. It carries the barbershop (listed by listAdminEvents) and,
+// when there is one, the Asaas subscription.
+async function insertAudit(client, barbershopId, current, event) {
     const { error: auditError } = await client
         .from('billing_events')
         .insert({
@@ -65,12 +59,27 @@ async function applyAdminPatch(client, barbershopId, current, patch, event) {
     if (auditError) console.error('[admin] audit log failed', auditError.message)
 }
 
-export async function patchBillingStatus(barbershopId, status) {
+/** Reads the subscription and the columns a status override writes. */
+export async function planStatusChange(barbershopId, status) {
+    const current = await readSubscription(getAdminClient(), barbershopId)
+    const today = fortalezaToday()
+    return { current, patch: adminStatusPatch(current, status, today), today }
+}
+
+/**
+ * Saves a status override only if the row is still what planStatusChange read
+ * (a webhook may have changed it while Asaas was called), then the audit row.
+ * Throws ADMIN_STATUS_ROW_CHANGED when it was changed.
+ */
+export async function applyStatusChange(barbershopId, current, patch, status) {
     const client = getAdminClient()
-    const current = await readSubscription(client, barbershopId)
-    await applyAdminPatch(client, barbershopId, current,
-        adminStatusPatch(current, status, fortalezaToday()),
-        `ADMIN_STATUS_CHANGED_TO_${status.toUpperCase()}`)
+    let query = client.from('billing_subscriptions').update(patch).eq('barbershop_id', barbershopId).eq('status', current.status)
+    query = sameValue(query, 'current_period_end', current.current_period_end)
+    query = sameValue(query, 'asaas_subscription_id', current.asaas_subscription_id)
+    const { data, error } = await query.select('barbershop_id')
+    if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
+    if ((data?.length ?? 0) === 0) throw new Error('ADMIN_STATUS_ROW_CHANGED')
+    await insertAudit(client, barbershopId, current, `ADMIN_STATUS_CHANGED_TO_${status.toUpperCase()}`)
 }
 
 /**

@@ -25,6 +25,8 @@ mock.module('../src/config/supabase.js', {
 // Asaas side of the free days (postpone / drop), recorded instead of called.
 const asaasCalls = []
 let asaasError = null
+let openChargesCanceled = 0
+let nextChargeOn = null
 mock.module('../src/services/billingService.js', {
     namedExports: {
         postponeSubscriptionCharges: async (id, days) => {
@@ -35,6 +37,11 @@ mock.module('../src/services/billingService.js', {
         dropUnpaidSubscription: async (id) => {
             if (asaasError) throw asaasError
             asaasCalls.push(['drop', id])
+        },
+        forgiveDueCharges: async (id, today) => {
+            if (asaasError) throw asaasError
+            asaasCalls.push(['forgive', id, /^\d{4}-\d{2}-\d{2}$/.test(today)])
+            return { canceled: openChargesCanceled, nextChargeOn: nextChargeOn }
         }
     }
 })
@@ -87,15 +94,17 @@ mock.module('../src/config/supabaseAdmin.js', {
 })
 
 const [
-    { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents, patchBillingStatus },
+    { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents },
     { default: adminAuthMiddleware },
     { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus, handleGrantFreeDays },
-    { grantFreeDays }
+    { grantFreeDays },
+    { changeBillingStatus }
 ] = await Promise.all([
     import('../src/services/adminStore.js'),
     import('../src/middlewares/adminAuthMiddleware.js'),
     import('../src/controllers/adminController.js'),
-    import('../src/services/adminFreeDays.js')
+    import('../src/services/adminFreeDays.js'),
+    import('../src/services/adminStatusChange.js')
 ])
 
 const barbershopRows = [
@@ -278,16 +287,16 @@ test('handleGetBarbershop returns 200 with barbershop and events', async () => {
     assert.ok(Array.isArray(res._body.events))
 })
 
-// --- patchBillingStatus ---
+// --- changeBillingStatus (admin status override) ---
 
 const subscriptionRows = [
     { barbershop_id: SHOP_1, status: 'pending', current_period_end: null, asaas_subscription_id: 'sub_1' }
 ]
 
-test('patchBillingStatus records an update write', async () => {
+test('changeBillingStatus records an update write', async () => {
     dbWrites.length = 0
     adminDbState = { barbershops: barbershopRows, billing_events: billingEventRows, billing_subscriptions: subscriptionRows }
-    await patchBillingStatus(SHOP_1, 'canceled')
+    await changeBillingStatus(SHOP_1, 'canceled')
     const update = dbWrites.find(w => w.op === 'update' && w.table === 'billing_subscriptions')
     assert.ok(update, 'should record an update write')
     assert.equal(update.patch.status, 'canceled')
@@ -295,20 +304,20 @@ test('patchBillingStatus records an update write', async () => {
     assert.equal(update.filters.barbershop_id, SHOP_1)
 })
 
-test('patchBillingStatus active on a pending row also grants a paid period, so access really opens', async () => {
+test('changeBillingStatus active on a pending row also grants a paid period, so access really opens', async () => {
     dbWrites.length = 0
     adminDbState = { billing_subscriptions: subscriptionRows, billing_events: [] }
-    await patchBillingStatus(SHOP_1, 'active')
+    await changeBillingStatus(SHOP_1, 'active')
     const update = dbWrites.find(w => w.op === 'update')
     assert.equal(update.patch.status, 'active')
     assert.match(update.patch.current_period_end, /^\d{4}-\d{2}-\d{2}$/)
 })
 
-test('patchBillingStatus audit event is unique and linked to the subscription', async () => {
+test('changeBillingStatus audit event is unique and linked to the subscription', async () => {
     dbWrites.length = 0
     adminDbState = { billing_subscriptions: subscriptionRows, billing_events: [] }
-    await patchBillingStatus(SHOP_1, 'exempt')
-    await patchBillingStatus(SHOP_1, 'exempt')
+    await changeBillingStatus(SHOP_1, 'exempt')
+    await changeBillingStatus(SHOP_1, 'exempt')
     const audits = dbWrites.filter(w => w.op === 'insert' && w.table === 'billing_events').map(w => w.row)
     assert.equal(audits.length, 2)
     assert.notEqual(audits[0].id, audits[1].id)
@@ -317,11 +326,84 @@ test('patchBillingStatus audit event is unique and linked to the subscription', 
     assert.equal(audits[0].barbershop_id, SHOP_1)
 })
 
-test('patchBillingStatus on an unknown barbershop writes nothing and reports not found', async () => {
+test('changeBillingStatus on an unknown barbershop writes nothing and reports not found', async () => {
     dbWrites.length = 0
     adminDbState = { billing_subscriptions: [], billing_events: [] }
-    await assert.rejects(patchBillingStatus(SHOP_1, 'active'), { message: 'BARBERSHOP_NOT_FOUND' })
+    await assert.rejects(changeBillingStatus(SHOP_1, 'active'), { message: 'BARBERSHOP_NOT_FOUND' })
     assert.equal(dbWrites.length, 0)
+})
+
+test('Marcar ativa em inadimplente perdoa as cobranças vencidas e libera até a próxima cobrança real', async () => {
+    dbWrites.length = 0
+    asaasCalls.length = 0
+    asaasError = null
+    openChargesCanceled = 1
+    nextChargeOn = '2027-01-03'
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'past_due', current_period_end: '2026-12-03', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+
+    const result = await changeBillingStatus(SHOP_1, 'active')
+
+    assert.deepEqual(result, { canceledCharges: 1 })
+    assert.deepEqual(asaasCalls, [['forgive', 'sub_1', true]])
+    const patch = dbWrites.find(w => w.op === 'update').patch
+    assert.equal(patch.status, 'active')
+    // Access goes until the next Asaas charge, which stays and opens the next period.
+    assert.equal(patch.current_period_end, '2027-01-03')
+    nextChargeOn = null
+})
+
+test('Marcar ativa em teste ou cancelada não mexe nas cobranças (sem aviso na tela)', async () => {
+    for (const status of ['trial', 'canceled']) {
+        asaasCalls.length = 0
+        adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status, current_period_end: '2026-12-01', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+        await changeBillingStatus(SHOP_1, 'active')
+        assert.equal(asaasCalls.length, 0, status)
+    }
+})
+
+test('status e dias grátis da mesma barbearia nunca rodam ao mesmo tempo', async () => {
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'trial', current_period_end: '2099-01-10', asaas_checkout_id: null }], billing_events: [] }
+    const first = grantFreeDays(SHOP_1, 5)
+    await assert.rejects(changeBillingStatus(SHOP_1, 'exempt'), { message: 'ADMIN_BILLING_IN_PROGRESS' })
+    await first
+})
+
+test('Marcar ativa sem assinatura no Asaas não chama o Asaas', async () => {
+    dbWrites.length = 0
+    asaasCalls.length = 0
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'pending', current_period_end: null, asaas_subscription_id: null }], billing_events: [] }
+    assert.deepEqual(await changeBillingStatus(SHOP_1, 'active'), { canceledCharges: 0 })
+    assert.match(dbWrites.find(w => w.op === 'update').patch.current_period_end, /^\d{4}-\d{2}-\d{2}$/)
+    assert.equal(asaasCalls.length, 0)
+})
+
+test('outros status não mexem nas cobranças do Asaas', async () => {
+    asaasCalls.length = 0
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'active', current_period_end: '2099-01-04', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+    await changeBillingStatus(SHOP_1, 'exempt')
+    assert.equal(asaasCalls.length, 0)
+})
+
+test('Marcar ativa: falha no Asaas não grava nada', async () => {
+    dbWrites.length = 0
+    asaasError = new Error('ADMIN_ACTIVE_ASAAS_FAILED')
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'past_due', current_period_end: '2099-01-04', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+    await assert.rejects(changeBillingStatus(SHOP_1, 'active'), { message: 'ADMIN_ACTIVE_ASAAS_FAILED' })
+    assert.equal(dbWrites.length, 0)
+    asaasError = null
+})
+
+test('Marcar ativa: assinatura mudou no meio depois de cancelar cobranças avisa ADMIN_ACTIVE_PARTIAL', async () => {
+    dbWrites.length = 0
+    openChargesCanceled = 1
+    const original = [{ barbershop_id: SHOP_1, status: 'past_due', current_period_end: '2099-01-04', asaas_subscription_id: 'sub_1' }]
+    let reads = 0
+    adminDbState = { billing_events: [] }
+    Object.defineProperty(adminDbState, 'billing_subscriptions', {
+        configurable: true,
+        get() { reads += 1; return reads === 1 ? original : [] }
+    })
+    await assert.rejects(changeBillingStatus(SHOP_1, 'active'), { message: 'ADMIN_ACTIVE_PARTIAL' })
 })
 
 // --- handleUpdateBillingStatus ---
@@ -439,7 +521,7 @@ test('grantFreeDays desfaz o Asaas quando o NAVAL não consegue salvar', async (
 test('dois cliques ao mesmo tempo: o segundo é recusado', async () => {
     resetFreeDays({ status: 'trial', current_period_end: '2099-01-10' })
     const first = grantFreeDays(SHOP_1, 30)
-    await assert.rejects(grantFreeDays(SHOP_1, 30), { message: 'FREE_DAYS_IN_PROGRESS' })
+    await assert.rejects(grantFreeDays(SHOP_1, 30), { message: 'ADMIN_BILLING_IN_PROGRESS' })
     await first
 })
 
@@ -527,6 +609,35 @@ test('handleGrantFreeDays explica cobrança vencida (409) e Asaas não configura
             assert.equal(res._status, status, code)
             assert.equal(res._body.code, code)
             assert.equal(dbWrites.length, 0)
+        }
+    } finally {
+        console.error = originalError
+        asaasError = null
+    }
+})
+
+test('handleUpdateBillingStatus devolve quantas cobranças foram canceladas e traduz falhas do Asaas', async () => {
+    openChargesCanceled = 2
+    adminDbState = {
+        barbershops: barbershopRows,
+        billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'past_due', current_period_end: '2099-01-04', asaas_subscription_id: 'sub_1' }],
+        billing_events: []
+    }
+    let res = makeRes()
+    await handleUpdateBillingStatus({ params: { id: SHOP_1 }, body: { status: 'active' } }, res)
+    assert.equal(res._status, 200)
+    assert.equal(res._body.canceledCharges, 2)
+
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        for (const [code, status] of [['ADMIN_ACTIVE_ASAAS_FAILED', 502], ['ADMIN_ACTIVE_ASAAS_PARTIAL', 500], ['BILLING_NOT_CONFIGURED', 503]]) {
+            asaasError = new Error(code)
+            adminDbState.billing_subscriptions = [{ barbershop_id: SHOP_1, status: 'past_due', current_period_end: '2099-01-04', asaas_subscription_id: 'sub_1' }]
+            res = makeRes()
+            await handleUpdateBillingStatus({ params: { id: SHOP_1 }, body: { status: 'active' } }, res)
+            assert.equal(res._status, status, code)
+            assert.equal(res._body.code, code)
         }
     } finally {
         console.error = originalError
