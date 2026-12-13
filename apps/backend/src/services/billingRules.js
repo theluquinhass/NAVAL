@@ -91,7 +91,11 @@ export function nextStateForEvent(row, event, nowIso = new Date().toISOString())
         }
     }
 
-    if (event.event === OVERDUE_EVENT && row.status === 'active') {
+    // An overdue charge only matters for the period it would open. When the
+    // paid (or admin-granted) period already goes past its due date, the charge
+    // is for days already covered and must not block the owner.
+    const coveredByPeriod = Boolean(event.dueDate && row.current_period_end && event.dueDate < row.current_period_end)
+    if (event.event === OVERDUE_EVENT && row.status === 'active' && !coveredByPeriod) {
         return { status: 'past_due' }
     }
 

@@ -48,6 +48,16 @@ test('vencimento só marca atraso em assinatura ativa', () => {
     assert.equal(nextStateForEvent({ status: 'canceled', current_period_end: '2026-11-29' }, overdue), null)
 })
 
+test('cobrança vencida de um período já coberto não marca atraso (caso Barbearia do Daniel)', () => {
+    // Liberada pelo admin até 04/01 enquanto a 1ª cobrança (04/12) ficou aberta no Asaas.
+    const covered = { event: 'PAYMENT_OVERDUE', dueDate: '2026-12-04', billingType: 'PIX' }
+    assert.equal(nextStateForEvent({ status: 'active', current_period_end: '2027-01-04' }, covered), null)
+    // A cobrança que abre o próximo período (vence no fim do período, ou depois) continua marcando.
+    assert.deepEqual(nextStateForEvent({ status: 'active', current_period_end: '2027-01-04' }, { ...covered, dueDate: '2027-01-04' }), { status: 'past_due' })
+    // Sem vencimento no evento, o comportamento antigo vale (marca atraso).
+    assert.deepEqual(nextStateForEvent({ status: 'active', current_period_end: '2027-01-04' }, { event: 'PAYMENT_OVERDUE' }), { status: 'past_due' })
+})
+
 test('conta isenta e eventos desconhecidos não mudam nada', () => {
     const paid = { event: 'PAYMENT_CONFIRMED', dueDate: '2026-11-29', billingType: 'PIX' }
     assert.equal(nextStateForEvent({ status: 'exempt', current_period_end: null }, paid), null)
