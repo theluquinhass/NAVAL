@@ -141,31 +141,36 @@ export async function postponeSubscriptionCharges(subscriptionId, days) {
 }
 
 /**
- * "Marcar ativa" on a pending or past_due barbershop (admin): forgives the
- * open charges already due (due date up to today), removing them in Asaas.
+ * "Marcar ativa" on a pending or past_due barbershop (admin): forgives what is
+ * overdue (OVERDUE charges, and PENDING ones due before today), removing them
+ * in Asaas. A charge due today is kept: the owner may be paying it right now.
  * The subscription and its next charge stay: access goes until that charge,
  * which opens the next period, so the owner always has an invoice to pay.
+ * A subscription already gone in Asaas (404) has nothing to forgive. Without
+ * billing configured nothing is touched.
  * Errors: ADMIN_ACTIVE_ASAAS_FAILED (nothing removed) or
  * ADMIN_ACTIVE_ASAAS_PARTIAL (some removed, then a failure).
  * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
  * @returns {Promise<{ canceled: number, nextChargeOn: string|null }>}
  */
 export async function forgiveDueCharges(subscriptionId, today) {
-    const asaas = requireAsaas()
-    let open
+    if (!isBillingConfigured()) return { canceled: 0, nextChargeOn: null }
+    const asaas = createAsaasClient(getAsaasConfig())
+    let pending
+    let overdue
     let subscription
     try {
-        open = [
-            ...await subscriptionPayments(asaas, subscriptionId, 'PENDING'),
-            ...await subscriptionPayments(asaas, subscriptionId, 'OVERDUE')
-        ].filter((payment) => payment.dueDate)
         subscription = await asaas.getSubscription(subscriptionId)
+        pending = (await subscriptionPayments(asaas, subscriptionId, 'PENDING')).filter((payment) => payment.dueDate)
+        overdue = await subscriptionPayments(asaas, subscriptionId, 'OVERDUE')
     } catch (error) {
+        if (isNotFound(error)) return { canceled: 0, nextChargeOn: null }
         throw new Error('ADMIN_ACTIVE_ASAAS_FAILED', { cause: error })
     }
 
+    const toForgive = [...overdue, ...pending.filter((payment) => payment.dueDate < today)]
     let canceled = 0
-    for (const payment of open.filter((charge) => charge.dueDate <= today)) {
+    for (const payment of toForgive) {
         try {
             await asaas.deletePayment(payment.id)
             canceled += 1
@@ -176,9 +181,23 @@ export async function forgiveDueCharges(subscriptionId, today) {
         }
     }
 
-    const upcoming = open.map((charge) => charge.dueDate).filter((dueDate) => dueDate > today).sort()
-    const nextChargeOn = upcoming[0] ?? (subscription?.nextDueDate > today ? subscription.nextDueDate : null)
+    const upcoming = pending.map((payment) => payment.dueDate).filter((dueDate) => dueDate >= today).sort()
+    const nextChargeOn = upcoming[0] ?? (subscription?.deleted ? null : (subscription?.nextDueDate >= today ? subscription.nextDueDate : null))
     return { canceled, nextChargeOn }
+}
+
+/**
+ * "Cancelar assinatura" / "Marcar isenta" (admin): the owner must stop being
+ * charged, as when they cancel in the panel. A subscription already gone in
+ * Asaas (404) is fine. Errors: ADMIN_STOP_ASAAS_FAILED, BILLING_NOT_CONFIGURED.
+ */
+export async function stopRemoteSubscription(subscriptionId) {
+    const asaas = requireAsaas()
+    try {
+        await deleteRemoteSubscription(asaas, subscriptionId)
+    } catch (error) {
+        throw new Error('ADMIN_STOP_ASAAS_FAILED', { cause: error })
+    }
 }
 
 /**

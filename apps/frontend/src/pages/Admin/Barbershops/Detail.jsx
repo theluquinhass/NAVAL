@@ -22,21 +22,35 @@ const ACTIONS = [
         status: 'canceled',
         label: 'Cancelar assinatura',
         variant: 'danger',
-        confirm: 'Cancelar a assinatura desta barbearia? O acesso ao painel e à página de agendamento será encerrado.',
+        confirm: 'Cancelar a assinatura desta barbearia? A cobrança no Asaas também é cancelada, e o acesso ao painel e à página de agendamento termina no fim do período já pago.',
     },
 ]
 
 const FREE_DAYS_PENDING = 'free-days'
 
-// "Marcar ativa" on a pending/past_due row forgives what is owed: the API
-// cancels the Asaas charges already due and gives access until the next charge.
-function withActivationWarning(action, sub) {
-    if (action.status !== 'active' || !sub.asaas_subscription_id || !['pending', 'past_due'].includes(sub.status)) return action
-    return {
-        ...action,
-        confirm: 'Marcar como ativa perdoa o que está em aberto: as cobranças já vencidas no Asaas serão canceladas e o barbeiro não vai precisar pagá-las. O acesso fica liberado até a próxima cobrança, que continua valendo. Para liberar dias sem nenhuma cobrança, use "Dar dias grátis".'
+// Warnings for actions that change Asaas too (same rules as the API):
+// - "Marcar ativa" on a pending/past_due row forgives the overdue charges and
+//   gives access until the next charge;
+// - "Marcar isenta" stops the Asaas subscription (the owner stops paying).
+function withAsaasWarning(action, sub) {
+    if (!sub.asaas_subscription_id) return action
+    if (action.status === 'active' && ['pending', 'past_due'].includes(sub.status)) {
+        return {
+            ...action,
+            confirm: 'Marcar como ativa perdoa o que está atrasado: as cobranças já vencidas no Asaas serão canceladas e o barbeiro não vai precisar pagá-las. O acesso fica liberado até a próxima cobrança, que continua valendo. Para liberar dias sem nenhuma cobrança, use "Dar dias grátis".'
+        }
     }
+    if (action.status === 'exempt') {
+        return {
+            ...action,
+            confirm: 'Marcar como isenta cancela a assinatura no Asaas: o barbeiro não será mais cobrado e usa o NAVAL de graça, sem prazo.'
+        }
+    }
+    return action
 }
+
+// The write worked but the API could not re-read the barbershop.
+const RELOAD_HINT = ' Atualize a página para ver os dados novos.'
 
 function freeDaysSuccess(sub) {
     const day = formatDateOnly(sub?.current_period_end)
@@ -124,10 +138,15 @@ function BarbershopDetail({ id }) {
         setActionError('')
         setActionSuccess('')
         try {
-            const { barbershop: updated, events: updatedEvents, canceledCharges } = await updateBillingStatus(id, status)
+            const { barbershop: updated, events: updatedEvents, canceledCharges, reloadRequired } = await updateBillingStatus(id, status)
+            const message = status === 'active' ? activeSuccess(canceledCharges) : `Status alterado para "${STATUS_LABEL[status]}".`
+            if (reloadRequired) {
+                setActionSuccess(message + RELOAD_HINT)
+                return
+            }
             setBarbershop(updated)
             setEvents(updatedEvents ?? [])
-            setActionSuccess(status === 'active' ? activeSuccess(canceledCharges) : `Status alterado para "${STATUS_LABEL[status]}".`)
+            setActionSuccess(message)
         } catch (err) {
             setActionError(getErrorMessage(err, 'Não foi possível alterar o status.'))
         } finally {
@@ -140,10 +159,14 @@ function BarbershopDetail({ id }) {
         setActionError('')
         setActionSuccess('')
         try {
-            const { barbershop: updated, events: updatedEvents } = await grantFreeDays(id, days)
+            const { barbershop: updated, events: updatedEvents, reloadRequired } = await grantFreeDays(id, days)
+            setChoosingFreeDays(false)
+            if (reloadRequired) {
+                setActionSuccess('Dias grátis aplicados.' + RELOAD_HINT)
+                return
+            }
             setBarbershop(updated)
             setEvents(updatedEvents ?? [])
-            setChoosingFreeDays(false)
             setActionSuccess(freeDaysSuccess(subscriptionOf(updated)))
         } catch (err) {
             setChoosingFreeDays(false)
@@ -220,7 +243,7 @@ function BarbershopDetail({ id }) {
                                         type="button"
                                         className={`admin-action-btn admin-action-btn--${action.variant}`}
                                         disabled={pending !== null}
-                                        onClick={() => requestStatusChange(withActivationWarning(action, sub))}
+                                        onClick={() => requestStatusChange(withAsaasWarning(action, sub))}
                                     >
                                         {pending === action.status ? 'Aguarde…' : action.label}
                                     </button>

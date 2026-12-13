@@ -1,17 +1,27 @@
-import { forgiveDueCharges } from './billingService.js'
+import { forgiveDueCharges, stopRemoteSubscription } from './billingService.js'
 import { applyStatusChange, planStatusChange } from './adminStore.js'
 import { withBarbershopLock } from './adminLocks.js'
 
 // Rows where "Marcar ativa" means "forgive what is owed" (the admin panel
 // warns about it for the same statuses).
 const FORGIVING_STATUSES = ['pending', 'past_due']
+// Statuses under which the owner must not be charged any more.
+const STOP_CHARGING_STATUSES = ['canceled', 'exempt']
+
+function laterDate(a, b) {
+    if (!a) return b
+    if (!b) return a
+    return a > b ? a : b
+}
 
 /**
- * Admin status override. "Marcar ativa" on a pending or past_due barbershop
- * with an Asaas subscription forgives the charges already due (removed in
- * Asaas) and gives access until the next real charge, which opens the next
- * period. Asaas first, then the database (saved only if unchanged):
- * ADMIN_ACTIVE_PARTIAL when charges were removed but the row changed meanwhile.
+ * Admin status override.
+ * - "Marcar ativa" on a pending or past_due barbershop with an Asaas
+ *   subscription forgives the overdue charges (removed in Asaas) and gives
+ *   access until the next real charge, never shortening the current period.
+ * - "Cancelar assinatura" / "Marcar isenta" stop the Asaas subscription, as
+ *   the owner's own cancel does, so nobody keeps paying for it.
+ * Asaas first, then the database (saved only if unchanged).
  * @returns {Promise<{ canceledCharges: number }>}
  */
 export function changeBillingStatus(barbershopId, status) {
@@ -20,20 +30,32 @@ export function changeBillingStatus(barbershopId, status) {
 
 async function change(barbershopId, status) {
     const { current, patch, today } = await planStatusChange(barbershopId, status)
+    const subscriptionId = current.asaas_subscription_id
 
     let canceledCharges = 0
     let finalPatch = patch
-    if (status === 'active' && current.asaas_subscription_id && FORGIVING_STATUSES.includes(current.status)) {
-        const { canceled, nextChargeOn } = await forgiveDueCharges(current.asaas_subscription_id, today)
+    let asaasChanged = false
+    if (status === 'active' && subscriptionId && FORGIVING_STATUSES.includes(current.status)) {
+        const { canceled, nextChargeOn } = await forgiveDueCharges(subscriptionId, today)
         canceledCharges = canceled
-        if (nextChargeOn) finalPatch = { ...patch, current_period_end: nextChargeOn }
+        asaasChanged = canceled > 0
+        if (nextChargeOn) {
+            // Until the next real charge, but a period still running is never cut short.
+            const running = current.current_period_end && current.current_period_end > today ? current.current_period_end : null
+            finalPatch = { ...patch, current_period_end: laterDate(running, nextChargeOn) }
+        }
+    }
+    if (STOP_CHARGING_STATUSES.includes(status) && subscriptionId && current.status !== status) {
+        await stopRemoteSubscription(subscriptionId)
+        asaasChanged = true
     }
 
     try {
         await applyStatusChange(barbershopId, current, finalPatch, status)
     } catch (error) {
-        if (canceledCharges > 0) throw new Error('ADMIN_ACTIVE_PARTIAL', { cause: error })
-        throw error
+        if (!asaasChanged) throw error
+        // Asaas already changed: tell the admin exactly what happened.
+        throw new Error(error.message === 'ADMIN_STATUS_ROW_CHANGED' ? 'ADMIN_ACTIVE_PARTIAL' : 'ADMIN_STATUS_SAVE_FAILED', { cause: error })
     }
     return { canceledCharges }
 }

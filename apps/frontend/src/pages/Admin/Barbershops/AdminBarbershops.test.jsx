@@ -103,6 +103,33 @@ describe('Detalhe da barbearia (admin)', () => {
         expect(await screen.findByText('Status alterado para "Ativa". 1 cobrança vencida foi cancelada no Asaas.')).toBeTruthy()
     })
 
+    it('marcar isenta com assinatura no Asaas avisa que a cobrança será cancelada', async () => {
+        const paying = { ...SHOP_A, billing_subscriptions: { status: 'active', billing_type: 'CREDIT_CARD', current_period_end: '2099-01-10', asaas_subscription_id: 'sub_1' } }
+        adminApi.getBarbershop.mockResolvedValue({ barbershop: paying, events: [] })
+        adminApi.updateBillingStatus.mockResolvedValue({ barbershop: { ...paying, billing_subscriptions: { ...paying.billing_subscriptions, status: 'exempt' } }, events: [] })
+        renderDetail()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Marcar isenta' }))
+        const dialog = screen.getByRole('dialog', { name: 'Marcar isenta?' })
+        expect(dialog.textContent).toContain('cancela a assinatura no Asaas')
+        expect(adminApi.updateBillingStatus).not.toHaveBeenCalled()
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Marcar isenta' }))
+        await waitFor(() => expect(adminApi.updateBillingStatus).toHaveBeenCalledWith(SHOP_A.id, 'exempt'))
+    })
+
+    it('se a releitura falhar depois de salvar, mostra sucesso e pede para atualizar (nunca erro)', async () => {
+        adminApi.getBarbershop.mockResolvedValue({ barbershop: { ...SHOP_A, billing_subscriptions: { status: 'trial', current_period_end: '2099-01-10' } }, events: [] })
+        adminApi.grantFreeDays.mockResolvedValue({ barbershop: null, events: null, reloadRequired: true })
+        renderDetail()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Dar dias grátis' }))
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Dar dias grátis' })).getByRole('button', { name: 'Dar 30 dias grátis' }))
+
+        expect(await screen.findByText('Dias grátis aplicados. Atualize a página para ver os dados novos.')).toBeTruthy()
+        expect(screen.queryByRole('alert')).toBeNull()
+        expect(screen.getByText('Barbearia A')).toBeTruthy()
+    })
+
     it('ações não destrutivas não pedem confirmação', async () => {
         adminApi.getBarbershop.mockResolvedValue({ barbershop: SHOP_A, events: [] })
         adminApi.updateBillingStatus.mockResolvedValue({

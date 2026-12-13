@@ -109,16 +109,7 @@ export async function applyFreeDays(barbershopId, current, plan, days) {
     const { data, error } = await query.select('barbershop_id')
     if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
     if ((data?.length ?? 0) === 0) throw new Error('FREE_DAYS_ROW_CHANGED')
-
-    const { error: auditError } = await client
-        .from('billing_events')
-        .insert({
-            id: `admin_${randomUUID()}`,
-            event: `ADMIN_FREE_DAYS_${days}`,
-            barbershop_id: barbershopId,
-            asaas_subscription_id: current.asaas_subscription_id ?? null
-        })
-    if (auditError) console.error('[admin] audit log failed', auditError.message)
+    await insertAudit(client, barbershopId, current, `ADMIN_FREE_DAYS_${days}`)
 }
 
 export async function listBillingEvents(asaasSubscriptionId) {

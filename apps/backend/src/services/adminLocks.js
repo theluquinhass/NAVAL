@@ -5,11 +5,13 @@ const inProgress = new Set()
 
 /** Runs `work` holding the barbershop's lock, or throws ADMIN_BILLING_IN_PROGRESS. */
 export async function withBarbershopLock(barbershopId, work) {
-    if (inProgress.has(barbershopId)) throw new Error('ADMIN_BILLING_IN_PROGRESS')
-    inProgress.add(barbershopId)
+    // Same uuid in upper or lower case is the same barbershop.
+    const key = String(barbershopId).toLowerCase()
+    if (inProgress.has(key)) throw new Error('ADMIN_BILLING_IN_PROGRESS')
+    inProgress.add(key)
     try {
         return await work()
     } finally {
-        inProgress.delete(barbershopId)
+        inProgress.delete(key)
     }
 }

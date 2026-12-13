@@ -1114,3 +1114,28 @@ test('Marcar ativa: falha no meio avisa que ficou pela metade; 404 não conta co
     state.failDeleteId = 'pay_a'
     assert.deepEqual(await service.forgiveDueCharges('sub_1', '2026-12-13'), { canceled: 1, nextChargeOn: '2027-01-03' })
 })
+
+test('Marcar ativa: cobrança que vence hoje não é apagada (o dono pode estar pagando)', async () => {
+    state.remoteSubscription = { id: 'sub_1', nextDueDate: '2027-01-13' }
+    state.subscriptionPayments = [{ id: 'pay_today', status: 'PENDING', dueDate: '2026-12-13', billingType: 'PIX', value: 35 }]
+    assert.deepEqual(await service.forgiveDueCharges('sub_1', '2026-12-13'), { canceled: 0, nextChargeOn: '2026-12-13' })
+    assert.equal(called('asaas.deletePayment').length, 0)
+})
+
+test('Marcar ativa: assinatura que já não existe no Asaas não trava a reativação', async () => {
+    state.asaasErrors.getSubscription = Object.assign(new Error('ASAAS_REQUEST_FAILED'), { cause: { status: 404 } })
+    assert.deepEqual(await service.forgiveDueCharges('sub_1', '2026-12-13'), { canceled: 0, nextChargeOn: null })
+})
+
+test('Marcar ativa: sem cobrança configurada não mexe em nada', async () => {
+    state.configured = false
+    assert.deepEqual(await service.forgiveDueCharges('sub_1', '2026-12-13'), { canceled: 0, nextChargeOn: null })
+    assert.equal(calls.filter(([name]) => name.startsWith('asaas.')).length, 0)
+})
+
+test('admin cancela/isenta: para a assinatura no Asaas, tolerando 404', async () => {
+    await service.stopRemoteSubscription('sub_1')
+    assert.deepEqual(called('asaas.deleteSubscription').map(([, id]) => id), ['sub_1'])
+    state.asaasErrors.deleteSubscription = new Error('ASAAS_UNAVAILABLE')
+    await assert.rejects(service.stopRemoteSubscription('sub_1'), { message: 'ADMIN_STOP_ASAAS_FAILED' })
+})

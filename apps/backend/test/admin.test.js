@@ -38,6 +38,10 @@ mock.module('../src/services/billingService.js', {
             if (asaasError) throw asaasError
             asaasCalls.push(['drop', id])
         },
+        stopRemoteSubscription: async (id) => {
+            if (asaasError) throw asaasError
+            asaasCalls.push(['stop', id])
+        },
         forgiveDueCharges: async (id, today) => {
             if (asaasError) throw asaasError
             asaasCalls.push(['forgive', id, /^\d{4}-\d{2}-\d{2}$/.test(today)])
@@ -377,10 +381,10 @@ test('Marcar ativa sem assinatura no Asaas não chama o Asaas', async () => {
     assert.equal(asaasCalls.length, 0)
 })
 
-test('outros status não mexem nas cobranças do Asaas', async () => {
+test('Marcar inadimplente não mexe nas cobranças do Asaas', async () => {
     asaasCalls.length = 0
     adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'active', current_period_end: '2099-01-04', asaas_subscription_id: 'sub_1' }], billing_events: [] }
-    await changeBillingStatus(SHOP_1, 'exempt')
+    await changeBillingStatus(SHOP_1, 'past_due')
     assert.equal(asaasCalls.length, 0)
 })
 
@@ -642,5 +646,61 @@ test('handleUpdateBillingStatus devolve quantas cobranças foram canceladas e tr
     } finally {
         console.error = originalError
         asaasError = null
+    }
+})
+
+test('Marcar ativa nunca encurta um período maior que a próxima cobrança', async () => {
+    dbWrites.length = 0
+    openChargesCanceled = 0
+    nextChargeOn = '2099-01-05'
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'past_due', current_period_end: '2099-01-20', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+    await changeBillingStatus(SHOP_1, 'active')
+    assert.equal(dbWrites.find(w => w.op === 'update').patch.current_period_end, '2099-01-20')
+    nextChargeOn = null
+})
+
+test('Cancelar assinatura e Marcar isenta param a cobrança no Asaas, como o cancelamento do dono', async () => {
+    for (const status of ['canceled', 'exempt']) {
+        asaasCalls.length = 0
+        adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'active', current_period_end: '2099-01-20', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+        await changeBillingStatus(SHOP_1, status)
+        assert.deepEqual(asaasCalls, [['stop', 'sub_1']], status)
+    }
+    // Without an Asaas subscription there is nothing to stop.
+    asaasCalls.length = 0
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'trial', current_period_end: '2099-01-20', asaas_subscription_id: null }], billing_events: [] }
+    await changeBillingStatus(SHOP_1, 'exempt')
+    assert.equal(asaasCalls.length, 0)
+})
+
+test('falha do Asaas ao parar a assinatura não muda o status', async () => {
+    dbWrites.length = 0
+    asaasError = new Error('ADMIN_STOP_ASAAS_FAILED')
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'active', current_period_end: '2099-01-20', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+    await assert.rejects(changeBillingStatus(SHOP_1, 'canceled'), { message: 'ADMIN_STOP_ASAAS_FAILED' })
+    assert.equal(dbWrites.length, 0)
+    asaasError = null
+})
+
+test('a trava vale para o mesmo id em maiúsculas', async () => {
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'trial', current_period_end: '2099-01-10', asaas_checkout_id: null }], billing_events: [] }
+    const first = grantFreeDays(SHOP_1, 5)
+    await assert.rejects(grantFreeDays(SHOP_1.toUpperCase(), 5), { message: 'ADMIN_BILLING_IN_PROGRESS' })
+    await first
+})
+
+test('releitura que falha depois de salvar responde sucesso pedindo para recarregar (nunca erro de escrita)', async () => {
+    resetFreeDays({ status: 'trial', current_period_end: '2099-01-10' })
+    // The write works; the follow-up read of barbershops throws.
+    Object.defineProperty(adminDbState, 'barbershops', { configurable: true, get() { throw new Error('leitura falhou') } })
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        const res = makeRes()
+        await handleGrantFreeDays({ params: { id: SHOP_1 }, body: { days: 30 } }, res)
+        assert.equal(res._status, 200)
+        assert.equal(res._body.reloadRequired, true)
+    } finally {
+        console.error = originalError
     }
 })

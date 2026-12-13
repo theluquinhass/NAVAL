@@ -23,11 +23,18 @@ async function eventsFor(barbershop) {
         .slice(0, EVENTS_LIMIT)
 }
 
-// Re-reads the barbershop after an admin write and answers like GET.
+// Re-reads the barbershop after an admin write and answers like GET. The write
+// already succeeded: a failed re-read must not look like a failed write (the
+// admin would repeat it), so it answers 200 asking for a page reload.
 async function respondWithDetail(res, id, extra = {}) {
-    const barbershop = await getBarbershopDetail(id)
-    if (!barbershop) return res.status(404).json(NOT_FOUND)
-    return res.status(200).json({ barbershop, events: await eventsFor(barbershop), ...extra })
+    try {
+        const barbershop = await getBarbershopDetail(id)
+        if (!barbershop) return res.status(404).json(NOT_FOUND)
+        return res.status(200).json({ barbershop, events: await eventsFor(barbershop), ...extra })
+    } catch (error) {
+        console.error('[admin] re-read after write failed', error.message)
+        return res.status(200).json({ barbershop: null, events: null, reloadRequired: true, ...extra })
+    }
 }
 
 export async function handleListBarbershops(req, res) {
@@ -93,6 +100,8 @@ const STATUS_ERRORS = {
     BILLING_NOT_CONFIGURED: [503, 'A cobrança (Asaas) não está configurada neste servidor.'],
     ADMIN_ACTIVE_ASAAS_FAILED: [502, 'O Asaas não confirmou o cancelamento das cobranças vencidas. Nada foi alterado; tente de novo.'],
     ADMIN_ACTIVE_ASAAS_PARTIAL: [500, 'Só parte das cobranças vencidas foi cancelada no Asaas e o status não mudou. Confira no Asaas antes de tentar de novo.'],
+    ADMIN_STOP_ASAAS_FAILED: [502, 'O Asaas não confirmou o cancelamento da assinatura. Nada foi alterado; tente de novo.'],
+    ADMIN_STATUS_SAVE_FAILED: [500, 'O Asaas já foi atualizado, mas o NAVAL não conseguiu salvar o novo status. Tente de novo: o Asaas não será alterado duas vezes.'],
     ADMIN_ACTIVE_PARTIAL: [500, 'As cobranças vencidas foram canceladas no Asaas, mas a assinatura mudou enquanto isso (por exemplo, um pagamento chegou) e o status não foi salvo. Atualize a página e confira antes de tentar de novo.']
 }
 
