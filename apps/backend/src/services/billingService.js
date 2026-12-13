@@ -674,6 +674,16 @@ function sendContractEmailsLater(contractEmails) {
     }
 }
 
+/**
+ * "Marcar ativa" forgave the first charge of a pending barbershop whose Asaas
+ * subscription goes on: the contract starts now, without a payment, so the
+ * webhook will never send its confirmation (the next payment is active ->
+ * active). Sent in the background; never throws.
+ */
+export function sendForgivenContractConfirmation({ customerId, billingType, plan, nextChargeOn }) {
+    sendContractEmailsLater([{ customerId, billingType, plan, nextChargeOn }])
+}
+
 /** Applies an Asaas webhook event once. Unknown subscriptions/events are recorded and ignored. */
 export async function handleWebhookEvent(event) {
     if (await hasProcessedEvent(event.id)) return { duplicate: true, applied: false }

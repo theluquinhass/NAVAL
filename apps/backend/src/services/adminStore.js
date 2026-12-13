@@ -36,7 +36,7 @@ function fortalezaToday() {
 async function readSubscription(client, barbershopId) {
     const { data, error } = await client
         .from('billing_subscriptions')
-        .select('status, current_period_end, asaas_subscription_id, asaas_checkout_id')
+        .select('status, current_period_end, asaas_subscription_id, asaas_checkout_id, asaas_customer_id, billing_type, plan')
         .eq('barbershop_id', barbershopId)
         .maybeSingle()
     if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })

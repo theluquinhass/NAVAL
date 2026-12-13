@@ -1,4 +1,4 @@
-import { forgiveDueCharges, stopRemoteSubscription } from './billingService.js'
+import { forgiveDueCharges, sendForgivenContractConfirmation, stopRemoteSubscription } from './billingService.js'
 import { applyStatusChange, planStatusChange } from './adminStore.js'
 import { withBarbershopLock } from './adminLocks.js'
 
@@ -35,10 +35,12 @@ async function change(barbershopId, status) {
     let canceledCharges = 0
     let finalPatch = patch
     let asaasChanged = false
+    let nextChargeOn = null
     if (status === 'active' && subscriptionId && FORGIVING_STATUSES.includes(current.status)) {
-        const { canceled, nextChargeOn } = await forgiveDueCharges(subscriptionId, today)
-        canceledCharges = canceled
-        asaasChanged = canceled > 0
+        const forgiven = await forgiveDueCharges(subscriptionId, today)
+        nextChargeOn = forgiven.nextChargeOn
+        canceledCharges = forgiven.canceled
+        asaasChanged = canceledCharges > 0
         if (nextChargeOn) {
             // Until the next real charge, but a period still running is never cut short.
             const running = current.current_period_end && current.current_period_end > today ? current.current_period_end : null
@@ -56,6 +58,18 @@ async function change(barbershopId, status) {
         if (!asaasChanged) throw error
         // Asaas already changed: tell the admin exactly what happened.
         throw new Error(error.message === 'ADMIN_STATUS_ROW_CHANGED' ? 'ADMIN_ACTIVE_PARTIAL' : 'ADMIN_STATUS_SAVE_FAILED', { cause: error })
+    }
+
+    // A pending barbershop never had its contract confirmed (that happens on
+    // the first payment). Forgiven, its subscription goes on from the next
+    // charge: confirm the contract now, or it would never be sent.
+    if (current.status === 'pending' && nextChargeOn) {
+        sendForgivenContractConfirmation({
+            customerId: current.asaas_customer_id,
+            billingType: current.billing_type,
+            plan: current.plan,
+            nextChargeOn: finalPatch.current_period_end ?? nextChargeOn
+        })
     }
     return { canceledCharges }
 }

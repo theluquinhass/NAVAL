@@ -1139,3 +1139,19 @@ test('admin cancela/isenta: para a assinatura no Asaas, tolerando 404', async ()
     state.asaasErrors.deleteSubscription = new Error('ASAAS_UNAVAILABLE')
     await assert.rejects(service.stopRemoteSubscription('sub_1'), { message: 'ADMIN_STOP_ASAAS_FAILED' })
 })
+
+test('confirmação de contrato perdoado: manda em segundo plano com a próxima cobrança', async () => {
+    service.sendForgivenContractConfirmation({ customerId: 'cus_1', billingType: 'PIX', plan: 'monthly', nextChargeOn: '2027-01-04' })
+    await new Promise((resolve) => setImmediate(resolve))
+    const [, args] = called('email.contract')[0]
+    assert.equal(args.customerId, 'cus_1')
+    assert.equal(args.billingType, 'PIX')
+    assert.equal(args.nextChargeOn, '2027-01-04')
+})
+
+test('confirmação de contrato perdoado: sem cobrança configurada, não manda nada', async () => {
+    state.configured = false
+    service.sendForgivenContractConfirmation({ customerId: 'cus_1', billingType: 'PIX', plan: 'monthly', nextChargeOn: '2027-01-04' })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(called('email.contract').length, 0)
+})

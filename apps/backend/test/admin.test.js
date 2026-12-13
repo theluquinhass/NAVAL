@@ -38,6 +38,7 @@ mock.module('../src/services/billingService.js', {
             if (asaasError) throw asaasError
             asaasCalls.push(['drop', id])
         },
+        sendForgivenContractConfirmation: (email) => { asaasCalls.push(['confirm', email]) },
         stopRemoteSubscription: async (id) => {
             if (asaasError) throw asaasError
             asaasCalls.push(['stop', id])
@@ -703,4 +704,48 @@ test('releitura que falha depois de salvar responde sucesso pedindo para recarre
     } finally {
         console.error = originalError
     }
+})
+
+test('perdoar a 1ª cobrança de uma pendente confirma o contrato por e-mail (o webhook nunca mandaria)', async () => {
+    asaasCalls.length = 0
+    openChargesCanceled = 1
+    nextChargeOn = '2099-01-04'
+    adminDbState = { billing_subscriptions: [{
+        barbershop_id: SHOP_1, status: 'pending', current_period_end: null, asaas_subscription_id: 'sub_1',
+        asaas_customer_id: 'cus_1', billing_type: 'PIX', plan: 'monthly'
+    }], billing_events: [] }
+
+    await changeBillingStatus(SHOP_1, 'active')
+
+    assert.deepEqual(asaasCalls.find(([name]) => name === 'confirm'), ['confirm', {
+        customerId: 'cus_1', billingType: 'PIX', plan: 'monthly', nextChargeOn: '2099-01-04'
+    }])
+    nextChargeOn = null
+})
+
+test('sem confirmação para inadimplente (já confirmado antes) nem sem cobrança futura no Asaas', async () => {
+    for (const [status, next] of [['past_due', '2099-01-04'], ['pending', null]]) {
+        asaasCalls.length = 0
+        nextChargeOn = next
+        adminDbState = { billing_subscriptions: [{
+            barbershop_id: SHOP_1, status, current_period_end: null, asaas_subscription_id: 'sub_1',
+            asaas_customer_id: 'cus_1', billing_type: 'PIX', plan: 'monthly'
+        }], billing_events: [] }
+        await changeBillingStatus(SHOP_1, 'active')
+        assert.equal(asaasCalls.some(([name]) => name === 'confirm'), false, status)
+    }
+    nextChargeOn = null
+})
+
+test('falha ao salvar o status não manda a confirmação', async () => {
+    asaasCalls.length = 0
+    nextChargeOn = '2099-01-04'
+    const original = [{ barbershop_id: SHOP_1, status: 'pending', current_period_end: null, asaas_subscription_id: 'sub_1', asaas_customer_id: 'cus_1', billing_type: 'PIX', plan: 'monthly' }]
+    let reads = 0
+    adminDbState = { billing_events: [] }
+    Object.defineProperty(adminDbState, 'billing_subscriptions', { configurable: true, get() { reads += 1; return reads === 1 ? original : [] } })
+    openChargesCanceled = 0
+    await assert.rejects(changeBillingStatus(SHOP_1, 'active'), { message: 'ADMIN_STATUS_ROW_CHANGED' })
+    assert.equal(asaasCalls.some(([name]) => name === 'confirm'), false)
+    nextChargeOn = null
 })
