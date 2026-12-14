@@ -54,7 +54,7 @@ export default function SubscribeForm({ onCheckout, submitVerb = 'Assinar', init
         setError('')
         try {
             const result = await startCheckout({ cpfCnpj: documentDigits(document), billingType, plan })
-            onCheckout({ ...result, plan })
+            onCheckout({ ...result, plan, billingType })
         } catch (requestError) {
             setError(billingErrorMessage(requestError, 'Não foi possível iniciar a assinatura.'))
         } finally {

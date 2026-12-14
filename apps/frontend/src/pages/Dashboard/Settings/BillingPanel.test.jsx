@@ -274,7 +274,21 @@ describe('Configurações – Assinatura', () => {
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Assinar por R$ 175,00' })) })
 
         expect(billingApi.startCheckout).toHaveBeenCalled()
-        expect(await screen.findByText('Assinatura confirmada. A primeira cobrança será em 01/01/2027, o último dia do teste.')).toBeTruthy()
+        expect(await screen.findByText('Assinatura confirmada. Nada é cobrado agora: a primeira cobrança, de R$ 175,00, será em 01/01/2027, o último dia do teste.')).toBeTruthy()
+    })
+
+    it('reativar no Pix com o período ainda correndo diz que nada foi cobrado (não só "reativada")', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...CANCELED, currentPeriodEnd: '2027-01-02' })
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: null })
+        renderPanel()
+
+        fireEvent.change(await screen.findByLabelText('CPF ou CNPJ do responsável'), { target: { value: '52998224725' } })
+        fireEvent.click(screen.getByRole('radio', { name: /Pix/ }))
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reativar por R$ 175,00' })) })
+
+        const status = await screen.findByText(/Assinatura confirmada\. Nada é cobrado agora/)
+        expect(status.textContent).toBe('Assinatura confirmada. Nada é cobrado agora: seu acesso continua e a primeira cobrança, de R$ 175,00 no Pix, será em 02/01/2027.')
+        expect(screen.queryByText('Assinatura reativada.')).toBeNull()
     })
 
     it('conta isenta não tem cobrança nem cancelamento', async () => {

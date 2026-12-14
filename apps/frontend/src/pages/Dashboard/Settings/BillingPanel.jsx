@@ -237,13 +237,17 @@ export default function BillingPanel({ activeTab }) {
         const checkoutUrl = safePaymentUrl(result.checkoutUrl)
         setPaymentUrl(checkoutUrl)
         if (!checkoutUrl) {
+            // Nothing is charged now in these cases: the period that is still
+            // running (free trial, admin release or a period already paid)
+            // goes on and the first charge waits for its end. Say exactly
+            // that, never "reativada" alone (it reads as if it had been paid).
+            const firstCharge = `${formatBrl(planOf(result.plan ?? details.plan).price)}${result.billingType === 'PIX' ? ' no Pix' : ''}`
+            const chargeOn = formatDateOnly(details.currentPeriodEnd)
             setFeedback({
                 type: 'success',
                 text: onTrial
-                    ? `Assinatura confirmada. A primeira cobrança será em ${formatDateOnly(details.currentPeriodEnd)}, o último dia do teste.`
-                    : needsSubscription
-                        ? `Assinatura confirmada. A primeira cobrança será em ${formatDateOnly(details.currentPeriodEnd)}.`
-                        : 'Assinatura reativada.'
+                    ? `Assinatura confirmada. Nada é cobrado agora: a primeira cobrança, de ${firstCharge}, será em ${chargeOn}, o último dia do teste.`
+                    : `Assinatura confirmada. Nada é cobrado agora: seu acesso continua e a primeira cobrança, de ${firstCharge}, será em ${chargeOn}.`
             })
         }
         setReloadKey((key) => key + 1)
