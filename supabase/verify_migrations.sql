@@ -490,7 +490,12 @@ markers as (
         -- 202612110001_push_subscriptions.sql
         (select count(*) from tables_ where relname = 'push_subscriptions') = 1
         and (select count(*) from functions_ where proname in ('push_subscribe', 'push_unsubscribe')) = 2
-            as m202612110001
+            as m202612110001,
+
+        -- 202612130001_checkout_created_at.sql
+        exists (select 1 from columns_
+                 where table_name = 'billing_subscriptions' and column_name = 'asaas_checkout_created_at')
+            as m202612130001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -534,7 +539,8 @@ expected(version, file_name, applied) as (
         ('202612080001', '202612080001_signup_free_trial.sql', (select m202612080001 from markers)),
         ('202612080002', '202612080002_billing_plans.sql', (select m202612080002 from markers)),
         ('202612080003', '202612080003_signup_trial_exact_30_days.sql', (select m202612080003 from markers)),
-        ('202612110001', '202612110001_push_subscriptions.sql', (select m202612110001 from markers))
+        ('202612110001', '202612110001_push_subscriptions.sql', (select m202612110001 from markers)),
+        ('202612130001', '202612130001_checkout_created_at.sql', (select m202612130001 from markers))
     ) as v(version, file_name, applied)
 )
 select

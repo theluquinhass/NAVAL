@@ -5,8 +5,8 @@ import Icon from '../../../components/ui/Icon.jsx'
 import { useSetBilling } from '../../../hooks/useProfile.js'
 import { useToast } from '../../../components/ui/feedbackContext.js'
 import { cancelSubscription, getBilling, getRefundEligibility, requestRefund } from '../../../services/billingApi.js'
-import { getErrorMessage } from '../../../utils/dashboard.js'
-import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, CANCEL_ERROR_MESSAGES, REFUND_ERROR_MESSAGES, billingSummary, canCancel, formatBrl, formatDateOnly, planOf, planPriceLabel, safePaymentUrl } from '../../../utils/billing.js'
+import { fortalezaToday, getErrorMessage } from '../../../utils/dashboard.js'
+import { BILLING_POLL_INTERVAL_MS, BILLING_TYPE_LABELS, billingErrorMessage, billingSummary, canCancel, formatBrl, formatDateOnly, lastCanceledDay, planOf, planPriceLabel, safePaymentUrl } from '../../../utils/billing.js'
 import Feedback from './SettingsFeedback.jsx'
 import PlanChangeDialog from './PlanChangeDialog.jsx'
 
@@ -14,7 +14,7 @@ const PLAN_STATUSES = ['active', 'past_due', 'canceled']
 
 function CancelDialog({ details, canceling, onConfirm, onClose }) {
     const consequence = details.status === 'active'
-        ? `O painel e sua página de agendamento continuam funcionando até ${formatDateOnly(details.currentPeriodEnd)}. Depois disso, ficam bloqueados.`
+        ? `O painel e sua página de agendamento continuam funcionando até ${formatDateOnly(lastCanceledDay(details.currentPeriodEnd))}. Depois disso, ficam bloqueados.`
         : 'Como o pagamento está em atraso, o painel e sua página de agendamento serão bloqueados agora.'
     return (
         <Dialog title="Cancelar plano?" titleId="billing-cancel-title" onClose={onClose}>
@@ -70,8 +70,10 @@ export default function BillingPanel({ activeTab }) {
     const focusTarget = useRef(null)
     const cardTitleRef = useRef(null)
     const isActiveTab = activeTab === 'billing'
-    // Canceled in the paid period or on a free trial: subscribing charges only when that period ends.
-    const canSubscribeAhead = details?.status === 'canceled' || details?.status === 'trial'
+    // Canceled in the paid period, on a free trial or active with nothing
+    // renewing it: subscribing charges only when that period ends.
+    const needsSubscription = details?.status === 'active' && details.needsSubscription === true
+    const canSubscribeAhead = details?.status === 'canceled' || details?.status === 'trial' || needsSubscription
     const onTrial = details?.status === 'trial'
     // Late but still inside the tolerance: a new charge in another method.
     const [switchingMethod, setSwitchingMethod] = useState(false)
@@ -82,7 +84,13 @@ export default function BillingPanel({ activeTab }) {
         if (!isActiveTab) return undefined
         let active = true
         getBilling()
-            .then((loaded) => { if (active) { setDetails(loaded); setLoadError('') } })
+            .then((loaded) => {
+                if (!active) return
+                setDetails(loaded)
+                setLoadError('')
+                // A charge generated here and already paid: no stale "Pagar" link.
+                if (!['pending', 'past_due'].includes(loaded.status)) setPaymentUrl(null)
+            })
             .catch((error) => { if (active) setLoadError(getErrorMessage(error, 'Não foi possível carregar a assinatura.')) })
         return () => { active = false }
     }, [isActiveTab, reloadKey])
@@ -109,30 +117,69 @@ export default function BillingPanel({ activeTab }) {
         setDetails(updated)
         setBilling?.({ status: updated.status, hasAccess: updated.hasAccess, currentPeriodEnd: updated.currentPeriodEnd })
     }
+    // Read by the payment polling without restarting it on every render.
+    const applyBillingRef = useRef(applyBilling)
+    useEffect(() => { applyBillingRef.current = applyBilling })
 
     // Card reactivation: Asaas creates the subscription after the owner
     // registers the card in another tab; keep asking until it shows up.
     useEffect(() => {
         if (!isActiveTab || !waitingCard) return undefined
         let active = true
-        const timer = setInterval(async () => {
+        let timer = null
+        // Chained timeouts: the next check only after the previous answer, so a
+        // slow API never has overlapping requests (an older answer arriving last
+        // would show the old status again).
+        async function check() {
             try {
                 const latest = await getBilling()
                 if (!active) return
                 setDetails(latest)
-                if (latest.status !== 'active') return
-                setBilling?.({ status: latest.status, hasAccess: latest.hasAccess, currentPeriodEnd: latest.currentPeriodEnd })
-                setCardCheckout(null)
-                setFeedback({ type: 'success', text: `Assinatura reativada. A primeira cobrança no cartão será em ${formatDateOnly(latest.currentPeriodEnd)}.` })
+                if (latest.status === 'active' && latest.hasAsaasSubscription) {
+                    setBilling?.({ status: latest.status, hasAccess: latest.hasAccess, currentPeriodEnd: latest.currentPeriodEnd })
+                    setCardCheckout(null)
+                    setFeedback({ type: 'success', text: `Assinatura reativada. A primeira cobrança no cartão será em ${formatDateOnly(latest.currentPeriodEnd)}.` })
+                    return
+                }
             } catch {
                 // Keep polling; a temporary failure must not stop the check.
             }
-        }, BILLING_POLL_INTERVAL_MS)
+            if (active) timer = setTimeout(check, BILLING_POLL_INTERVAL_MS)
+        }
+        timer = setTimeout(check, BILLING_POLL_INTERVAL_MS)
         return () => {
             active = false
-            clearInterval(timer)
+            clearTimeout(timer)
         }
     }, [isActiveTab, waitingCard, setBilling])
+
+    // A charge generated here (other payment method): once Asaas confirms it,
+    // the panel shows the new status and drops the payment link.
+    useEffect(() => {
+        if (!isActiveTab || !paymentUrl) return undefined
+        let active = true
+        let timer = null
+        async function check() {
+            try {
+                const latest = await getBilling()
+                if (!active) return
+                if (latest.status === 'active') {
+                    setPaymentUrl(null)
+                    applyBillingRef.current(latest)
+                    setFeedback({ type: 'success', text: 'Pagamento confirmado. Obrigado!' })
+                    return
+                }
+            } catch {
+                // Keep polling; a temporary failure must not stop the check.
+            }
+            if (active) timer = setTimeout(check, BILLING_POLL_INTERVAL_MS)
+        }
+        timer = setTimeout(check, BILLING_POLL_INTERVAL_MS)
+        return () => {
+            active = false
+            clearTimeout(timer)
+        }
+    }, [isActiveTab, paymentUrl])
 
     async function handleCancel() {
         setCanceling(true)
@@ -141,7 +188,7 @@ export default function BillingPanel({ activeTab }) {
             setFeedback({ type: 'success', text: 'Plano cancelado. Você não será mais cobrado.' })
             setConfirming(false)
         } catch (error) {
-            setFeedback({ type: 'error', text: getErrorMessage(error, 'Não foi possível cancelar o plano.', CANCEL_ERROR_MESSAGES) })
+            setFeedback({ type: 'error', text: billingErrorMessage(error, 'Não foi possível cancelar o plano.') })
             setConfirming(false)
         } finally {
             setCanceling(false)
@@ -159,7 +206,7 @@ export default function BillingPanel({ activeTab }) {
             applyBilling(updated)
         } catch (error) {
             setConfirmingRefund(false)
-            setFeedback({ type: 'error', text: getErrorMessage(error, 'Não foi possível concluir o reembolso.', REFUND_ERROR_MESSAGES) })
+            setFeedback({ type: 'error', text: billingErrorMessage(error, 'Não foi possível concluir o reembolso.') })
             setReloadKey((key) => key + 1)
         } finally {
             setRefunding(false)
@@ -189,7 +236,9 @@ export default function BillingPanel({ activeTab }) {
                 type: 'success',
                 text: onTrial
                     ? `Assinatura confirmada. A primeira cobrança será em ${formatDateOnly(details.currentPeriodEnd)}, o último dia do teste.`
-                    : 'Assinatura reativada.'
+                    : needsSubscription
+                        ? `Assinatura confirmada. A primeira cobrança será em ${formatDateOnly(details.currentPeriodEnd)}.`
+                        : 'Assinatura reativada.'
             })
         }
         setReloadKey((key) => key + 1)
@@ -307,16 +356,19 @@ export default function BillingPanel({ activeTab }) {
 
                     {canSubscribeAhead && !paymentUrl && !cardCheckout && (
                         <div className="billing-panel__resubscribe">
-                            <h3>{onTrial ? 'Assinar o NAVAL' : 'Reativar assinatura'}</h3>
+                            <h3>{onTrial ? 'Assinar o NAVAL' : needsSubscription ? 'Assinar para continuar' : 'Reativar assinatura'}</h3>
                             {onTrial && details.hasAccess && (
                                 <p>Assine agora e continue sem interrupção: nada é cobrado antes de {formatDateOnly(details.currentPeriodEnd)}, quando o teste acaba.</p>
+                            )}
+                            {needsSubscription && (
+                                <p>Seu acesso está liberado até {formatDateOnly(details.graceEndsOn ?? details.currentPeriodEnd)}. Assine agora para continuar depois{details.currentPeriodEnd >= fortalezaToday() ? `: nada é cobrado antes de ${formatDateOnly(details.currentPeriodEnd)}` : ''}.</p>
                             )}
                             {details.cardPending && (
                                 <p>Não concluiu o cadastro do cartão? Gere um novo link abaixo; o anterior deixa de valer.</p>
                             )}
                             <SubscribeForm
                                 onCheckout={handleResubscribe}
-                                submitVerb={onTrial ? 'Assinar' : 'Reativar'}
+                                submitVerb={onTrial || needsSubscription ? 'Assinar' : 'Reativar'}
                             />
                         </div>
                     )}

@@ -107,6 +107,7 @@ const STATUS_ERRORS = {
 
 const FREE_DAYS_ERRORS = {
     FREE_DAYS_NOT_ALLOWED: [409, 'Dias grátis não se aplicam a barbearia isenta ou com pagamento em atraso.'],
+    FREE_DAYS_CARD_LINKED: [409, 'O dono já tinha cadastrado o cartão e a assinatura acabou de ser ligada. Atualize a página e dê os dias de novo: a cobrança do cartão também será adiada.'],
     FREE_DAYS_CHECKOUT_OPEN: [409, 'O dono está cadastrando o cartão no Asaas agora. Tente de novo depois que o cadastro terminar.'],
     FREE_DAYS_OVERDUE: [409, 'Esta barbearia tem uma cobrança vencida no Asaas. Ela precisa ser paga antes de dar dias grátis.'],
     FREE_DAYS_ALREADY_PAID: [409, 'O Asaas já recebeu um pagamento desta assinatura. Atualize a página: o status deve mudar em instantes.'],

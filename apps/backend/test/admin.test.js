@@ -27,6 +27,7 @@ const asaasCalls = []
 let asaasError = null
 let openChargesCanceled = 0
 let nextChargeOn = null
+let staleCheckoutResult = 'none'
 mock.module('../src/services/billingService.js', {
     namedExports: {
         postponeSubscriptionCharges: async (id, days) => {
@@ -39,6 +40,10 @@ mock.module('../src/services/billingService.js', {
             asaasCalls.push(['drop', id])
         },
         sendForgivenContractConfirmation: (email) => { asaasCalls.push(['confirm', email]) },
+        settleStaleCheckout: async (id, row) => {
+            if (row.asaas_checkout_id) asaasCalls.push(['settle', id, row.asaas_checkout_id])
+            return staleCheckoutResult
+        },
         stopRemoteSubscription: async (id) => {
             if (asaasError) throw asaasError
             asaasCalls.push(['stop', id])
@@ -534,7 +539,7 @@ test('isenta, inadimplente ou com cartão sendo cadastrado: recusa sem gravar na
     for (const [subscription, code] of [
         [{ status: 'exempt', current_period_end: null }, 'FREE_DAYS_NOT_ALLOWED'],
         [{ status: 'past_due', current_period_end: '2026-10-01', asaas_subscription_id: 'sub_1' }, 'FREE_DAYS_NOT_ALLOWED'],
-        [{ status: 'trial', current_period_end: '2099-01-10', asaas_checkout_id: 'chk_1' }, 'FREE_DAYS_CHECKOUT_OPEN']
+        [{ status: 'trial', current_period_end: '2099-01-10', asaas_checkout_id: 'chk_1', asaas_checkout_created_at: new Date().toISOString() }, 'FREE_DAYS_CHECKOUT_OPEN']
     ]) {
         resetFreeDays(subscription)
         await assert.rejects(grantFreeDays(SHOP_1, 30), { message: code })
@@ -748,4 +753,15 @@ test('falha ao salvar o status não manda a confirmação', async () => {
     await assert.rejects(changeBillingStatus(SHOP_1, 'active'), { message: 'ADMIN_STATUS_ROW_CHANGED' })
     assert.equal(asaasCalls.some(([name]) => name === 'confirm'), false)
     nextChargeOn = null
+})
+
+test('dias grátis com checkout de cartão expirado que foi concluído: liga o cartão e pede para repetir, sem dar os dias', async () => {
+    resetFreeDays({ status: 'trial', current_period_end: '2099-01-10', asaas_checkout_id: 'chk_done', asaas_checkout_created_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString() })
+    staleCheckoutResult = 'linked'
+
+    await assert.rejects(grantFreeDays(SHOP_1, 30), { message: 'FREE_DAYS_CARD_LINKED' })
+
+    assert.deepEqual(asaasCalls, [['settle', SHOP_1, 'chk_done']])
+    assert.equal(dbWrites.length, 0)
+    staleCheckoutResult = 'none'
 })

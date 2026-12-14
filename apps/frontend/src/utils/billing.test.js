@@ -22,7 +22,7 @@ describe('billingSummary', () => {
 
     it('cancelada diferencia acesso restante de acesso encerrado', () => {
         expect(billingSummary({ status: 'canceled', hasAccess: true, currentPeriodEnd: '2026-12-29' }).detail)
-            .toBe('Você não será mais cobrado. O acesso termina em 29/12/2026.')
+            .toBe('Você não será mais cobrado. Seu último dia de acesso é 28/12/2026.')
         expect(billingSummary({ status: 'canceled', hasAccess: false, currentPeriodEnd: '2026-11-01' }).detail)
             .toBe('O plano foi cancelado e o acesso terminou.')
     })
@@ -161,7 +161,9 @@ describe('dias grátis (admin)', () => {
     it('explica quando não se aplica', () => {
         expect(freeDaysBlockedReason({ status: 'exempt' })).toMatch(/isenta/)
         expect(freeDaysBlockedReason({ status: 'past_due' })).toMatch(/atraso/)
-        expect(freeDaysBlockedReason({ status: 'trial', asaas_checkout_id: 'chk_1' })).toMatch(/cartão/)
+        expect(freeDaysBlockedReason({ status: 'trial', asaas_checkout_id: 'chk_1', asaas_checkout_created_at: new Date().toISOString() })).toMatch(/cartão/)
+        // Abandoned checkout (expired in Asaas) no longer blocks.
+        expect(freeDaysBlockedReason({ status: 'trial', asaas_checkout_id: 'chk_1', asaas_checkout_created_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString() })).toBe(null)
         expect(freeDaysBlockedReason({ status: 'active' })).toBe(null)
     })
 })
@@ -182,5 +184,21 @@ describe('planos', () => {
         expect(planOf('weekly').id).toBe('monthly')
         expect(planOf(undefined).id).toBe('monthly')
         expect(LOWEST_MONTHLY_LABEL).toBe('R$ 26,25/mês')
+    })
+})
+
+describe('mensagens de erro da assinatura', () => {
+    it('mostram o texto do servidor (com código) e não uma frase fixa por status', async () => {
+        const { billingErrorMessage } = await import('./billing.js')
+        const down = { response: { status: 502, data: { code: 'ASAAS_UNAVAILABLE', error: 'O serviço de pagamento não respondeu. Tente novamente em instantes.' } } }
+        expect(billingErrorMessage(down, 'x')).toBe('O serviço de pagamento não respondeu. Tente novamente em instantes.')
+        expect(billingErrorMessage({ response: { status: 502, data: {} } }, 'Não foi possível concluir o reembolso.')).not.toMatch(/garantida/)
+    })
+})
+
+describe('mensagens quando a própria API não responde', () => {
+    it('502/503 sem resposta da API dizem que o serviço não respondeu', async () => {
+        const { billingErrorMessage } = await import('./billing.js')
+        expect(billingErrorMessage({ response: { status: 502, data: '<html>' } }, 'x')).toBe('O serviço não respondeu. Tente novamente em instantes.')
     })
 })

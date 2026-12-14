@@ -1,4 +1,4 @@
-import { fortalezaToday } from './dashboard.js'
+import { fortalezaToday, getErrorMessage } from './dashboard.js'
 
 // Display rules for the NAVAL subscription. Access is decided by the API.
 
@@ -60,30 +60,20 @@ export const SIGNUP_TRIAL_LABEL = `${SIGNUP_TRIAL_DAYS} dias grátis, sem cartã
 // How often a screen waiting for Asaas (payment or card) asks for the status.
 export const BILLING_POLL_INTERVAL_MS = 5_000
 
-const PAYMENT_SERVICE_DOWN = 'O serviço de pagamento não respondeu. Tente novamente em instantes.'
-
-// Status-specific messages for getErrorMessage (5xx would otherwise be generic).
-// 409 is left out: the API explains it (already active / checkout in progress).
-export const CHECKOUT_ERROR_MESSAGES = {
-    502: PAYMENT_SERVICE_DOWN,
-    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
+/**
+ * Message for a failed billing request. The API answers each case with its
+ * own pt-BR text and code (e.g. REFUND_FAILED only after the plan really was
+ * canceled), so that text is shown; a fixed text per HTTP status would tell
+ * the owner the wrong thing (a 502 can also mean nothing changed).
+ */
+export function billingErrorMessage(error, fallback) {
+    const data = error?.response?.data
+    if (data?.code && typeof data.error === 'string' && data.error) return data.error
+    // 502/503 without the API's answer: the API itself is restarting or down.
+    return getErrorMessage(error, fallback, { 502: SERVICE_DOWN, 503: SERVICE_DOWN })
 }
 
-export const CANCEL_ERROR_MESSAGES = {
-    409: 'Não há assinatura ativa para cancelar.',
-    502: PAYMENT_SERVICE_DOWN,
-    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
-}
-
-export const PLAN_CHANGE_ERROR_MESSAGES = {
-    502: 'O serviço de pagamento não confirmou a troca. Seu plano continua o mesmo; tente de novo em instantes.',
-    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
-}
-
-export const REFUND_ERROR_MESSAGES = {
-    502: 'O plano foi cancelado, mas o Asaas não conseguiu devolver o valor agora. Tente de novo em alguns minutos ou fale com o suporte: a devolução está garantida.',
-    503: 'A cobrança ainda não está disponível. Tente novamente mais tarde.'
-}
+const SERVICE_DOWN = 'O serviço não respondeu. Tente novamente em instantes.'
 
 // The dashboard banner turns into a warning in the last days of a trial.
 export const TRIAL_WARNING_DAYS = 7
@@ -100,11 +90,20 @@ export function addDaysTo(isoDate, days) {
     return date.toISOString().slice(0, 10)
 }
 
+// The Asaas card checkout lives 60 minutes (plus a margin), as in the API.
+const CHECKOUT_OPEN_MS = 70 * 60 * 1000
+
+/** Whether the barbershop's card checkout may still be finished (same rule as the API). */
+export function isCheckoutOpen(sub, now = Date.now()) {
+    if (!sub?.asaas_checkout_id || !sub.asaas_checkout_created_at) return false
+    return Date.parse(sub.asaas_checkout_created_at) + CHECKOUT_OPEN_MS > now
+}
+
 /** Why free days cannot be given to this subscription, or null (same rules as the API). */
 export function freeDaysBlockedReason(sub) {
     if (sub?.status === 'exempt') return 'Barbearia isenta: já não paga nada.'
     if (sub?.status === 'past_due') return 'Pagamento em atraso: regularize antes de dar dias grátis.'
-    if (sub?.asaas_checkout_id) return 'O dono está cadastrando o cartão no Asaas. Tente depois que o cadastro terminar.'
+    if (isCheckoutOpen(sub)) return 'O dono está cadastrando o cartão no Asaas. Tente depois que o cadastro terminar.'
     return null
 }
 
@@ -151,9 +150,33 @@ export function formatTimestampDate(value) {
 }
 
 /** @returns {{ label: string, tone: 'success'|'warning'|'danger'|'neutral'|'brand', detail: string }} */
+/**
+ * Last day with access of a canceled plan: billing_has_access() keeps a
+ * canceled plan only while current_period_end > today (that day is the next
+ * charge that will not happen), so access ends the day before.
+ */
+export function lastCanceledDay(currentPeriodEnd) {
+    return currentPeriodEnd ? addDaysTo(String(currentPeriodEnd).slice(0, 10), -1) : null
+}
+
 export function billingSummary(billing) {
     const status = billing?.status
     if (status === 'exempt') return { label: 'Isenta', tone: 'success', detail: 'Sua conta não paga assinatura.' }
+    if (status === 'active' && billing.needsSubscription && billing.cardPending) {
+        return {
+            label: 'Cartão em confirmação',
+            tone: 'warning',
+            detail: `Estamos confirmando seu cartão com o Asaas. Nada é cobrado agora: a primeira cobrança será em ${formatDateOnly(billing.currentPeriodEnd)}.`
+        }
+    }
+    if (status === 'active' && billing.needsSubscription) {
+        return {
+            label: 'Ativa',
+            tone: 'warning',
+            // graceEndsOn: the real last day (period end + tolerance), even when the period already ended.
+            detail: `Seu acesso está liberado até ${formatDateOnly(billing.graceEndsOn ?? billing.currentPeriodEnd)}, sem cobrança agendada. Assine para continuar depois dessa data.`
+        }
+    }
     if (status === 'active') {
         return { label: 'Ativa', tone: 'success', detail: `Próxima cobrança em ${formatDateOnly(billing.currentPeriodEnd)}.` }
     }
@@ -186,7 +209,7 @@ export function billingSummary(billing) {
     }
     if (status === 'canceled') {
         return billing.hasAccess
-            ? { label: 'Cancelada', tone: 'neutral', detail: `Você não será mais cobrado. O acesso termina em ${formatDateOnly(billing.currentPeriodEnd)}.` }
+            ? { label: 'Cancelada', tone: 'neutral', detail: `Você não será mais cobrado. Seu último dia de acesso é ${formatDateOnly(lastCanceledDay(billing.currentPeriodEnd))}.` }
             : { label: 'Cancelada', tone: 'danger', detail: 'O plano foi cancelado e o acesso terminou.' }
     }
     return { label: 'Aguardando pagamento', tone: 'warning', detail: 'Pague a primeira cobrança para liberar o painel.' }

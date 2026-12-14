@@ -158,7 +158,7 @@ export function addDays(isoDate, days) {
  *   (dropSubscription).
  * billing_has_access(): trial includes current_period_end, canceled excludes it.
  * @param {{ status: string, current_period_end?: string|null, asaas_subscription_id?: string|null,
- *   asaas_checkout_id?: string|null }} row
+ *   asaas_checkout_id?: string|null, asaas_checkout_created_at?: string|null }} row
  * @param {number} days integer between MIN_FREE_DAYS and MAX_FREE_DAYS
  * @param {string} today 'YYYY-MM-DD' in America/Fortaleza
  * @returns {{ patch: object, postponeCharges: boolean, dropSubscription: boolean }}
@@ -166,7 +166,7 @@ export function addDays(isoDate, days) {
 export function adminFreeDaysPlan(row, days, today) {
     if (FREE_DAYS_BLOCKED_STATUSES.includes(row.status)) throw new Error('FREE_DAYS_NOT_ALLOWED')
     // A card checkout already scheduled its first charge for the current end.
-    if (row.asaas_checkout_id) throw new Error('FREE_DAYS_CHECKOUT_OPEN')
+    if (isCheckoutOpen(row)) throw new Error('FREE_DAYS_CHECKOUT_OPEN')
     const end = row.current_period_end ?? null
 
     if (row.status === 'active' && end) {
@@ -256,12 +256,23 @@ export function paymentSuccessUrl(returnUrl) {
  * creates charges for the first time on firstChargeOn (end of the paid period).
  * @param {{ barbershopId: string, firstChargeOn: string, returnUrl: string, plan?: string }} input
  */
+// The Asaas Checkout lives this long; after it (plus a margin for the owner
+// finishing at the last minute) an unfinished checkout is gone.
+export const CHECKOUT_MINUTES = 60
+const CHECKOUT_MARGIN_MINUTES = 10
+
+/** Whether the row's card checkout may still be finished by the owner. */
+export function isCheckoutOpen(row, now = Date.now()) {
+    if (!row?.asaas_checkout_id || !row.asaas_checkout_created_at) return false
+    return Date.parse(row.asaas_checkout_created_at) + (CHECKOUT_MINUTES + CHECKOUT_MARGIN_MINUTES) * 60_000 > now
+}
+
 export function buildReactivationCheckout({ barbershopId, firstChargeOn, returnUrl, plan = DEFAULT_PLAN }) {
     const chosen = planOf(plan)
     return {
         billingTypes: ['CREDIT_CARD'],
         chargeTypes: ['RECURRENT'],
-        minutesToExpire: 60,
+        minutesToExpire: CHECKOUT_MINUTES,
         externalReference: barbershopId,
         // Card saved: dashboard. Gave up: back to the billing tab to try again.
         callback: { successUrl: paymentSuccessUrl(returnUrl), cancelUrl: returnUrl },
@@ -291,7 +302,8 @@ export function checkoutLinkPatch(subscription) {
         asaas_customer_id: subscription.customer,
         billing_type: STORED_BILLING_TYPES.includes(subscription.billingType) ? subscription.billingType : 'CREDIT_CARD',
         canceled_at: null,
-        asaas_checkout_id: null
+        asaas_checkout_id: null,
+        asaas_checkout_created_at: null
     }
 }
 

@@ -49,6 +49,7 @@ mock.module('../src/services/billingService.js', {
         forgiveDueCharges: async () => ({ canceled: 0, nextChargeOn: null }),
         stopRemoteSubscription: async () => {},
         sendForgivenContractConfirmation: () => {},
+        settleStaleCheckout: async () => 'none',
         getBilling: async () => ({}),
         startCheckout: async () => ({}),
         cancelSubscription: async () => ({}),

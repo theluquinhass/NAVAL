@@ -5,6 +5,8 @@ import { createUserClient } from './config/supabase.js'
 import authMiddleware from './middlewares/authMiddleware.js'
 import { requestTiming } from './middlewares/timing.js'
 import { createRateLimit } from './middlewares/rateLimit.js'
+import { isValidWebhookToken } from './controllers/billingController.js'
+import { getAsaasConfig } from './config/billing.js'
 import { createAccessLog } from './middlewares/accessLog.js'
 import { rejectUnknownRoutes } from './middlewares/knownRoutes.js'
 import { findProfileForUser } from './services/barbershopService.js'
@@ -83,7 +85,13 @@ const MINUTE = 60_000
 const bookingWriteLimit = createRateLimit({ windowMs: MINUTE, max: 10 })
 const bookingReadLimit = createRateLimit({ windowMs: MINUTE, max: 120 })
 app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit : bookingWriteLimit)(req, res, next))
-app.use('/webhooks', createRateLimit({ windowMs: MINUTE, max: 120 }))
+// Asaas delivers from a few IPs and drains its whole queue at once after an
+// outage: a request with the right webhook token is never rate limited (the
+// token check is constant-time); only unauthenticated attempts are.
+const webhookLimit = createRateLimit({ windowMs: MINUTE, max: 120 })
+app.use('/webhooks', (req, res, next) => (
+    isValidWebhookToken(req.get('asaas-access-token'), getAsaasConfig().webhookToken) ? next() : webhookLimit(req, res, next)
+))
 app.use('/share', createRateLimit({ windowMs: MINUTE, max: 120 }))
 app.use('/billing/checkout', createRateLimit({ windowMs: MINUTE, max: 20 }))
 app.use('/account', createRateLimit({ windowMs: MINUTE, max: 10 }))

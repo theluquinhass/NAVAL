@@ -19,7 +19,7 @@ export async function findSubscriptionByAsaasId(asaasSubscriptionId) {
 export async function findSubscriptionByCheckoutId(checkoutId) {
     const { data, error } = await getAdminClient()
         .from(SUBSCRIPTIONS)
-        .select(`${ROW_COLUMNS}, asaas_checkout_id`)
+        .select(`${ROW_COLUMNS}, asaas_checkout_id, asaas_checkout_created_at`)
         .eq('asaas_checkout_id', checkoutId)
         .maybeSingle()
     if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
@@ -78,4 +78,33 @@ export async function listTrialsEndingBetween(firstDay, lastDay) {
         .lte('current_period_end', lastDay)
     if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
     return data ?? []
+}
+
+/**
+ * Compare-and-set for the card checkout: saves only if the row still points at
+ * the checkout read before calling Asaas (null = none), so a double submit
+ * cannot leave a live checkout NAVAL does not track.
+ */
+export async function replaceCheckoutIfUnchanged(barbershopId, expectedCheckoutId, patch) {
+    const base = getAdminClient().from(SUBSCRIPTIONS).update(patch).eq('barbershop_id', barbershopId)
+    const guarded = expectedCheckoutId ? base.eq('asaas_checkout_id', expectedCheckoutId) : base.is('asaas_checkout_id', null)
+    const { data, error } = await guarded.select('barbershop_id')
+    if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+    return (data?.length ?? 0) > 0
+}
+
+/**
+ * Applies a webhook patch that changes the status only if the row still has
+ * the status read before (the status poll and the real webhook may apply the
+ * same payment at once). Returns false when another request changed it first.
+ */
+export async function updateSubscriptionIfStatus(barbershopId, expectedStatus, patch) {
+    const { data, error } = await getAdminClient()
+        .from(SUBSCRIPTIONS)
+        .update(patch)
+        .eq('barbershop_id', barbershopId)
+        .eq('status', expectedStatus)
+        .select('barbershop_id')
+    if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+    return (data?.length ?? 0) > 0
 }

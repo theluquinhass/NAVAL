@@ -2,8 +2,7 @@ import { useState } from 'react'
 import Dialog from '../../../components/ui/Dialog.jsx'
 import Icon from '../../../components/ui/Icon.jsx'
 import { changePlan } from '../../../services/billingApi.js'
-import { getErrorMessage } from '../../../utils/dashboard.js'
-import { PLAN_CHANGE_ERROR_MESSAGES, PLANS, formatBrl, formatDateOnly, planMonthlyLabel, planOf, planPriceLabel } from '../../../utils/billing.js'
+import { PLANS, billingErrorMessage, formatBrl, formatDateOnly, planMonthlyLabel, planOf, planPriceLabel } from '../../../utils/billing.js'
 
 // Switches the plan from the next charge on: nothing is charged or refunded now.
 export default function PlanChangeDialog({ details, onChanged, onClose }) {
@@ -21,7 +20,7 @@ export default function PlanChangeDialog({ details, onChanged, onClose }) {
             const updated = await changePlan(plan)
             onChanged(updated, chosen)
         } catch (requestError) {
-            setError(getErrorMessage(requestError, 'Não foi possível trocar o plano.', PLAN_CHANGE_ERROR_MESSAGES))
+            setError(billingErrorMessage(requestError, 'Não foi possível trocar o plano.'))
             setSaving(false)
         }
     }

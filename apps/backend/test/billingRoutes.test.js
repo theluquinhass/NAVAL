@@ -74,6 +74,7 @@ mock.module('../src/services/billingService.js', {
         forgiveDueCharges: async () => ({ canceled: 0, nextChargeOn: null }),
         stopRemoteSubscription: async () => {},
         sendForgivenContractConfirmation: () => {},
+        settleStaleCheckout: async () => 'none',
         getBilling: recorded('getBilling'),
         startCheckout: recorded('startCheckout'),
         cancelSubscription: recorded('cancelSubscription'),
@@ -167,10 +168,23 @@ test('checkout traduz assinatura já ativa e dados recusados pelo Asaas', async 
     let response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '52998224725', billingType: 'PIX' } })
     assert.equal(response.status, 409)
 
-    state.errors.startCheckout = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 400, message: 'CPF inválido' } })
+    state.errors.startCheckout = new Error('PAYMENT_DATA_REJECTED', { cause: { status: 400, message: 'CPF inválido' } })
     response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '52998224725', billingType: 'PIX' } })
     assert.equal(response.status, 422)
     assert.equal((await response.json()).code, 'PAYMENT_DATA_REJECTED')
+
+    // Other refusals (plan change, cancel...) do not ask to check the CPF.
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        state.errors.startCheckout = new Error('ASAAS_REQUEST_FAILED', { cause: { status: 400, message: 'ciclo inválido' } })
+        response = await request('/billing/checkout', { method: 'POST', headers: AUTH, body: { cpfCnpj: '52998224725', billingType: 'PIX' } })
+        const body = await response.json()
+        assert.equal(body.code, 'PAYMENT_REJECTED')
+        assert.doesNotMatch(body.error, /CPF/)
+    } finally {
+        console.error = originalError
+    }
 })
 
 test('reativação com cartão sem URL pública configurada explica o que falta', async () => {

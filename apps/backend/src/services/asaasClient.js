@@ -31,6 +31,8 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         createSubscription: (subscription) => request('POST', '/subscriptions', subscription),
         deleteSubscription: (id) => request('DELETE', `/subscriptions/${encodeURIComponent(id)}`),
         getSubscription: (id) => request('GET', `/subscriptions/${encodeURIComponent(id)}`),
+        // Subscriptions tagged with the barbershop id (externalReference).
+        listSubscriptions: ({ externalReference }) => request('GET', `/subscriptions?${new URLSearchParams({ externalReference, limit: '100' })}`),
         // nextDueDate here only moves charges not generated yet; existing ones
         // keep their due date (https://docs.asaas.com/reference/atualizar-assinatura-existente).
         // updatePendingPayments: true also updates charges generated and not paid yet.

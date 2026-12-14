@@ -22,6 +22,8 @@ export default function Subscribe() {
     const [details, setDetails] = useState(null)
     const [paymentUrl, setPaymentUrl] = useState(null)
     const [changingMethod, setChangingMethod] = useState(false)
+    // Subscription created but Asaas has not listed its invoice yet.
+    const [awaitingInvoice, setAwaitingInvoice] = useState(false)
     // Focus follows the owner's action: the button they pressed unmounts.
     const focusTarget = useRef(null)
     const waitingTitleRef = useRef(null)
@@ -46,6 +48,40 @@ export default function Subscribe() {
         if (target === 'waiting') waitingTitleRef.current?.focus()
         if (target === 'form') document.getElementById('subscribe-document')?.focus()
     }, [waiting])
+
+    // The invoice link shows up a few seconds after the subscription: keep
+    // asking for it (the form stays hidden, so a second click cannot create
+    // another subscription).
+    useEffect(() => {
+        if (!awaitingInvoice) return undefined
+        let active = true
+        let timer = null
+        async function check() {
+            try {
+                const latest = await getBilling()
+                if (!active) return
+                if (latest.hasAccess) {
+                    await refreshProfile()
+                    return
+                }
+                const url = safePaymentUrl(latest.invoiceUrl)
+                if (url) {
+                    focusTarget.current = 'waiting'
+                    setAwaitingInvoice(false)
+                    setPaymentUrl(url)
+                    return
+                }
+            } catch {
+                // Keep polling; a temporary failure must not stop the check.
+            }
+            if (active) timer = setTimeout(check, POLL_INTERVAL_MS)
+        }
+        timer = setTimeout(check, POLL_INTERVAL_MS)
+        return () => {
+            active = false
+            clearTimeout(timer)
+        }
+    }, [awaitingInvoice, refreshProfile])
 
     // Chained timeouts: the next check is only scheduled after the previous one
     // finishes, so a slow API never gets overlapping requests.
@@ -74,10 +110,15 @@ export default function Subscribe() {
     function handleCheckout(result) {
         const checkoutUrl = safePaymentUrl(result.checkoutUrl)
         if (!checkoutUrl) {
-            // No payment needed (e.g. exempt): reload the profile to unlock the panel.
+            // The subscription exists but its invoice is not listed yet (or
+            // access was already released): wait for one or the other.
+            setChangingMethod(false)
+            // The previous invoice was deleted with its subscription.
+            setPaymentUrl(null)
+            setAwaitingInvoice(true)
             Promise.resolve()
                 .then(() => refreshProfile())
-                .catch(() => { /* Keep the current screen; the owner can try again. */ })
+                .catch(() => { /* The polling below keeps trying. */ })
             return
         }
         focusTarget.current = 'waiting'
@@ -112,7 +153,13 @@ export default function Subscribe() {
                     <p className="subscribe-card__intro">{intro}</p>
                 </div>
 
-                {waiting ? (
+                {awaitingInvoice && !waiting ? (
+                    <div className="billing-waiting">
+                        <h2 className="billing-waiting__title">Gerando sua cobrança</h2>
+                        <p>Sua assinatura foi criada. O link de pagamento aparece aqui em alguns segundos: não precisa clicar de novo.</p>
+                        <p className="billing-waiting__status" role="status">Esperando a cobrança do Asaas...</p>
+                    </div>
+                ) : waiting ? (
                     <div className="billing-waiting">
                         <h2 className="billing-waiting__title" ref={waitingTitleRef} tabIndex={-1}>Falta só pagar</h2>
                         <p>Abra a cobrança, conclua o pagamento e volte para esta tela: o painel é liberado assim que o pagamento for confirmado.</p>

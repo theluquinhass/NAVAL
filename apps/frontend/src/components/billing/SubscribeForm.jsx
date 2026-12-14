@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import Icon from '../ui/Icon.jsx'
 import { startCheckout } from '../../services/billingApi.js'
-import { getErrorMessage } from '../../utils/dashboard.js'
-import { CHECKOUT_ERROR_MESSAGES, PLANS, SUGGESTED_PLAN, documentDigits, formatBrl, formatCpfCnpj, isPlausibleDocument, planMonthlyLabel, planOf, planPriceLabel, planSavings } from '../../utils/billing.js'
+import { PLANS, billingErrorMessage, SUGGESTED_PLAN, documentDigits, formatBrl, formatCpfCnpj, isPlausibleDocument, planMonthlyLabel, planOf, planPriceLabel, planSavings } from '../../utils/billing.js'
 import './billing.css'
 
 const METHODS = [
@@ -57,7 +56,7 @@ export default function SubscribeForm({ onCheckout, submitVerb = 'Assinar', init
             const result = await startCheckout({ cpfCnpj: documentDigits(document), billingType, plan })
             onCheckout({ ...result, plan })
         } catch (requestError) {
-            setError(getErrorMessage(requestError, 'Não foi possível iniciar a assinatura.', CHECKOUT_ERROR_MESSAGES))
+            setError(billingErrorMessage(requestError, 'Não foi possível iniciar a assinatura.'))
         } finally {
             setSubmitting(false)
         }

@@ -97,7 +97,7 @@ describe('Configurações – troca de plano', () => {
 
     it('se a troca falhar, mantém a janela aberta com o erro', async () => {
         billingApi.getBilling.mockResolvedValue({ ...ACTIVE, plan: 'semiannual' })
-        billingApi.changePlan.mockRejectedValue({ response: { status: 502, data: {} } })
+        billingApi.changePlan.mockRejectedValue({ response: { status: 502, data: { code: 'PLAN_CHANGE_FAILED', error: 'O serviço de pagamento não confirmou a troca. Seu plano continua o mesmo; tente de novo em instantes.' } } })
         renderPanel()
 
         fireEvent.click(await screen.findByRole('button', { name: 'Trocar plano' }))
@@ -153,7 +153,8 @@ describe('Configurações – Assinatura', () => {
 
         fireEvent.click(await screen.findByRole('button', { name: 'Cancelar plano' }))
         const dialog = screen.getByRole('dialog', { name: 'Cancelar plano?' })
-        expect(dialog.textContent).toContain('continuam funcionando até 29/12/2026')
+        // Canceled: access ends the day before current_period_end.
+        expect(dialog.textContent).toContain('continuam funcionando até 28/12/2026')
         expect(billingApi.cancelSubscription).not.toHaveBeenCalled()
 
         fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar plano' }))
@@ -162,7 +163,7 @@ describe('Configurações – Assinatura', () => {
         expect(billingApi.cancelSubscription).toHaveBeenCalledTimes(1)
         expect(setBilling).toHaveBeenCalledWith({ status: 'canceled', hasAccess: true, currentPeriodEnd: '2026-12-29' })
         expect(screen.getByRole('status').textContent).toContain('Plano cancelado')
-        expect(screen.getByText('Você não será mais cobrado. O acesso termina em 29/12/2026.')).toBeTruthy()
+        expect(screen.getByText('Você não será mais cobrado. Seu último dia de acesso é 28/12/2026.')).toBeTruthy()
         expect(screen.queryByRole('button', { name: 'Cancelar plano' })).toBeNull()
         expect(screen.getByRole('heading', { name: 'Reativar assinatura' })).toBeTruthy()
     })
@@ -180,7 +181,7 @@ describe('Configurações – Assinatura', () => {
 
     it('mostra o erro quando o cancelamento falha', async () => {
         billingApi.getBilling.mockResolvedValue(ACTIVE)
-        billingApi.cancelSubscription.mockRejectedValue({ response: { status: 502, data: { error: 'O serviço de pagamento não respondeu.' } } })
+        billingApi.cancelSubscription.mockRejectedValue({ response: { status: 502, data: { code: 'ASAAS_UNAVAILABLE', error: 'O serviço de pagamento não respondeu.' } } })
         renderPanel()
 
         fireEvent.click(await screen.findByRole('button', { name: 'Cancelar plano' }))
@@ -316,12 +317,34 @@ describe('Configurações – Assinatura', () => {
     it('se o Asaas falhar no estorno, explica que o plano já foi cancelado e a devolução está garantida', async () => {
         billingApi.getBilling.mockResolvedValue(ACTIVE)
         billingApi.getRefundEligibility.mockResolvedValue({ eligible: true, until: '2026-12-10', value: '35.00' })
-        billingApi.requestRefund.mockRejectedValue({ response: { status: 502, data: { error: 'x' } } })
+        billingApi.requestRefund.mockRejectedValue({ response: { status: 502, data: { code: 'REFUND_FAILED', error: 'O plano foi cancelado, mas o Asaas não conseguiu devolver o valor agora. Tente de novo em alguns minutos ou fale com o suporte: a devolução está garantida.' } } })
         renderPanel()
 
         fireEvent.click(await screen.findByRole('button', { name: 'Desistir e receber o reembolso' }))
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desistir e receber o reembolso' }))
 
         expect((await screen.findByRole('alert')).textContent).toContain('devolução está garantida')
+    })
+
+    it('se o Asaas estiver fora do ar antes de qualquer mudança, não diz que o plano foi cancelado', async () => {
+        billingApi.getBilling.mockResolvedValue(ACTIVE)
+        billingApi.getRefundEligibility.mockResolvedValue({ eligible: true, until: '2026-12-10', value: '35.00' })
+        billingApi.requestRefund.mockRejectedValue({ response: { status: 502, data: { code: 'ASAAS_UNAVAILABLE', error: 'O serviço de pagamento não respondeu. Tente novamente em instantes.' } } })
+        renderPanel()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Desistir e receber o reembolso' }))
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desistir e receber o reembolso' }))
+
+        const alert = await screen.findByRole('alert')
+        expect(alert.textContent).toContain('não respondeu')
+        expect(alert.textContent).not.toMatch(/cancelado|garantida/)
+    })
+
+    it('ativa sem cobrança agendada (liberada pelo admin) mostra o aviso e o formulário para assinar', async () => {
+        billingApi.getBilling.mockResolvedValue({ ...ACTIVE, hasAsaasSubscription: false, needsSubscription: true })
+        renderPanel()
+
+        expect(await screen.findByText(/sem cobrança agendada/)).toBeTruthy()
+        expect(screen.getByRole('heading', { name: 'Assinar para continuar' })).toBeTruthy()
     })
 })

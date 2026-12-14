@@ -3,8 +3,8 @@ import { getAsaasConfig, getCheckoutReturnUrl, isBillingConfigured } from '../co
 import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
 import { sendContractConfirmation } from './contractEmail.js'
-import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceSubscriptionIfUnchanged, updateSubscription } from './billingStore.js'
-import { DEFAULT_PLAN, PLANS, addDays, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl, planOf } from './billingRules.js'
+import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceCheckoutIfUnchanged, replaceSubscriptionIfUnchanged, updateSubscription, updateSubscriptionIfStatus } from './billingStore.js'
+import { DEFAULT_PLAN, PLANS, addDays, addMonths, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, isCheckoutOpen, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl, planOf } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
@@ -40,7 +40,7 @@ async function requireOwnerRow(supabase) {
 async function readAsaasIds(supabase, barbershopId) {
     const { data, error } = await supabase
         .from('billing_subscriptions')
-        .select('asaas_customer_id, asaas_subscription_id, asaas_checkout_id')
+        .select('asaas_customer_id, asaas_subscription_id, asaas_checkout_id, asaas_checkout_created_at')
         .eq('barbershop_id', barbershopId)
         .maybeSingle()
     if (error) throw new Error('BILLING_READ_FAILED', { cause: error })
@@ -201,6 +201,29 @@ export async function stopRemoteSubscription(subscriptionId) {
 }
 
 /**
+ * Admin free days on a row whose card checkout expired: the owner may have
+ * finished it (webhook lost), and that subscription would charge on the old
+ * date. Links it ('linked': the caller asks to try again) or forgets the
+ * expired checkout ('cleared'). Errors: FREE_DAYS_ASAAS_FAILED.
+ */
+export async function settleStaleCheckout(barbershopId, row) {
+    if (!row.asaas_checkout_id || isCheckoutOpen(row)) return 'none'
+    const asaas = requireAsaas()
+    let finished
+    try {
+        finished = await closeCheckout(asaas, barbershopId, row.asaas_checkout_id)
+    } catch (error) {
+        throw new Error('FREE_DAYS_ASAAS_FAILED', { cause: error })
+    }
+    if (finished) {
+        await linkFinishedCheckout({ barbershop_id: barbershopId, ...row }, row.asaas_checkout_id, finished)
+        return 'linked'
+    }
+    await replaceCheckoutIfUnchanged(barbershopId, row.asaas_checkout_id, { asaas_checkout_id: null, asaas_checkout_created_at: null })
+    return 'cleared'
+}
+
+/**
  * Drops the Asaas subscription of a barbershop the admin turns into a trial.
  * Refuses FREE_DAYS_ALREADY_PAID when a charge was paid (the webhook may not
  * have reached NAVAL yet): deleting it would lose a paying subscription.
@@ -226,10 +249,43 @@ export async function dropUnpaidSubscription(subscriptionId) {
 async function cancelRemoteCheckout(asaas, checkoutId) {
     try {
         await asaas.cancelCheckout(checkoutId)
+        return 'canceled'
     } catch (error) {
         const status = error.cause?.status
         if (error.message !== 'ASAAS_REQUEST_FAILED' || (status !== 404 && status !== 400)) throw error
+        return status === 400 ? 'closed' : 'unknown'
     }
+}
+
+/**
+ * Closes the barbershop's card checkout. When Asaas says it is already closed
+ * (400), the owner may have finished it: the subscription it created would
+ * charge without NAVAL knowing (its webhook can be late or lost). That
+ * subscription is returned so the caller links or stops it; null otherwise.
+ */
+async function closeCheckout(asaas, barbershopId, checkoutId) {
+    // 'closed' (400) or 'unknown' (404): either way it may have been finished.
+    if (await cancelRemoteCheckout(asaas, checkoutId) === 'canceled') return null
+    const { data } = await asaas.listSubscriptions({ externalReference: barbershopId })
+    return (data ?? []).find((subscription) => subscription.checkoutSession === checkoutId
+        && !subscription.deleted && subscription.status !== 'INACTIVE') ?? null
+}
+
+/**
+ * The finished checkout's subscription becomes the barbershop's (as the
+ * webhook would), only if the row still points at that checkout: the webhook
+ * may link it at the same moment, and the contract e-mail must go out once.
+ */
+async function linkFinishedCheckout(row, checkoutId, subscription) {
+    const patch = checkoutLinkPatch(subscription)
+    if (!(await replaceCheckoutIfUnchanged(row.barbershop_id, checkoutId, patch))) return
+    clearBillingAccessCache()
+    sendContractEmailsLater([{
+        customerId: patch.asaas_customer_id,
+        billingType: patch.billing_type,
+        plan: patch.plan ?? row.plan,
+        nextChargeOn: subscription.nextDueDate ?? row.current_period_end ?? null
+    }])
 }
 
 function toBilling(row, { invoiceUrl = null, invoiceDueDate = null, cardPending = false } = {}) {
@@ -245,6 +301,8 @@ function toBilling(row, { invoiceUrl = null, invoiceDueDate = null, cardPending 
         price: PLANS[plan].price.toFixed(2),
         // Only a subscription that Asaas charges can switch plans.
         hasAsaasSubscription: Boolean(row.has_asaas_subscription),
+        // Active, but nothing renews it: the owner must subscribe to go on.
+        needsSubscription: isUnbilledActive(row),
         invoiceUrl,
         // Due date of that open charge ('YYYY-MM-DD'), for "vence em".
         invoiceDueDate: invoiceUrl ? invoiceDueDate : null,
@@ -256,9 +314,10 @@ function toBilling(row, { invoiceUrl = null, invoiceDueDate = null, cardPending 
 export async function getBilling(token) {
     const supabase = createUserClient(token)
     const row = await requireOwnerRow(supabase)
-    if (CARD_REACTIVATION_STATUSES.includes(row.status)) {
+    if (CARD_REACTIVATION_STATUSES.includes(row.status) || isUnbilledActive(row)) {
         const ids = await readAsaasIds(supabase, row.barbershop_id)
-        return toBilling(row, { cardPending: Boolean(ids.asaas_checkout_id) })
+        // An abandoned checkout expires in Asaas: it is not "in confirmation" forever.
+        return toBilling(row, { cardPending: isCheckoutOpen(ids) })
     }
     const activePix = row.status === 'active' && row.billing_type === 'PIX'
     if ((!RECONCILABLE_STATUSES.includes(row.status) && !activePix) || !row.has_asaas_subscription || !isBillingConfigured()) {
@@ -295,7 +354,13 @@ async function readCustomerName(supabase, barbershopId) {
 async function ensureCustomer(asaas, supabase, { barbershopId, customerId, cpfCnpj, email }) {
     const name = await readCustomerName(supabase, barbershopId)
     if (!customerId) {
-        return (await asaas.createCustomer({ name, cpfCnpj, email: email || undefined, externalReference: barbershopId })).id
+        try {
+            return (await asaas.createCustomer({ name, cpfCnpj, email: email || undefined, externalReference: barbershopId })).id
+        } catch (error) {
+            // Asaas refusing the customer is about the CPF/CNPJ the owner typed.
+            if (error.message === 'ASAAS_REQUEST_FAILED' && error.cause?.status === 400) throw new Error('PAYMENT_DATA_REJECTED', { cause: error })
+            throw error
+        }
     }
     try {
         // The e-mail too: without it Asaas cannot send the Pix charges.
@@ -328,7 +393,13 @@ async function createSubscriptionReturningToApp(asaas, subscription) {
 async function startCardReactivation(asaas, row, ids, userId, firstChargeOn, plan) {
     const returnUrl = getCheckoutReturnUrl()
     if (!returnUrl) throw new Error('CARD_CHECKOUT_NOT_CONFIGURED')
-    if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
+    if (ids.asaas_checkout_id) {
+        const finished = await closeCheckout(asaas, row.barbershop_id, ids.asaas_checkout_id)
+        if (finished) {
+            await linkFinishedCheckout(row, ids.asaas_checkout_id, finished)
+            throw new Error('CARD_ALREADY_REGISTERED')
+        }
+    }
 
     const checkout = await asaas.createCheckout(buildReactivationCheckout({
         barbershopId: row.barbershop_id,
@@ -336,13 +407,23 @@ async function startCardReactivation(asaas, row, ids, userId, firstChargeOn, pla
         returnUrl,
         plan
     }))
+    const undo = () => cancelRemoteCheckout(asaas, checkout.id).catch((undoError) => {
+        console.error('[billing] orphan Asaas checkout', checkout.id, undoError.message)
+    })
+    let saved
     try {
-        await updateSubscription(row.barbershop_id, { asaas_checkout_id: checkout.id })
-    } catch (error) {
-        await cancelRemoteCheckout(asaas, checkout.id).catch((undoError) => {
-            console.error('[billing] orphan Asaas checkout', checkout.id, undoError.message)
+        // Only if no other checkout was saved meanwhile (double submit).
+        saved = await replaceCheckoutIfUnchanged(row.barbershop_id, ids.asaas_checkout_id ?? null, {
+            asaas_checkout_id: checkout.id,
+            asaas_checkout_created_at: new Date().toISOString()
         })
+    } catch (error) {
+        await undo()
         throw error
+    }
+    if (!saved) {
+        await undo()
+        throw new Error('CHECKOUT_IN_PROGRESS')
     }
     clearBillingAccessCache(userId)
     return { checkoutUrl: checkout.link, firstChargeOn }
@@ -352,10 +433,19 @@ async function startCardReactivation(asaas, row, ids, userId, firstChargeOn, pla
 // subscription waits for current_period_end. A trial includes its last day
 // (same rule as billing_has_access), a canceled paid period does not.
 export function remainingFreePeriod(row, today) {
-    const stillFree = row.status === 'trial'
+    const stillFree = row.status === 'trial' || isUnbilledActive(row)
         ? row.current_period_end >= today
         : row.status === 'canceled' && row.current_period_end > today
     return stillFree ? { firstChargeOn: row.current_period_end } : null
+}
+
+/**
+ * Active with nothing charging it (e.g. marked active by the admin without a
+ * subscription): access runs until current_period_end and nothing renews it,
+ * so the owner must be able to subscribe, charged only when that period ends.
+ */
+export function isUnbilledActive(row) {
+    return row.status === 'active' && !row.has_asaas_subscription && Boolean(row.current_period_end)
 }
 
 /**
@@ -364,11 +454,20 @@ export function remainingFreePeriod(row, today) {
  * and the checkout stops with PAYMENT_ALREADY_RECEIVED, so the owner is never
  * charged twice. When Asaas cannot be read, nothing is dropped.
  */
-async function applyPaymentNotSeenYet(asaas, row, subscriptionId) {
+async function applyPaymentNotSeenYet(asaas, row, subscriptionId, readFreshRow) {
     const payments = await subscriptionPayments(asaas, subscriptionId)
     const missed = missedPaymentEvent(row, subscriptionId, payments)
     if (!missed) return
-    await handleWebhookEvent(missed)
+    const result = await handleWebhookEvent(missed)
+    if (result.duplicate) {
+        // Already applied: by the status poll a moment ago (the row read here
+        // is stale), or long ago with its period taken back later. Only the
+        // fresh row tells which: paid and active means stop, else pay again.
+        const fresh = await readFreshRow()
+        if (!(fresh.status === 'active' && fresh.has_access)) return
+    } else if (!result.applied) {
+        return
+    }
     clearBillingAccessCache()
     throw new Error('PAYMENT_ALREADY_RECEIVED')
 }
@@ -380,7 +479,7 @@ export async function startCheckout(token, user, { cpfCnpj, billingType, plan = 
     const row = await requireOwnerRow(supabase)
     // past_due still inside the tolerance may subscribe again to switch the
     // payment method (e.g. a refused card to Pix) without waiting to be blocked.
-    if (row.status === 'exempt' || (row.has_access && !CARD_REACTIVATION_STATUSES.includes(row.status) && row.status !== 'past_due')) {
+    if (row.status === 'exempt' || (row.has_access && !CARD_REACTIVATION_STATUSES.includes(row.status) && row.status !== 'past_due' && !isUnbilledActive(row))) {
         throw new Error('ALREADY_SUBSCRIBED')
     }
 
@@ -391,18 +490,30 @@ export async function startCheckout(token, user, { cpfCnpj, billingType, plan = 
     const freePeriod = remainingFreePeriod(row, today)
     const stillPaid = freePeriod !== null
     const lateWithAccess = row.status === 'past_due' && row.has_access
+    // Marked active without a charge, period over but still in the tolerance:
+    // keeps access until it pays the charge created today.
+    const unbilledInTolerance = !freePeriod && isUnbilledActive(row) && row.has_access
     if (stillPaid && billingType === 'CREDIT_CARD') {
         return startCardReactivation(asaas, row, ids, user.id, freePeriod.firstChargeOn, plan)
+    }
+
+    // A card checkout the owner already finished created a subscription that
+    // charges: link it instead of creating a second one (double charge).
+    if (ids.asaas_checkout_id) {
+        const finished = await closeCheckout(asaas, barbershopId, ids.asaas_checkout_id)
+        if (finished) {
+            await linkFinishedCheckout(row, ids.asaas_checkout_id, finished)
+            throw new Error('CARD_ALREADY_REGISTERED')
+        }
     }
 
     // Any previous subscription (pending restart, blocked past_due, expired
     // active) is dropped before creating a new one so only one can ever
     // charge the owner. Already deleted ones (canceled) answer 404, tolerated.
     if (ids.asaas_subscription_id) {
-        await applyPaymentNotSeenYet(asaas, row, ids.asaas_subscription_id)
+        await applyPaymentNotSeenYet(asaas, row, ids.asaas_subscription_id, () => requireOwnerRow(supabase))
         await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
     }
-    if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
 
     const customerId = await ensureCustomer(asaas, supabase, {
         barbershopId,
@@ -434,13 +545,13 @@ export async function startCheckout(token, user, { cpfCnpj, billingType, plan = 
             // so the usual 7-day tolerance after that date applies (on purpose:
             // without it a barber would be blocked the day the trial ends).
             // A late owner switching method keeps the tolerance until paying.
-            status: stillPaid ? 'active' : (lateWithAccess ? 'past_due' : 'pending'),
+            status: stillPaid || unbilledInTolerance ? 'active' : (lateWithAccess ? 'past_due' : 'pending'),
             asaas_customer_id: customerId,
             asaas_subscription_id: subscription.id,
             billing_type: billingType,
             plan,
             canceled_at: null,
-            ...(ids.asaas_checkout_id ? { asaas_checkout_id: null } : {})
+            ...(ids.asaas_checkout_id ? { asaas_checkout_id: null, asaas_checkout_created_at: null } : {})
         })
     } catch (error) {
         await undo()
@@ -471,11 +582,25 @@ function planChanges(plan) {
 }
 
 /**
+ * The subscription's nextDueDate after a plan change. Asaas generates each
+ * charge up to 40 days ahead, and nextDueDate is the charge AFTER a generated
+ * one, still on the old cycle: monthly -> yearly would charge the yearly price
+ * again a month later, yearly -> monthly would charge nothing for a year. With
+ * a generated, unpaid charge, the following one moves to the new cycle.
+ * Without one, Asaas's own nextDueDate is the next charge and stays.
+ */
+function nextDueDateFor(pending, plan) {
+    return pending ? addMonths(pending.dueDate, planOf(plan).months) : null
+}
+
+/**
  * Switches the plan of an active subscription. Nothing is charged or refunded
  * now: the period already paid keeps running and the next charge (including
- * one Asaas already generated and still unpaid) uses the new price and cycle.
+ * one Asaas already generated and still unpaid) uses the new price and cycle,
+ * and the charge after it follows the new cycle.
  * Asaas is checked after the update so NAVAL never records a plan the
- * subscription does not really charge.
+ * subscription does not really charge. Any failure after Asaas changed puts
+ * it back (PLAN_CHANGE_FAILED); if even that fails, PLAN_CHANGE_UNCERTAIN.
  */
 export async function changePlan(token, userId, plan) {
     const asaas = requireAsaas()
@@ -489,21 +614,50 @@ export async function changePlan(token, userId, plan) {
 
     const subscriptionId = ids.asaas_subscription_id
     const target = planOf(plan)
-    const undo = () => asaas.updateSubscription(subscriptionId, planChanges(currentPlan)).catch((undoError) => {
-        console.error('[billing] plan change undo failed', subscriptionId, undoError.message)
-    })
-    await asaas.updateSubscription(subscriptionId, planChanges(plan))
-    const remote = await asaas.getSubscription(subscriptionId)
-    if (Number(remote?.value) !== target.price || remote?.cycle !== target.cycle) {
-        await undo()
-        throw new Error('PLAN_CHANGE_FAILED')
+    let before
+    let pending
+    try {
+        before = await asaas.getSubscription(subscriptionId)
+        pending = (await subscriptionPayments(asaas, subscriptionId, 'PENDING'))
+            .filter((payment) => payment.dueDate)
+            .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null
+    } catch (error) {
+        throw new Error('PLAN_CHANGE_FAILED', { cause: error })
+    }
+    const nextDueDate = nextDueDateFor(pending, plan)
+
+    // Puts Asaas back as it was: plan of the pending charge and nextDueDate.
+    const undo = async () => {
+        try {
+            await asaas.updateSubscription(subscriptionId, {
+                ...planChanges(currentPlan),
+                ...(nextDueDate && before?.nextDueDate ? { nextDueDate: before.nextDueDate } : {})
+            })
+            return true
+        } catch (undoError) {
+            console.error('[billing] plan change undo failed', subscriptionId, undoError.message)
+            return false
+        }
+    }
+    const failWith = async (cause) => {
+        throw new Error(await undo() ? 'PLAN_CHANGE_FAILED' : 'PLAN_CHANGE_UNCERTAIN', { cause })
+    }
+
+    try {
+        await asaas.updateSubscription(subscriptionId, { ...planChanges(plan), ...(nextDueDate ? { nextDueDate } : {}) })
+        const remote = await asaas.getSubscription(subscriptionId)
+        const applied = Number(remote?.value) === target.price && remote?.cycle === target.cycle
+            && (!nextDueDate || remote?.nextDueDate === nextDueDate)
+        if (!applied) await failWith(new Error('PLAN_NOT_APPLIED'))
+    } catch (error) {
+        if (error.message === 'PLAN_CHANGE_FAILED' || error.message === 'PLAN_CHANGE_UNCERTAIN') throw error
+        await failWith(error)
     }
 
     try {
         await updateSubscription(row.barbershop_id, { plan })
     } catch (error) {
-        await undo()
-        throw error
+        await failWith(error)
     }
     clearBillingAccessCache(userId)
     // The price and the renewal changed: the owner gets the new summary
@@ -526,8 +680,15 @@ export async function cancelSubscription(token, userId) {
     if (!CANCELABLE_STATUSES.includes(row.status)) throw new Error('NOTHING_TO_CANCEL')
 
     const ids = await readAsaasIds(supabase, row.barbershop_id)
-    if (ids.asaas_subscription_id) await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
-    await updateSubscription(row.barbershop_id, { status: 'canceled', canceled_at: new Date().toISOString() })
+    // Also a card checkout opened from an unbilled active plan: canceling must
+    // stop it (or the subscription it created) and forget it, or its webhook
+    // would link it later and silently undo the cancellation.
+    await stopEveryCharge(asaas, row.barbershop_id, ids)
+    await updateSubscription(row.barbershop_id, {
+        status: 'canceled',
+        canceled_at: new Date().toISOString(),
+        ...(ids.asaas_checkout_id ? { asaas_checkout_id: null, asaas_checkout_created_at: null } : {})
+    })
     clearBillingAccessCache(userId)
     return getBilling(token)
 }
@@ -582,9 +743,8 @@ export async function refundFirstPayment(token, userId) {
         subscriptionId: ids.asaas_subscription_id ?? null
     })
 
-    // Order matters: never refund while the subscription can still charge again.
-    if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
-    if (ids.asaas_subscription_id) await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
+    // Order matters: never refund while a subscription can still charge again.
+    await stopEveryCharge(asaas, row.barbershop_id, ids)
     await updateSubscription(row.barbershop_id, { status: 'canceled', canceled_at: new Date().toISOString() })
     clearBillingAccessCache(userId)
 
@@ -620,8 +780,16 @@ export async function stopBillingForAccountDeletion(token) {
     const ids = await readAsaasIds(supabase, row.barbershop_id)
     if (!ids.asaas_subscription_id && !ids.asaas_checkout_id) return
 
-    const asaas = requireAsaas()
-    if (ids.asaas_checkout_id) await cancelRemoteCheckout(asaas, ids.asaas_checkout_id)
+    await stopEveryCharge(requireAsaas(), row.barbershop_id, ids)
+}
+
+// The tracked subscription, the open card checkout and a subscription that
+// checkout may already have created: nothing can charge the owner afterwards.
+async function stopEveryCharge(asaas, barbershopId, ids) {
+    if (ids.asaas_checkout_id) {
+        const finished = await closeCheckout(asaas, barbershopId, ids.asaas_checkout_id)
+        if (finished && finished.id !== ids.asaas_subscription_id) await deleteRemoteSubscription(asaas, finished.id)
+    }
     if (ids.asaas_subscription_id) await deleteRemoteSubscription(asaas, ids.asaas_subscription_id)
 }
 
@@ -644,7 +812,8 @@ async function linkCheckoutSubscription(subscriptionId, contractEmails) {
 
     const waiting = await findSubscriptionByCheckoutId(remote.checkoutSession)
     if (!waiting) return null
-    if (!CARD_REACTIVATION_STATUSES.includes(waiting.status)) {
+    const unbilledActive = waiting.status === 'active' && !waiting.asaas_subscription_id
+    if (!CARD_REACTIVATION_STATUSES.includes(waiting.status) && !unbilledActive) {
         console.error('[billing] checkout subscription for a barbershop not waiting for a card', subscriptionId)
         return null
     }
@@ -696,9 +865,23 @@ export async function handleWebhookEvent(event) {
             row = await linkCheckoutSubscription(event.subscriptionId, contractEmails)
             applied = Boolean(row)
         }
-        const patch = row ? nextStateForEvent(row, event) : null
+        let patch = row ? nextStateForEvent(row, event) : null
+        // A status change is saved only if the row still has the status read
+        // (the status poll or the admin may change it at the same time); on a
+        // conflict the event is evaluated again on the fresh row.
+        for (let attempt = 0; patch; attempt += 1) {
+            const changesStatus = patch.status && patch.status !== row.status
+            if (!changesStatus) {
+                await updateSubscription(row.barbershop_id, patch)
+                break
+            }
+            if (await updateSubscriptionIfStatus(row.barbershop_id, row.status, patch)) break
+            // Not recorded: Asaas delivers the event again later.
+            if (attempt >= 2) throw new Error('BILLING_WRITE_CONFLICT')
+            row = await findSubscriptionByAsaasId(event.subscriptionId)
+            patch = row ? nextStateForEvent(row, event) : null
+        }
         if (patch) {
-            await updateSubscription(row.barbershop_id, patch)
             clearBillingAccessCache()
             applied = true
             if (patch.status === 'active' && CONTRACT_START_STATUSES.includes(row.status)) {

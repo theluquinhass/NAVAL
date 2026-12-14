@@ -7,11 +7,13 @@ const ERRORS = {
     BARBERSHOP_NOT_FOUND: [404, 'Perfil da barbearia não encontrado.'],
     ALREADY_SUBSCRIBED: [409, 'Sua assinatura já está ativa.'],
     PAYMENT_ALREADY_RECEIVED: [409, 'Recebemos o seu pagamento. Atualize a página: o acesso já foi liberado.'],
+    CARD_ALREADY_REGISTERED: [409, 'Seu cartão já foi cadastrado no Asaas. Atualize a página: a assinatura já está ativa.'],
     CHECKOUT_IN_PROGRESS: [409, 'Já existe uma cobrança sendo gerada. Aguarde alguns segundos e atualize a página.'],
     NOTHING_TO_CANCEL: [409, 'Não há assinatura ativa para cancelar.'],
     PLAN_CHANGE_NOT_ALLOWED: [409, 'Só dá para trocar de plano com a assinatura ativa e em dia.'],
     SAME_PLAN: [409, 'Você já está neste plano.'],
     PLAN_CHANGE_FAILED: [502, 'O serviço de pagamento não confirmou a troca. Seu plano continua o mesmo; tente de novo em instantes.'],
+    PLAN_CHANGE_UNCERTAIN: [502, 'Não foi possível confirmar a troca de plano com o serviço de pagamento. Atualize a página e confira o plano antes de tentar de novo.'],
     NOT_REFUNDABLE: [409, 'O prazo de 7 dias para desistir terminou ou este pagamento já foi devolvido.'],
     REFUND_FAILED: [502, 'O plano foi cancelado, mas o Asaas não conseguiu devolver o valor agora. Tente de novo em alguns minutos ou fale com o suporte: a devolução está garantida.'],
     BILLING_NOT_CONFIGURED: [503, 'A cobrança ainda não está configurada. Tente novamente mais tarde.'],
@@ -22,10 +24,17 @@ const ERRORS = {
 function handleBillingError(error, res) {
     const known = ERRORS[error.message]
     if (known) return res.status(known[0]).json({ error: known[1], code: error.message })
-    if (error.message === 'ASAAS_REQUEST_FAILED' && error.cause?.status === 400) {
+    if (error.message === 'PAYMENT_DATA_REJECTED') {
         return res.status(422).json({
             error: 'O serviço de pagamento recusou os dados. Confira o CPF ou CNPJ.',
             code: 'PAYMENT_DATA_REJECTED'
+        })
+    }
+    if (error.message === 'ASAAS_REQUEST_FAILED' && error.cause?.status === 400) {
+        console.error('[billing] Asaas refused the request', error.cause?.message ?? '')
+        return res.status(422).json({
+            error: 'O serviço de pagamento recusou a operação. Tente de novo ou fale com o suporte.',
+            code: 'PAYMENT_REJECTED'
         })
     }
     console.error(`[billing] ${error.message}`, error.cause?.status ?? error.cause?.code ?? '', error.cause?.message ?? '')

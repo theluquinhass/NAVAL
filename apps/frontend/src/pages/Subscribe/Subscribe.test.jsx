@@ -158,7 +158,7 @@ describe('Página de assinatura', () => {
         expect(billingApi.getBilling).toHaveBeenCalledTimes(3)
     })
 
-    it('sem link de cobrança recarrega o perfil e não quebra se isso falhar', async () => {
+    it('sem link de cobrança ainda: avisa que está gerando, esconde o formulário e não quebra se recarregar falhar', async () => {
         billingApi.getBilling.mockResolvedValue({ status: 'pending', hasAccess: false, invoiceUrl: null })
         billingApi.startCheckout.mockResolvedValue({ checkoutUrl: null })
         const refreshProfile = vi.fn().mockRejectedValue(new Error('offline'))
@@ -171,7 +171,9 @@ describe('Página de assinatura', () => {
         // rejection, which fails the Vitest run.
         await waitFor(() => expect(refreshProfile).toHaveBeenCalled())
         await act(async () => { await Promise.resolve() })
-        expect(screen.getByLabelText('CPF ou CNPJ do responsável')).toBeTruthy()
+        expect(screen.getByRole('heading', { name: 'Gerando sua cobrança' })).toBeTruthy()
+        // No second click possible: it would create another subscription.
+        expect(screen.queryByLabelText('CPF ou CNPJ do responsável')).toBeNull()
     })
 
     it('quem tem acesso vai direto para o painel', async () => {

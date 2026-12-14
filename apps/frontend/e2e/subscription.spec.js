@@ -69,10 +69,11 @@ test('dono cancela o plano nas configurações', async ({ page }) => {
     await page.getByRole('button', { name: 'Cancelar plano' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Cancelar plano?' })
-    await expect(dialog).toContainText('continuam funcionando até 29/12/2026')
+    // Canceled: the last day with access is the day before the next charge.
+    await expect(dialog).toContainText('continuam funcionando até 28/12/2026')
     await dialog.getByRole('button', { name: 'Cancelar plano' }).click()
 
-    await expect(page.getByText('Você não será mais cobrado. O acesso termina em 29/12/2026.')).toBeVisible()
+    await expect(page.getByText('Você não será mais cobrado. Seu último dia de acesso é 28/12/2026.')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Reativar assinatura' })).toBeVisible()
     expect(canceled).toBe(true)
 })

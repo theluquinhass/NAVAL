@@ -179,7 +179,7 @@ test('endereço de retorno após pagar aponta para a rota que leva ao painel', (
 test('ligar assinatura do checkout reativa e limpa o checkout pendente', () => {
     assert.deepEqual(checkoutLinkPatch({ id: 'sub_1', customer: 'cus_1', billingType: 'CREDIT_CARD' }), {
         status: 'active', asaas_subscription_id: 'sub_1', asaas_customer_id: 'cus_1',
-        billing_type: 'CREDIT_CARD', canceled_at: null, asaas_checkout_id: null
+        billing_type: 'CREDIT_CARD', canceled_at: null, asaas_checkout_id: null, asaas_checkout_created_at: null
     })
     assert.equal(checkoutLinkPatch({ id: 'sub_1', customer: 'cus_1', billingType: 'UNDEFINED' }).billing_type, 'CREDIT_CARD')
 })
@@ -240,8 +240,11 @@ test('dias grátis: sem acesso vira teste de N dias a partir de hoje', () => {
 test('dias grátis: recusa isenta, inadimplente e cartão sendo cadastrado', () => {
     assert.throws(() => adminFreeDaysPlan({ status: 'exempt' }, 30, '2026-12-08'), { message: 'FREE_DAYS_NOT_ALLOWED' })
     assert.throws(() => adminFreeDaysPlan({ status: 'past_due', current_period_end: '2026-12-01' }, 30, '2026-12-08'), { message: 'FREE_DAYS_NOT_ALLOWED' })
-    assert.throws(() => adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-20', asaas_checkout_id: 'chk_1' }, 30, '2026-12-08'),
+    assert.throws(() => adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-20', asaas_checkout_id: 'chk_1', asaas_checkout_created_at: new Date().toISOString() }, 30, '2026-12-08'),
         { message: 'FREE_DAYS_CHECKOUT_OPEN' })
+    // An abandoned checkout (older than its 60 minutes) no longer blocks.
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
+    assert.equal(adminFreeDaysPlan({ status: 'trial', current_period_end: '2026-12-20', asaas_checkout_id: 'chk_1', asaas_checkout_created_at: old }, 30, '2026-12-08').patch.current_period_end, '2027-01-19')
 })
 
 test('addMonths soma meses e respeita o fim do mês', () => {
