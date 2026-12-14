@@ -161,3 +161,21 @@ export function appointmentConfirmationMessage({ customerName, barbershop, servi
         `Adicione à sua agenda para receber um lembrete: ${calendarUrl}`
     ].join('\n')
 }
+
+/**
+ * WhatsApp text the owner sends the day before to remind the customer. Part of
+ * the booked service (LGPD art. 7º, V): no promotion, so it never turns into marketing.
+ * @param {{ customerName: string, barbershop: string, service: string, startsAt: string }} values
+ * @returns {string}
+ */
+export function appointmentReminderMessage({ customerName, barbershop, service, startsAt }) {
+    const firstName = String(customerName ?? '').trim().split(/\s+/)[0]
+    const greeting = firstName ? `Olá, ${firstName}!` : 'Olá!'
+    return [
+        `${greeting} Passando para lembrar do seu horário na ${barbershop}.`,
+        `Serviço: ${service}`,
+        `Quando: ${formatDayAndTime(startsAt)}`,
+        '',
+        'Se não puder vir, me avise por aqui para eu liberar o horário.'
+    ].join('\n')
+}

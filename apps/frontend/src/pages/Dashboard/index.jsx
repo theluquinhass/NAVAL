@@ -16,6 +16,7 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import ShareBookingLink from '../../components/ShareBookingLink.jsx'
 import { hasSharedBookingLink } from '../../components/shareBookingLinkState.js'
 import OnboardingChecklist from './OnboardingChecklist.jsx'
+import TomorrowReminders from './TomorrowReminders.jsx'
 import './dashboard.css'
 
 const UPCOMING_LIMIT = 5
@@ -165,6 +166,8 @@ export default function Dashboard() {
                 {!loading && !error ? <UpcomingAppointments upcoming={upcoming} /> : <div />}
                 <ShareBookingLink slug={profile?.slug} barbershopName={profile?.name} onShared={() => setLinkShared(true)} />
             </div>
+
+            <TomorrowReminders barbershop={profile?.name || 'barbearia'} />
         </main>
     )
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
     addMinutes,
     appointmentConfirmationMessage,
+    appointmentReminderMessage,
     appointmentEvent,
     brWhatsappNumber,
     buildIcs,
@@ -163,5 +164,29 @@ describe('appointmentConfirmationMessage', () => {
             '',
             'Adicione à sua agenda para receber um lembrete: https://calendar.google.com/calendar/render?x=1'
         ].join('\n'))
+    })
+})
+
+describe('appointmentReminderMessage', () => {
+    it('lembra o horário com dia e hora de Fortaleza e pede aviso se o cliente não puder vir', () => {
+        const message = appointmentReminderMessage({
+            customerName: 'Bia Lima',
+            barbershop: 'Barbearia do Tiago',
+            service: 'Corte',
+            // 31/12/2026 23:30 in Fortaleza.
+            startsAt: '2027-01-01T02:30:00.000Z'
+        })
+        expect(message).toBe([
+            'Olá, Bia! Passando para lembrar do seu horário na Barbearia do Tiago.',
+            'Serviço: Corte',
+            'Quando: quinta-feira, 31/12 às 23:30',
+            '',
+            'Se não puder vir, me avise por aqui para eu liberar o horário.'
+        ].join('\n'))
+    })
+
+    it('cumprimenta sem nome quando o cliente não tem nome', () => {
+        const message = appointmentReminderMessage({ customerName: '  ', barbershop: 'X', service: 'Corte', startsAt: '2027-01-01T02:30:00.000Z' })
+        expect(message.startsWith('Olá! Passando para lembrar')).toBe(true)
     })
 })
