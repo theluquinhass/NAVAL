@@ -88,8 +88,11 @@ export default function BillingPanel({ activeTab }) {
                 if (!active) return
                 setDetails(loaded)
                 setLoadError('')
-                // A charge generated here and already paid: no stale "Pagar" link.
-                if (!['pending', 'past_due'].includes(loaded.status)) setPaymentUrl(null)
+                // A charge generated here and already paid: no stale "Pagar" link
+                // (a still-open charge comes back in loaded.invoiceUrl).
+                const stillOwing = ['pending', 'past_due'].includes(loaded.status)
+                    || (loaded.status === 'active' && !(loaded.currentPeriodEnd >= fortalezaToday()))
+                if (!stillOwing) setPaymentUrl(null)
             })
             .catch((error) => { if (active) setLoadError(getErrorMessage(error, 'Não foi possível carregar a assinatura.')) })
         return () => { active = false }
@@ -163,7 +166,9 @@ export default function BillingPanel({ activeTab }) {
             try {
                 const latest = await getBilling()
                 if (!active) return
-                if (latest.status === 'active') {
+                // Paid: active with the period moved ahead (an active plan in its
+                // tolerance is already 'active' before paying).
+                if (latest.status === 'active' && latest.currentPeriodEnd >= fortalezaToday()) {
                     setPaymentUrl(null)
                     applyBillingRef.current(latest)
                     setFeedback({ type: 'success', text: 'Pagamento confirmado. Obrigado!' })

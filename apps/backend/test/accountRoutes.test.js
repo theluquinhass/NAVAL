@@ -179,3 +179,23 @@ test('DELETE /customers/:id continua validando o id', async () => {
     assert.equal(response.status, 400)
     assert.equal(calls.length, 0)
 })
+
+test('DELETE /notifications/push/subscriptions funciona mesmo sem assinatura ativa (sair da conta bloqueada)', async () => {
+    const response = await request('DELETE', '/notifications/push/subscriptions', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' })
+    assert.equal(response.status, 204)
+    assert.deepEqual(calls, [['rpc', 'push_unsubscribe']])
+})
+
+test('DELETE /account com o Asaas demorando (timeout) avisa que nada foi excluído', async () => {
+    behavior.stopBilling = () => { throw new Error('ASAAS_UNAVAILABLE') }
+    const originalError = console.error
+    console.error = () => {}
+    try {
+        const response = await request('DELETE', '/account', { confirmation: 'EXCLUIR' })
+        assert.equal(response.status, 503)
+        assert.equal(response.body.code, 'BILLING_STOP_FAILED')
+    } finally {
+        console.error = originalError
+    }
+    assert.equal(calls.some(([, name]) => name === 'account_delete'), false)
+})

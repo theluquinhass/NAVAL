@@ -76,6 +76,8 @@ export async function applyStatusChange(barbershopId, current, patch, status) {
     let query = client.from('billing_subscriptions').update(patch).eq('barbershop_id', barbershopId).eq('status', current.status)
     query = sameValue(query, 'current_period_end', current.current_period_end)
     query = sameValue(query, 'asaas_subscription_id', current.asaas_subscription_id)
+    // A checkout opened meanwhile must not be erased by this override.
+    query = sameValue(query, 'asaas_checkout_id', current.asaas_checkout_id)
     const { data, error } = await query.select('barbershop_id')
     if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
     if ((data?.length ?? 0) === 0) throw new Error('ADMIN_STATUS_ROW_CHANGED')

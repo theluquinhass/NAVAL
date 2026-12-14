@@ -9,7 +9,7 @@ router.get('/notifications/bookings', controller.getNewBookingsController)
 // Push notifications on the owner's devices (Web Push).
 router.get('/notifications/push/public-key', controller.getPushPublicKeyController)
 router.post('/notifications/push/subscriptions', controller.postPushSubscriptionController)
-router.delete('/notifications/push/subscriptions', controller.deletePushSubscriptionController)
+// DELETE /notifications/push/subscriptions lives in accountRoutes (no subscription gate).
 router.post('/notifications/push/test', controller.postPushTestController)
 
 export default router

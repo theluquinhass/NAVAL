@@ -176,6 +176,11 @@ function called(name) {
     return calls.filter(([callName]) => callName === name)
 }
 
+// Patches written to the row, plain or compare-and-set, in order.
+function writtenPatches() {
+    return calls.filter(([name]) => name === 'store.update' || name === 'store.replaceCheckout').map((call) => call.at(-1))
+}
+
 test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o link da fatura', async () => {
     const result = await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
 
@@ -596,7 +601,8 @@ test('assinatura criada pelo checkout de reativação é ligada à barbearia no 
 
     assert.deepEqual(await service.handleWebhookEvent(created), { duplicate: false, applied: true })
     assert.deepEqual(called('store.findByCheckout').map(([, id]) => id), ['chk_1'])
-    assert.deepEqual(called('store.update'), [['store.update', SHOP, {
+    // Linked only if the row still points at that checkout.
+    assert.deepEqual(called('store.replaceCheckout'), [['store.replaceCheckout', SHOP, 'chk_1', {
         status: 'active', asaas_subscription_id: 'sub_chk', asaas_customer_id: 'cus_chk',
         billing_type: 'CREDIT_CARD', canceled_at: null, asaas_checkout_id: null, asaas_checkout_created_at: null
     }]])
@@ -610,7 +616,7 @@ test('cobrança paga de assinatura do checkout ainda não ligada liga e estende 
 
     await service.handleWebhookEvent(paid)
 
-    const patches = called('store.update').map(([, , patch]) => patch)
+    const patches = writtenPatches()
     assert.equal(patches[0].asaas_subscription_id, 'sub_chk')
     assert.deepEqual(patches[1], { status: 'active', current_period_end: '2027-01-29', billing_type: 'CREDIT_CARD' })
 })
@@ -622,7 +628,7 @@ test('assinatura do checkout feito durante o teste grátis é ligada à barbeari
     const created = { id: 'evt_t', event: 'PAYMENT_CREATED', paymentId: 'pay_t', subscriptionId: 'sub_chk', dueDate: '2026-12-29', billingType: 'CREDIT_CARD' }
 
     assert.deepEqual(await service.handleWebhookEvent(created), { duplicate: false, applied: true })
-    assert.equal(called('store.update')[0][2].status, 'active')
+    assert.equal(writtenPatches()[0].status, 'active')
 })
 
 test('assinatura de checkout que não é o pendente da barbearia não é ligada', async () => {
@@ -1012,7 +1018,7 @@ test('cartão cadastrado no Checkout anual grava o plano anual', async () => {
 
     await service.handleWebhookEvent({ id: 'evt_c', event: 'SUBSCRIPTION_CREATED', paymentId: null, subscriptionId: 'sub_chk', dueDate: null, billingType: null, value: null })
 
-    assert.equal(called('store.update')[0][2].plan, 'yearly')
+    assert.equal(writtenPatches()[0].plan, 'yearly')
     assert.equal(called('email.contract')[0][1].plan, 'yearly')
 })
 
@@ -1312,7 +1318,7 @@ test('ativa sem assinatura: o checkout de cartão dela é ligado quando o Asaas 
     state.remoteSubscription = { id: 'sub_chk', customer: 'cus_chk', billingType: 'CREDIT_CARD', checkoutSession: 'chk_1' }
     state.checkoutRow = { barbershop_id: SHOP, status: 'active', current_period_end: '2026-12-29', asaas_checkout_id: 'chk_1', asaas_subscription_id: null }
     assert.equal((await service.handleWebhookEvent({ ...PAID, id: 'evt_unbilled' })).applied, true)
-    assert.equal(called('store.update')[0][2].asaas_subscription_id, 'sub_chk')
+    assert.equal(writtenPatches()[0].asaas_subscription_id, 'sub_chk')
 })
 
 test('ativa com assinatura no Asaas continua sem poder assinar de novo', async () => {
@@ -1411,4 +1417,78 @@ test('webhook que perde a corrida três vezes não é registrado (o Asaas reenvi
     await assert.rejects(service.handleWebhookEvent({ id: 'evt_conflict', event: 'PAYMENT_RECEIVED', paymentId: 'pay_1', subscriptionId: 'sub_1', dueDate: '2026-12-11', billingType: 'PIX', value: 35 }),
         { message: 'BILLING_WRITE_CONFLICT' })
     assert.equal(called('store.record').length, 0)
+})
+
+test('webhook: o checkout já foi ligado por outro caminho → não liga de novo nem manda outro e-mail', async () => {
+    state.storedRow = null
+    state.remoteSubscription = { id: 'sub_chk', customer: 'cus_chk', billingType: 'CREDIT_CARD', checkoutSession: 'chk_1' }
+    state.checkoutRow = { barbershop_id: SHOP, status: 'canceled', current_period_end: '2026-12-29', asaas_checkout_id: 'chk_1' }
+    state.lostCheckoutRace = true
+    await service.handleWebhookEvent({ id: 'evt_twice', event: 'SUBSCRIPTION_CREATED', paymentId: null, subscriptionId: 'sub_chk', dueDate: null })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(called('email.contract').length, 0)
+})
+
+test('pagamento chegando durante um cancelamento não reativa a assinatura', async () => {
+    // The webhook read 'active'; the owner's cancel saved 'canceled' meanwhile.
+    state.storedRow = { barbershop_id: SHOP, status: 'active', current_period_end: '2026-12-10', billing_type: 'CREDIT_CARD', plan: 'monthly' }
+    state.statusRace = { barbershop_id: SHOP, status: 'canceled', current_period_end: '2026-12-10', billing_type: 'CREDIT_CARD', plan: 'monthly' }
+
+    await service.handleWebhookEvent({ id: 'evt_renew', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_r', subscriptionId: 'sub_1', dueDate: '2026-12-10', billingType: 'CREDIT_CARD', value: 35 })
+
+    // Re-evaluated on the canceled row: the paid month counts, the status stays canceled.
+    assert.equal(writtenPatches().at(-1).status, 'canceled')
+})
+
+test('ativa com período vencido (na tolerância) mostra a cobrança em aberto, mesmo no cartão', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2020-01-01', has_asaas_subscription: true, billing_type: 'CREDIT_CARD' })
+    state.ids = { asaas_subscription_id: 'sub_1' }
+    state.subscriptionPayments = [{ id: 'pay_1', status: 'PENDING', dueDate: '2020-01-01', invoiceUrl: 'https://asaas.test/i/pay_1' }]
+    assert.equal((await service.getBilling('token')).invoiceUrl, 'https://asaas.test/i/pay_1')
+})
+
+test('ativa sem cobrança na tolerância que assina recebe a confirmação do contrato', async () => {
+    state.row = ownerRow({ status: 'active', has_access: true, current_period_end: '2020-01-01', has_asaas_subscription: false })
+    await service.startCheckout('token', { id: 'user-1', email: 'dono@example.com' }, { cpfCnpj: '52998224725', billingType: 'PIX' })
+    assert.equal(called('email.contract').length, 1)
+})
+
+test('checkout fechado sem nada criado é esquecido na hora (um erro depois não deixa "confirmando cartão")', async () => {
+    state.row = ownerRow({ status: 'trial', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_checkout_id: 'chk_old' }
+    state.asaasErrors.cancelCheckout = Object.assign(new Error('ASAAS_REQUEST_FAILED'), { cause: { status: 400 } })
+    state.barbershopSubscriptions = []
+    state.asaasErrors.createCustomer = Object.assign(new Error('ASAAS_REQUEST_FAILED'), { cause: { status: 400 } })
+
+    await assert.rejects(service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'PIX' }), { message: 'PAYMENT_DATA_REJECTED' })
+    assert.deepEqual(called('store.replaceCheckout')[0].slice(2), ['chk_old', { asaas_checkout_id: null, asaas_checkout_created_at: null }])
+})
+
+test('dias grátis para ex-cliente cancelado: assinatura já apagada não bloqueia', async () => {
+    state.remoteSubscription = { id: 'sub_old', deleted: true }
+    state.subscriptionPayments = [{ id: 'pay_old', status: 'RECEIVED', dueDate: '2026-06-01', billingType: 'PIX', value: 35 }]
+    await service.dropUnpaidSubscription('sub_old', { status: 'canceled', current_period_end: '2026-07-01' })
+    assert.equal(called('asaas.deleteSubscription').length, 0)
+})
+
+test('dias grátis: pagamento antigo já contado não bloqueia; só um ainda não aplicado bloqueia', async () => {
+    state.remoteSubscription = { id: 'sub_1' }
+    state.subscriptionPayments = [{ id: 'pay_old', status: 'RECEIVED', dueDate: '2026-06-01', billingType: 'PIX', value: 35 }]
+    await service.dropUnpaidSubscription('sub_1', { status: 'pending', current_period_end: '2026-07-01' })
+    assert.deepEqual(called('asaas.deleteSubscription').map(([, id]) => id), ['sub_1'])
+
+    calls.length = 0
+    state.subscriptionPayments = [{ id: 'pay_new', status: 'CONFIRMED', dueDate: '2026-12-10', billingType: 'PIX', value: 35 }]
+    await assert.rejects(service.dropUnpaidSubscription('sub_1', { status: 'pending', current_period_end: null }), { message: 'FREE_DAYS_ALREADY_PAID' })
+})
+
+test('reativação no cartão: se o checkout antigo não pôde ser esquecido (cartão ligado agora), não grava outro', async () => {
+    state.row = ownerRow({ status: 'canceled', has_access: true, current_period_end: '2099-01-10' })
+    state.ids = { asaas_checkout_id: 'chk_x' }
+    state.asaasErrors.cancelCheckout = Object.assign(new Error('ASAAS_REQUEST_FAILED'), { cause: { status: 400 } })
+    state.barbershopSubscriptions = []
+    state.lostCheckoutRace = true
+
+    await assert.rejects(service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' }), { message: 'CHECKOUT_IN_PROGRESS' })
+    assert.equal(called('asaas.createCheckout').length, 0)
 })

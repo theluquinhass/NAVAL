@@ -44,9 +44,9 @@ mock.module('../src/services/billingService.js', {
             if (row.asaas_checkout_id) asaasCalls.push(['settle', id, row.asaas_checkout_id])
             return staleCheckoutResult
         },
-        stopRemoteSubscription: async (id) => {
+        stopRemoteSubscription: async (id, options = {}) => {
             if (asaasError) throw asaasError
-            asaasCalls.push(['stop', id])
+            asaasCalls.push(options.checkoutId ? ['stop', id, options.checkoutId] : ['stop', id])
         },
         forgiveDueCharges: async (id, today) => {
             if (asaasError) throw asaasError
@@ -362,12 +362,22 @@ test('Marcar ativa em inadimplente perdoa as cobranças vencidas e libera até a
     nextChargeOn = null
 })
 
-test('Marcar ativa em teste ou cancelada não mexe nas cobranças (sem aviso na tela)', async () => {
-    for (const status of ['trial', 'canceled']) {
+test('Marcar ativa em teste não mexe nas cobranças; em cancelada esquece a assinatura parada', async () => {
+    asaasCalls.length = 0
+    adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'trial', current_period_end: '2026-12-01', asaas_subscription_id: 'sub_1' }], billing_events: [] }
+    await changeBillingStatus(SHOP_1, 'active')
+    assert.equal(asaasCalls.length, 0)
+
+    // Canceled/exempt: its subscription no longer charges; keeping the id would
+    // make the row look billed (the owner could not subscribe again).
+    for (const status of ['canceled', 'exempt']) {
+        dbWrites.length = 0
         asaasCalls.length = 0
         adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status, current_period_end: '2026-12-01', asaas_subscription_id: 'sub_1' }], billing_events: [] }
         await changeBillingStatus(SHOP_1, 'active')
-        assert.equal(asaasCalls.length, 0, status)
+        // Already stopped when it got canceled/exempt: no Asaas call needed.
+        assert.deepEqual(asaasCalls, [], status)
+        assert.equal(dbWrites.find(w => w.op === 'update').patch.asaas_subscription_id, null, status)
     }
 })
 
@@ -763,5 +773,33 @@ test('dias grátis com checkout de cartão expirado que foi concluído: liga o c
 
     assert.deepEqual(asaasCalls, [['settle', SHOP_1, 'chk_done']])
     assert.equal(dbWrites.length, 0)
+    staleCheckoutResult = 'none'
+})
+
+test('Cancelar/Marcar isenta com checkout de cartão aberto fecham o checkout e esquecem ele', async () => {
+    for (const status of ['canceled', 'exempt']) {
+        dbWrites.length = 0
+        asaasCalls.length = 0
+        adminDbState = { billing_subscriptions: [{ barbershop_id: SHOP_1, status: 'trial', current_period_end: '2099-01-10', asaas_subscription_id: null, asaas_checkout_id: 'chk_1' }], billing_events: [] }
+        await changeBillingStatus(SHOP_1, status)
+        assert.deepEqual(asaasCalls, [['stop', null, 'chk_1']], status)
+        const patch = dbWrites.find(w => w.op === 'update').patch
+        assert.equal(patch.asaas_checkout_id, null, status)
+    }
+})
+
+test('dias grátis com checkout abandonado: esquece o checkout e aplica na mesma tentativa', async () => {
+    resetFreeDays({ status: 'trial', current_period_end: '2099-01-10', asaas_checkout_id: 'chk_old', asaas_checkout_created_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString() })
+    staleCheckoutResult = 'cleared'
+    // The real settle clears the column; the fresh read sees it null.
+    const settled = [{ ...adminDbState.billing_subscriptions[0] }]
+    Object.defineProperty(adminDbState, 'billing_subscriptions', {
+        configurable: true,
+        get() { return asaasCalls.some(([name]) => name === 'settle') ? [{ ...settled[0], asaas_checkout_id: null, asaas_checkout_created_at: null }] : settled }
+    })
+
+    await grantFreeDays(SHOP_1, 30)
+
+    assert.ok(dbWrites.some(w => w.op === 'update'))
     staleCheckoutResult = 'none'
 })

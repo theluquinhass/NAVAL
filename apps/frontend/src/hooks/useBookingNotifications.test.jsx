@@ -96,6 +96,24 @@ describe('avisos de agendamento novo', () => {
         expect(screen.getByText('novos: 22')).toBeTruthy()
     })
 
+    it('voltar para a aba durante uma consulta não cria uma segunda checagem paralela', async () => {
+        render(<FeedbackProvider><Probe /></FeedbackProvider>)
+        await flush()
+        let release
+        api.getNewBookings.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(BOOKING_POLL_INTERVAL_MS) })
+        const callsDuringRequest = api.getNewBookings.mock.calls.length
+
+        // Tab hidden and shown again while the request is still running.
+        act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+        expect(api.getNewBookings.mock.calls.length).toBe(callsDuringRequest)
+
+        await act(async () => { release({ bookings: [], now: '2026-12-04T12:01:00.000Z' }) })
+        await tick()
+        // Only one chain: one more request per interval.
+        expect(api.getNewBookings.mock.calls.length).toBe(callsDuringRequest + 1)
+    })
+
     it('segue tentando quando uma consulta falha', async () => {
         render(<FeedbackProvider><Probe /></FeedbackProvider>)
         await flush()

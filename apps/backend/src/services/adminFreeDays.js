@@ -17,14 +17,17 @@ export function grantFreeDays(barbershopId, days) {
 }
 
 async function grant(barbershopId, days) {
-    const { current, plan } = await planFreeDays(barbershopId, days)
+    let { current, plan } = await planFreeDays(barbershopId, days)
     // An expired card checkout may have been finished (webhook lost): its
     // subscription must be linked first, or it would charge during the days.
-    if (await settleStaleCheckout(barbershopId, current) === 'linked') throw new Error('FREE_DAYS_CARD_LINKED')
+    // Once forgotten ('cleared'), the row changed: plan again on the fresh one.
+    const settled = await settleStaleCheckout(barbershopId, current)
+    if (settled === 'linked') throw new Error('FREE_DAYS_CARD_LINKED')
+    if (settled === 'cleared') ({ current, plan } = await planFreeDays(barbershopId, days))
 
     let postponed = null
     if (plan.postponeCharges) postponed = await postponeSubscriptionCharges(current.asaas_subscription_id, days)
-    if (plan.dropSubscription) await dropUnpaidSubscription(current.asaas_subscription_id)
+    if (plan.dropSubscription) await dropUnpaidSubscription(current.asaas_subscription_id, current)
 
     try {
         await applyFreeDays(barbershopId, current, plan, days)

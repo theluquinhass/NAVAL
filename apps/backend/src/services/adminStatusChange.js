@@ -7,6 +7,9 @@ import { withBarbershopLock } from './adminLocks.js'
 const FORGIVING_STATUSES = ['pending', 'past_due']
 // Statuses under which the owner must not be charged any more.
 const STOP_CHARGING_STATUSES = ['canceled', 'exempt']
+// Their Asaas subscription is already stopped: its id must not make the row
+// look billed when the admin marks it active again.
+const STOPPED_STATUSES = ['canceled', 'exempt']
 
 function laterDate(a, b) {
     if (!a) return b
@@ -47,9 +50,18 @@ async function change(barbershopId, status) {
             finalPatch = { ...patch, current_period_end: laterDate(running, nextChargeOn) }
         }
     }
-    if (STOP_CHARGING_STATUSES.includes(status) && subscriptionId && current.status !== status) {
-        await stopRemoteSubscription(subscriptionId)
+    const checkoutId = current.asaas_checkout_id ?? null
+    if (STOP_CHARGING_STATUSES.includes(status) && (subscriptionId || checkoutId) && current.status !== status) {
+        await stopRemoteSubscription(subscriptionId, { barbershopId, checkoutId })
         asaasChanged = true
+        if (checkoutId) finalPatch = { ...finalPatch, asaas_checkout_id: null, asaas_checkout_created_at: null }
+    }
+    // Marked active again after a cancellation or an exemption: the old
+    // subscription was stopped when the row got there (owner or admin cancel,
+    // admin exemption), so it is only forgotten (no Asaas call): the owner
+    // can subscribe before this period ends.
+    if (status === 'active' && subscriptionId && STOPPED_STATUSES.includes(current.status)) {
+        finalPatch = { ...finalPatch, asaas_subscription_id: null }
     }
 
     try {

@@ -53,10 +53,13 @@ export function useBookingNotifications() {
         let active = true
         let timer = null
         let since = null
+        let inFlight = false
         const seen = new Set()
 
         async function check() {
             if (document.visibilityState === 'hidden') return schedule()
+            inFlight = true
+            let fetchRest = false
             try {
                 const result = await getNewBookings(since)
                 if (!active) return
@@ -71,10 +74,13 @@ export function useBookingNotifications() {
                 }
                 // The server cut the list and resumes from its last booking:
                 // fetch the rest now instead of waiting for the next round.
-                if (result.hasMore) return check()
+                fetchRest = Boolean(result.hasMore)
             } catch {
                 // Offline or API down: try again on the next round.
+            } finally {
+                inFlight = false
             }
+            if (fetchRest) return check()
             schedule()
         }
 
@@ -83,7 +89,9 @@ export function useBookingNotifications() {
         }
 
         function onVisible() {
-            if (document.visibilityState !== 'visible' || since === null) return
+            // A request already running reschedules itself: starting another
+            // would leave two polling chains (and more on every tab switch).
+            if (document.visibilityState !== 'visible' || since === null || inFlight) return
             clearTimeout(timer)
             check()
         }

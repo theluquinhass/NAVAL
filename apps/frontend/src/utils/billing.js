@@ -177,6 +177,15 @@ export function billingSummary(billing) {
             detail: `Seu acesso está liberado até ${formatDateOnly(billing.graceEndsOn ?? billing.currentPeriodEnd)}, sem cobrança agendada. Assine para continuar depois dessa data.`
         }
     }
+    if (status === 'active' && billing.currentPeriodEnd && String(billing.currentPeriodEnd).slice(0, 10) < fortalezaToday()) {
+        if (!billing.hasAccess) {
+            return { label: 'Bloqueada', tone: 'danger', detail: 'A cobrança venceu e não foi paga, e o painel foi bloqueado. Pague a cobrança em aberto para liberar.' }
+        }
+        const until = formatDateOnly(billing.graceEndsOn ?? billing.currentPeriodEnd)
+        return billing.billingType === 'CREDIT_CARD'
+            ? { label: 'Cobrança em processamento', tone: 'warning', detail: `A cobrança no cartão está sendo processada. Se não for aprovada até ${until}, o painel é bloqueado.` }
+            : { label: 'Pagamento pendente', tone: 'warning', detail: `A cobrança venceu. Pague até ${until} para o painel não ser bloqueado.` }
+    }
     if (status === 'active') {
         return { label: 'Ativa', tone: 'success', detail: `Próxima cobrança em ${formatDateOnly(billing.currentPeriodEnd)}.` }
     }

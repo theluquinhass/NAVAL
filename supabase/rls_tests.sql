@@ -1749,6 +1749,22 @@ begin
     raise notice 'OK exportação lista os aparelhos de push, sem as chaves';
 end $$;
 
+-- Booking pushes (notificationStore.js) read the owner's devices and drop the
+-- gone ones with the service_role key (the public booking runs as anon).
+set local role service_role;
+do $$
+declare v_count bigint;
+begin
+    select count(*) into v_count from public.push_subscriptions;
+    if v_count < 1 then raise exception 'FALHOU service_role não lê push_subscriptions: %', v_count; end if;
+    delete from public.push_subscriptions where id = (select id from public.push_subscriptions limit 1);
+    if (select count(*) from public.push_subscriptions) <> v_count - 1 then
+        raise exception 'FALHOU service_role não apaga aparelho de push';
+    end if;
+    raise notice 'OK service_role lê e apaga aparelhos de push';
+end $$;
+set local role authenticated;
+
 do $$
 declare
     v_shop constant uuid := 'aaaaaaaa-0000-4000-8000-000000000001';

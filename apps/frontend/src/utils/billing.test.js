@@ -202,3 +202,20 @@ describe('mensagens quando a própria API não responde', () => {
         expect(billingErrorMessage({ response: { status: 502, data: '<html>' } }, 'x')).toBe('O serviço não respondeu. Tente novamente em instantes.')
     })
 })
+
+describe('ativa com cobrança vencida', () => {
+    it('mostra pagamento pendente com o prazo da tolerância, não "próxima cobrança" no passado', async () => {
+        const { billingSummary } = await import('./billing.js')
+        const summary = billingSummary({ status: 'active', hasAccess: true, currentPeriodEnd: '2020-01-01', graceEndsOn: '2020-01-08' })
+        expect(summary.label).toBe('Pagamento pendente')
+        expect(summary.detail).toContain('08/01/2020')
+    })
+})
+
+describe('ativa com cobrança vencida: cartão e sem acesso', () => {
+    it('no cartão fala em processamento; sem acesso, diz que está bloqueada', async () => {
+        const { billingSummary } = await import('./billing.js')
+        expect(billingSummary({ status: 'active', hasAccess: true, billingType: 'CREDIT_CARD', currentPeriodEnd: '2020-01-01', graceEndsOn: '2020-01-08' }).label).toBe('Cobrança em processamento')
+        expect(billingSummary({ status: 'active', hasAccess: false, billingType: 'PIX', currentPeriodEnd: '2020-01-01' }).label).toBe('Bloqueada')
+    })
+})

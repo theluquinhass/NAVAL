@@ -2,7 +2,8 @@ import { deleteAccount, exportAccount } from '../services/accountService.js'
 import { validateAccountDeletion } from '../validation/accountValidation.js'
 
 function handleAccountError(error, res, fallback) {
-    if (error.message === 'BILLING_NOT_CONFIGURED' || error.message === 'ASAAS_REQUEST_FAILED') {
+    // Asaas down, refusing or timing out: nothing was deleted, retrying is safe.
+    if (['BILLING_NOT_CONFIGURED', 'ASAAS_REQUEST_FAILED', 'ASAAS_UNAVAILABLE'].includes(error.message)) {
         console.error(`[account] ${error.message}`, error.cause?.status ?? '')
         return res.status(503).json({
             error: 'Não foi possível cancelar a cobrança da assinatura agora. Nada foi excluído; tente de novo em alguns minutos.',
