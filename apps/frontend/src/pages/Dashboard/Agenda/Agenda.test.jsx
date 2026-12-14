@@ -16,6 +16,9 @@ vi.mock('../../../services/schedulingApi.js', () => ({
 vi.mock('../../../services/servicesApi.js', () => ({
     listServices: vi.fn()
 }))
+vi.mock('../../../services/customersApi.js', () => ({
+    listCustomers: vi.fn(async () => ({ customers: [], dueCount: 0 }))
+}))
 vi.mock('../../../services/scheduleBlocksApi.js', () => ({
     listScheduleBlocks: vi.fn(async () => []),
     createScheduleBlock: vi.fn(),
@@ -78,6 +81,20 @@ describe('Agenda – novo agendamento', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
         const reopened = await openDialog()
         expect(reopened.value).toBe('')
+    })
+
+    it('preenche nome e telefone ao escolher um cliente já cadastrado', async () => {
+        const { listCustomers } = await import('../../../services/customersApi.js')
+        listCustomers.mockResolvedValue({ customers: [{ id: 'c1', name: 'Ana Souza', phone: '(85) 99999-1234' }], dueCount: 0 })
+        renderAgenda()
+        await openDialog()
+
+        fireEvent.change(screen.getByLabelText('Nome do cliente'), { target: { value: 'Ana' } })
+        fireEvent.click(await screen.findByRole('button', { name: 'Usar Ana Souza, (85) 99999-1234' }))
+
+        expect(screen.getByLabelText('Nome do cliente').value).toBe('Ana Souza')
+        expect(screen.getByLabelText('Telefone do cliente').value).toBe('(85) 99999-1234')
+        expect(screen.queryByRole('button', { name: /Usar Ana Souza/ })).toBeNull()
     })
 
     it('fecha a modal e mostra sucesso depois de criar', async () => {

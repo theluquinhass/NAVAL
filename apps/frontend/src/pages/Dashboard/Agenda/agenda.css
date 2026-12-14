@@ -131,3 +131,12 @@ a.dashboard-agenda__action { gap: var(--space-1); text-decoration: none; }
 .agenda-week__item--blocked { color: var(--color-muted); font-style: italic; }
 .agenda-block__whole-day { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--font-weight-medium, 500); }
 .agenda-block__times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+
+/* Registered customers suggested in the new appointment form */
+.agenda-suggestions { display: grid; gap: var(--space-2); margin-top: calc(var(--space-2) * -1); }
+.agenda-suggestions__title { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
+.agenda-suggestions ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.agenda-suggestions__option { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); font: inherit; text-align: left; cursor: pointer; }
+.agenda-suggestions__option:hover,
+.agenda-suggestions__option:focus-visible { border-color: var(--color-primary); }
+.agenda-suggestions__option span { color: var(--color-muted); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }

@@ -5,6 +5,7 @@ import { createPrivateAppointment, getPublicAvailability } from '../../../servic
 import { formatMoney, getErrorMessage, toFortalezaIso } from '../../../utils/dashboard.js'
 import { PHONE_CHARACTERS_PATTERN } from '../../../utils/phone.js'
 import { AGENDA_ERROR_MESSAGES } from './agendaMessages.js'
+import CustomerSuggestions from './CustomerSuggestions.jsx'
 import { formatTime, shiftDate } from './agendaDateTime.js'
 
 const emptyForm = { customerName: '', customerPhone: '', serviceId: '', date: '', startsAt: '' }
@@ -43,6 +44,9 @@ function CloseIcon() {
 export default function AppointmentDialog({ open, initialDate, today, initialValues, profileSlug, onClose, onCreated }) {
     const [form, setForm] = useState(() => ({ ...emptyForm, ...initialValues, date: initialDate }))
     const [formErrors, setFormErrors] = useState({})
+    // Name of the customer picked from the suggestions (or prefilled by "Remarcar"):
+    // no need to suggest it again until the owner edits the name.
+    const [pickedName, setPickedName] = useState(() => initialValues?.customerName || null)
     const [formMessage, setFormMessage] = useState('')
     const [submitting, setSubmitting] = useState(false)
     const [services, setServices] = useState([])
@@ -140,6 +144,12 @@ export default function AppointmentDialog({ open, initialDate, today, initialVal
         updateFormField(event.target.name, event.target.value)
     }
 
+    function pickCustomer(customer) {
+        updateFormField('customerName', customer.name)
+        updateFormField('customerPhone', customer.phone)
+        setPickedName(customer.name)
+    }
+
     async function handleSubmit(event) {
         event.preventDefault()
         if (submitting) return
@@ -218,6 +228,7 @@ export default function AppointmentDialog({ open, initialDate, today, initialVal
                         />
                         {formErrors.customerName && <span className="dashboard-agenda__field-error" id="appointment-customer-name-error">{formErrors.customerName}</span>}
                     </label>
+                    <CustomerSuggestions query={form.customerName === pickedName ? '' : form.customerName} onPick={pickCustomer} />
 
                     <label className="dashboard-agenda__field" htmlFor="appointment-customer-phone">
                         Telefone do cliente
