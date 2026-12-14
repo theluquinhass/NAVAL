@@ -252,7 +252,7 @@ export default function ProductsMovements() {
                                 <li key={movement.id}>
                                     <div className="products-movements__copy">
                                         <strong>{productNames[movement.product_id] ?? 'Produto removido'} · {MOVEMENT_LABELS[movement.movement_type] ?? movement.movement_type}</strong>
-                                        <span>{formatDateTime(movement.created_at)}{movement.reason ? ` · ${movement.reason}` : ''}</span>
+                                        <span>{formatDateTime(movement.occurred_at ?? movement.created_at)}{movement.reason ? ` · ${movement.reason}` : ''}</span>
                                         {movement.note && <small>{movement.note}</small>}
                                     </div>
                                     <span className={movement.direction === 1 ? 'products-movements__amount' : 'products-movements__amount products-movements__amount--out'}>

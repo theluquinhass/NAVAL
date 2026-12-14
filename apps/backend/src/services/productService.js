@@ -8,7 +8,8 @@ const SALES_TABLE = 'sales'
 const PAYMENTS_TABLE = 'payments'
 const REFUNDS_TABLE = 'payment_refunds'
 const EXPENSES_TABLE = 'expenses'
-const MOVEMENT_COLUMNS = 'id, product_id, movement_type, direction, quantity, reason, note, sale_id, refund_id, created_by, created_at'
+const MOVEMENT_COLUMNS = 'id, product_id, movement_type, direction, quantity, reason, note, sale_id, refund_id, created_by, created_at, '
+    + 'sale:sales!inventory_movements_sale_fkey(sold_at), refund:payment_refunds!inventory_movements_refund_fkey(refunded_at)'
 const SALE_COLUMNS = 'id, sold_at, payment_method, status, total_amount'
 const FINANCE_PAYMENT_COLUMNS = 'id, sale_id, amount, paid_at, method, note, source_type, created_at'
 const FINANCE_REFUND_COLUMNS = 'id, payment_id, amount, refunded_at, reason, created_at'
@@ -32,6 +33,12 @@ async function getContext(token, userId) {
     const supabase = createUserClient(token)
     const profileId = await getBarbershopIdForAuthenticatedUser(supabase, userId)
     return { supabase, profileId }
+}
+
+// A sale or refund may be recorded later than it happened; show the date the
+// owner entered (the one the sales list filters by), not the insert time.
+function withOccurredAt({ sale, refund, ...movement }) {
+    return { ...movement, occurred_at: refund?.refunded_at ?? sale?.sold_at ?? movement.created_at }
 }
 
 function pageOrRows(data, count, withCount) {
@@ -136,7 +143,7 @@ export async function listMovements(token, userId, productId = null, pagination 
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
 
     if (error) throw new Error('MOVEMENTS_READ_FAILED', { cause: error })
-    return pageOrRows(data, count, options.withCount)
+    return pageOrRows(data?.map(withOccurredAt), count, options.withCount)
 }
 
 export async function recordMovement(token, userId, payload) {

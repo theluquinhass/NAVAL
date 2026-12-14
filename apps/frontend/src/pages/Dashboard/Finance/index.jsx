@@ -164,7 +164,7 @@ export default function Finance() {
                         />
                         <Metric label="Estornos" value={summary?.refunds} detail={summary ? `${summary.refundsCount} estorno(s)` : ''} tone="danger" />
                         <Metric label="Despesas" value={summary?.expenses} detail={summary ? `${summary.expensesCount} lançamento(s)` : ''} tone="danger" />
-                        <Metric label="Saldo" value={summary?.balance} detail={summary ? `${summary.paymentsCount} pagamento(s) no período` : ''} tone="success" />
+                        <Metric label="Saldo" value={summary?.balance} detail={summary ? `${summary.paymentsCount} pagamento(s) no período` : ''} tone="balance" />
                     </section>
 
                     <div className="finance-actions">

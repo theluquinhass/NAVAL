@@ -11,6 +11,7 @@ vi.mock('../../../../services/productsApi.js', () => ({
 
 const productsApi = await import('../../../../services/productsApi.js')
 const { default: ProductsMovements } = await import('./index.jsx')
+const { formatDateTime } = await import('../../../../utils/dashboard.js')
 
 const POMADA = { id: 'prod-1', name: 'Pomada', cost: '12.00', stock: 4 }
 const GEL = { id: 'prod-2', name: 'Gel', cost: null, stock: 0 }
@@ -59,6 +60,18 @@ describe('Movimentações – histórico', () => {
         expect(within(removed).getByText(/Quebra/)).toBeTruthy()
         expect(within(removed).getByText('−2')).toBeTruthy()
         expect(productsApi.listMovements).toHaveBeenCalledWith(null)
+    })
+
+    it('mostra a data da venda, não a do cadastro', async () => {
+        productsApi.listProducts.mockResolvedValue([POMADA])
+        productsApi.listMovements.mockResolvedValue([
+            { ...MOVEMENTS[1], created_at: '2026-12-01T20:55:00.000Z', occurred_at: '2026-11-19T13:30:00.000Z' }
+        ])
+        renderPage()
+
+        const sale = (await screen.findByText('Pomada · venda')).closest('li')
+        expect(within(sale).getByText(formatDateTime('2026-11-19T13:30:00.000Z'))).toBeTruthy()
+        expect(within(sale).queryByText(formatDateTime('2026-12-01T20:55:00.000Z'))).toBeNull()
     })
 
     it('aplica o filtro vindo da URL e recarrega ao trocar de produto', async () => {

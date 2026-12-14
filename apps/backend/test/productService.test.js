@@ -278,6 +278,28 @@ test('scopes movements and sales to the authenticated profile', async () => {
     ])
 })
 
+test('movimentação de venda ou estorno usa a data informada, não a do cadastro', async () => {
+    reset()
+    results.set('inventory_movements:select', {
+        data: [
+            { id: 'sale-move', movement_type: 'sale', created_at: '2026-12-01T20:55:39.000Z', sale: { sold_at: '2026-11-19T13:30:00+00:00' }, refund: null },
+            { id: 'return-move', movement_type: 'return', created_at: '2026-12-02T10:00:00.000Z', sale: { sold_at: '2026-11-19T13:30:00+00:00' }, refund: { refunded_at: '2026-11-20T15:00:00+00:00' } },
+            { id: 'entry-move', movement_type: 'entry', created_at: '2026-12-03T09:00:00.000Z', sale: null, refund: null }
+        ],
+        error: null
+    })
+    const movements = await productService.listMovements('token-1', 'user-1')
+
+    assert.match(calls[1].selected, /sale:sales!inventory_movements_sale_fkey\(sold_at\)/)
+    assert.match(calls[1].selected, /refund:payment_refunds!inventory_movements_refund_fkey\(refunded_at\)/)
+    assert.deepEqual(movements.map((movement) => movement.occurred_at), [
+        '2026-11-19T13:30:00+00:00',
+        '2026-11-20T15:00:00+00:00',
+        '2026-12-03T09:00:00.000Z'
+    ])
+    assert.ok(movements.every((movement) => !('sale' in movement) && !('refund' in movement)))
+})
+
 test('builds a product finance overview from sales, sale payments, refunds and stock purchases', async () => {
     reset()
     results.set('rpc:products_finance_period_totals', {

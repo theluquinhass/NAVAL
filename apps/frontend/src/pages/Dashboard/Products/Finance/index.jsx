@@ -120,7 +120,7 @@ export default function ProductsFinance() {
                         <Metric label="Estornos" value={summary?.refunds} detail={summary ? `${summary.refundsCount} estorno(s)` : ''} tone="danger" />
                         <Metric label="Receita líquida" value={summary?.netRevenue} detail={summary ? `${summary.paymentsCount} pagamento(s)` : ''} />
                         <Metric label="Compras de estoque" value={summary?.purchaseExpenses} detail={summary ? `${summary.purchasesCount} compra(s)` : ''} tone="danger" />
-                        <Metric label="Saldo" value={summary?.balance} tone="success" />
+                        <Metric label="Saldo" value={summary?.balance} tone="balance" />
                     </section>
 
                     <div className="finance-actions">

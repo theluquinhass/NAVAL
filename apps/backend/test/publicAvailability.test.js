@@ -90,6 +90,44 @@ test('returns available slots when there are no appointments', async () => {
     ])
 })
 
+async function slotsForDuration(duration) {
+    const original = service.duration
+    service.duration = duration
+    try {
+        return (await getPublicBookingData('naval', date, service.id)).slots
+    } finally {
+        service.duration = original
+    }
+}
+
+test('serviço longo começa a cada 30 min, sem pular horário cheio', async () => {
+    reset()
+    // 40 min, 09:00–11:00: 09:00, 09:30 e 10:00 (não 09:00, 09:40, 10:20).
+    assert.deepEqual(await slotsForDuration(40), [
+        `${date}T12:00:00.000Z`,
+        `${date}T12:30:00.000Z`,
+        `${date}T13:00:00.000Z`
+    ])
+})
+
+test('serviço curto começa a cada duração do serviço', async () => {
+    reset()
+    assert.deepEqual(await slotsForDuration(20), [
+        `${date}T12:00:00.000Z`,
+        `${date}T12:20:00.000Z`,
+        `${date}T12:40:00.000Z`,
+        `${date}T13:00:00.000Z`,
+        `${date}T13:20:00.000Z`,
+        `${date}T13:40:00.000Z`
+    ])
+})
+
+test('serviço longo não oferece horário que cruza um agendamento', async () => {
+    reset()
+    busyTimes = [{ starts_at: `${date}T12:00:00.000Z`, ends_at: `${date}T12:40:00.000Z` }]
+    assert.deepEqual(await slotsForDuration(40), [`${date}T13:00:00.000Z`])
+})
+
 test('removes slots that overlap confirmed busy times', async () => {
     reset()
     busyTimes = [{ starts_at: `${date}T12:30:00.000Z`, ends_at: `${date}T13:00:00.000Z` }]

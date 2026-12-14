@@ -7,6 +7,10 @@ import { notifyNewPublicBooking } from './bookingNotifier.js'
 
 const HOURS_TABLE = 'barbershop_working_hours'
 const APPOINTMENTS_TABLE = 'appointments'
+// Longest gap between two offered start times. A 40-min service starts at
+// 09:00, 09:30, 10:00 instead of 09:00, 09:40, 10:20; shorter services keep
+// their own duration as the step so the agenda stays packed.
+const MAX_SLOT_STEP_MINUTES = 30
 
 function localDateTimeToIso(date, time) {
     return new Date(`${date}T${time}-03:00`).toISOString()
@@ -119,10 +123,11 @@ export async function getPublicBookingData(slug, date, serviceId) {
 
     const slots = new Set()
     const durationMs = service.duration * 60_000
+    const stepMs = Math.min(service.duration, MAX_SLOT_STEP_MINUTES) * 60_000
     for (const period of periodsForDay) {
         const opening = localDateTimeToIso(date, period.opens_at.slice(0, 5))
         const closing = localDateTimeToIso(date, period.closes_at.slice(0, 5))
-        for (let start = new Date(opening).getTime(); start + durationMs <= new Date(closing).getTime(); start += durationMs) {
+        for (let start = new Date(opening).getTime(); start + durationMs <= new Date(closing).getTime(); start += stepMs) {
             const end = start + durationMs
             if (start <= Date.now()) continue
             if ((busyTimes ?? []).some((busy) => start < new Date(busy.ends_at).getTime() && end > new Date(busy.starts_at).getTime())) continue
