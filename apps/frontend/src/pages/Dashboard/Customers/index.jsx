@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { createCustomer, deleteCustomer, getCustomerDetails, listCustomers, setCustomerOptOut, updateCustomer } from '../../../services/customersApi.js'
 import { formatDateTime, getErrorMessage } from '../../../utils/dashboard.js'
 import { useLatestRequest } from '../../../hooks/useLatestRequest.js'
@@ -46,7 +47,9 @@ function CustomerListEmpty({ filter, search, onCreate }) {
 export default function Customers() {
     const [customers, setCustomers] = useState([])
     const [dueCount, setDueCount] = useState(0)
-    const [filter, setFilter] = useState('all')
+    const [searchParams] = useSearchParams()
+    // `?filtro=chamar` (link from the home page) opens the "Para chamar" queue.
+    const [filter, setFilter] = useState(() => (searchParams.get('filtro') === 'chamar' ? 'due' : 'all'))
     const [search, setSearch] = useState('')
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')

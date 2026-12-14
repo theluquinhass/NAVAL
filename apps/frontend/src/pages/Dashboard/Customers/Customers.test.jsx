@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProfileContext } from '../../../contexts/profileContext.js'
 import FeedbackProvider from '../../../components/ui/FeedbackProvider.jsx'
+import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../../../services/customersApi.js', () => ({
     listCustomers: vi.fn(),
@@ -36,13 +37,15 @@ function details(customer, overrides = {}) {
     return { customer: { id, name, phone }, appointments: [], returnInfo: { ...returnInfo, ...overrides } }
 }
 
-function renderPage() {
+function renderPage(path = '/dashboard/customers') {
     return render(
-        <FeedbackProvider>
-            <ProfileContext.Provider value={{ profile: PROFILE }}>
-                <Customers />
-            </ProfileContext.Provider>
-        </FeedbackProvider>
+        <MemoryRouter initialEntries={[path]}>
+            <FeedbackProvider>
+                <ProfileContext.Provider value={{ profile: PROFILE }}>
+                    <Customers />
+                </ProfileContext.Provider>
+            </FeedbackProvider>
+        </MemoryRouter>
     )
 }
 
@@ -288,5 +291,16 @@ describe('Customers – configurar aviso de retorno', () => {
         fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
 
         expect(customersApi.deleteCustomer).not.toHaveBeenCalled()
+    })
+})
+
+describe('Clientes – link do Início', () => {
+    it('abre direto no filtro "Para chamar" com ?filtro=chamar', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+        renderPage('/dashboard/customers?filtro=chamar')
+
+        const dueFilter = await screen.findByRole('button', { name: 'Para chamar (1)' })
+        expect(dueFilter.getAttribute('aria-pressed')).toBe('true')
+        await waitFor(() => expect(customersApi.listCustomers).toHaveBeenCalledWith('', { returnStatus: 'due' }))
     })
 })

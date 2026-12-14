@@ -19,6 +19,7 @@ vi.mock('../../../services/scheduleBlocksApi.js', () => ({
     deleteScheduleBlock: vi.fn()
 }))
 vi.mock('../../../services/servicesApi.js', () => ({ listServices: vi.fn() }))
+vi.mock('../../../services/customersApi.js', () => ({ listCustomers: vi.fn(async () => ({ customers: [], dueCount: 0 })) }))
 vi.mock('../../../services/notificationApi.js', () => ({
     getNewBookings: vi.fn(),
     getNotificationSettings: vi.fn(),

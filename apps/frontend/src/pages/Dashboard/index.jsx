@@ -17,6 +17,7 @@ import ShareBookingLink from '../../components/ShareBookingLink.jsx'
 import { hasSharedBookingLink } from '../../components/shareBookingLinkState.js'
 import OnboardingChecklist from './OnboardingChecklist.jsx'
 import TomorrowReminders from './TomorrowReminders.jsx'
+import DueCustomersHint from './DueCustomersHint.jsx'
 import './dashboard.css'
 
 const UPCOMING_LIMIT = 5
@@ -72,9 +73,12 @@ function UpcomingAppointments({ upcoming }) {
                 <Link className="ui-button ui-button--ghost" to="/dashboard/agenda">Ver agenda<Icon name="arrowRight" /></Link>
             </div>
             {upcoming.length === 0 ? (
-                <EmptyState icon="calendar" title="Nenhum cliente marcado para o resto do dia">
-                    Quando alguém agendar pela sua página, o horário aparece aqui.
-                </EmptyState>
+                <>
+                    <EmptyState icon="calendar" title="Nenhum cliente marcado para o resto do dia">
+                        Quando alguém agendar pela sua página, o horário aparece aqui.
+                    </EmptyState>
+                    <DueCustomersHint />
+                </>
             ) : (
                 <ol className="dashboard-appointment-list">
                     {upcoming.slice(0, UPCOMING_LIMIT).map((appointment) => (
