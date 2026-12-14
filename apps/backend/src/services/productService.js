@@ -41,6 +41,11 @@ function withOccurredAt({ sale, refund, ...movement }) {
     return { ...movement, occurred_at: refund?.refunded_at ?? sale?.sold_at ?? movement.created_at }
 }
 
+// The database pages by insert time; inside the page, newest real date first.
+function byOccurredAtDesc(left, right) {
+    return Date.parse(right.occurred_at) - Date.parse(left.occurred_at)
+}
+
 function pageOrRows(data, count, withCount) {
     return withCount ? { rows: data ?? [], count } : data ?? []
 }
@@ -143,7 +148,7 @@ export async function listMovements(token, userId, productId = null, pagination 
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
 
     if (error) throw new Error('MOVEMENTS_READ_FAILED', { cause: error })
-    return pageOrRows(data?.map(withOccurredAt), count, options.withCount)
+    return pageOrRows(data?.map(withOccurredAt).sort(byOccurredAtDesc), count, options.withCount)
 }
 
 export async function recordMovement(token, userId, payload) {
