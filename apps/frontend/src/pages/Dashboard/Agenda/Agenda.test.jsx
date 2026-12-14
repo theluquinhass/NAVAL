@@ -16,6 +16,11 @@ vi.mock('../../../services/schedulingApi.js', () => ({
 vi.mock('../../../services/servicesApi.js', () => ({
     listServices: vi.fn()
 }))
+vi.mock('../../../services/scheduleBlocksApi.js', () => ({
+    listScheduleBlocks: vi.fn(async () => []),
+    createScheduleBlock: vi.fn(),
+    deleteScheduleBlock: vi.fn()
+}))
 // The page imports a constant from useBookingNotifications, which pulls
 // notificationApi -> api.js -> lib/supabase.js; mock it so no .env is needed.
 vi.mock('../../../services/notificationApi.js', () => ({

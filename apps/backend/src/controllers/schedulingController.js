@@ -26,6 +26,9 @@ function internalError(res, error) {
     if (message === 'SLOT_UNAVAILABLE' || message === 'SLOT_TAKEN') {
         return res.status(409).json({ error: 'Esse horário não está mais disponível.', code: message })
     }
+    if (message === 'SLOT_BLOCKED') {
+        return res.status(409).json({ error: 'Esse horário está bloqueado na sua agenda. Remova o bloqueio ou escolha outro horário.', code: message })
+    }
     const databaseCode = error.cause?.code ?? error.code
     // Anti-spam trigger (migration 202612030002): too many future bookings.
     if (databaseCode === 'PT429') {

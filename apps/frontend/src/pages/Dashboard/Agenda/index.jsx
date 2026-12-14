@@ -8,10 +8,14 @@ import { useConfirm, useToast } from '../../../components/ui/feedbackContext.js'
 import { useProfile } from '../../../hooks/useProfile.js'
 import { NEW_BOOKING_EVENT } from '../../../hooks/useBookingNotifications.js'
 import { getAppointments, updateAppointmentStatus } from '../../../services/schedulingApi.js'
+import { deleteScheduleBlock, listScheduleBlocks } from '../../../services/scheduleBlocksApi.js'
 import { appointmentConfirmationMessage, appointmentEvent, brWhatsappNumber, googleCalendarUrl } from '../../../utils/calendarEvent.js'
 import { fortalezaToday, getErrorMessage } from '../../../utils/dashboard.js'
 import { whatsappUrl } from '../Customers/returnReminder.js'
 import AppointmentDialog from './AppointmentDialog.jsx'
+import BlockDialog from './BlockDialog.jsx'
+import ScheduleBlockList from './ScheduleBlockList.jsx'
+import { blocksOnDay, weekBlockLabel } from './scheduleBlocks.js'
 import { AGENDA_ERROR_MESSAGES } from './agendaMessages.js'
 import {
     formatSelectedDate,
@@ -167,7 +171,7 @@ function DayList({ appointments, loadedAt, busyId, barbershop, onChangeStatus, o
     )
 }
 
-function WeekGrid({ selectedDate, today, appointments, onOpenDay }) {
+function WeekGrid({ selectedDate, today, appointments, blocks, onOpenDay }) {
     const days = getWeekDays(selectedDate)
     const byDay = new Map(days.map((day) => [day, []]))
     for (const appointment of appointments) {
@@ -178,6 +182,7 @@ function WeekGrid({ selectedDate, today, appointments, onOpenDay }) {
         <ol className="agenda-week">
             {days.map((day) => {
                 const items = byDay.get(day)
+                const dayBlocks = blocksOnDay(blocks, day)
                 const confirmed = items.filter((item) => item.status === 'confirmed').length
                 return (
                     <li key={day} className={`agenda-week__day${day === today ? ' agenda-week__day--today' : ''}`}>
@@ -185,10 +190,15 @@ function WeekGrid({ selectedDate, today, appointments, onOpenDay }) {
                             <span>{formatWeekday(day)}</span>
                             <strong>{confirmed}</strong>
                         </button>
-                        {items.length === 0 ? (
+                        {items.length === 0 && dayBlocks.length === 0 ? (
                             <p className="agenda-week__free">Livre</p>
                         ) : (
                             <ul className="agenda-week__items">
+                                {dayBlocks.map((block) => (
+                                    <li key={`block-${block.id}`} className="agenda-week__item agenda-week__item--blocked">
+                                        <span>{weekBlockLabel(block, day)}</span>
+                                    </li>
+                                ))}
                                 {items.map((appointment) => {
                                     const status = getStatus(appointment.status)
                                     return (
@@ -218,6 +228,8 @@ export default function Agenda() {
     const [view, setView] = useState('day')
     const [selectedDate, setSelectedDate] = useState(fortalezaToday)
     const [appointments, setAppointments] = useState([])
+    const [blocks, setBlocks] = useState([])
+    const [blockDialogOpen, setBlockDialogOpen] = useState(false)
     const [loadedAt, setLoadedAt] = useState(0)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
@@ -240,10 +252,11 @@ export default function Agenda() {
     useEffect(() => {
         let active = true
         const { from, to } = view === 'week' ? getWeekRange(selectedDate) : getDayRange(selectedDate)
-        getAppointments(from, to)
-            .then((items) => {
+        Promise.all([getAppointments(from, to), listScheduleBlocks(from, to)])
+            .then(([items, dayBlocks]) => {
                 if (!active) return
                 setAppointments(items)
+                setBlocks(dayBlocks ?? [])
                 setLoadedAt(Date.now())
             })
             .catch((requestError) => {
@@ -270,6 +283,35 @@ export default function Agenda() {
         setRefreshKey((current) => current + 1)
         notify('Agendamento criado com sucesso.')
     }, [notify])
+
+    function handleBlockCreated(_block, date) {
+        setBlockDialogOpen(false)
+        setSelectedDate(date)
+        setLoading(true)
+        setError('')
+        setRefreshKey((current) => current + 1)
+        notify('Horário bloqueado.')
+    }
+
+    async function removeBlock(block) {
+        const accepted = await confirm({
+            title: 'Remover este bloqueio?',
+            message: 'O horário volta a ficar disponível para os clientes agendarem.',
+            confirmLabel: 'Remover bloqueio',
+            cancelLabel: 'Voltar'
+        })
+        if (!accepted) return
+        setBusyId(block.id)
+        try {
+            await deleteScheduleBlock(block.id)
+            setBlocks((current) => current.filter((item) => item.id !== block.id))
+            notify('Bloqueio removido.')
+        } catch (requestError) {
+            notify(getErrorMessage(requestError, 'Não foi possível remover o bloqueio.'), { tone: 'error' })
+        } finally {
+            setBusyId('')
+        }
+    }
 
     function confirmStatusChange(appointment, status) {
         if (status === 'no_show') {
@@ -344,6 +386,7 @@ export default function Agenda() {
     }
 
     const confirmedCount = appointments.filter((appointment) => appointment.status === 'confirmed').length
+    const dayBlocks = blocksOnDay(blocks, selectedDate)
     const title = view === 'week' ? formatWeekRange(selectedDate) : formatSelectedDate(selectedDate)
 
     return (
@@ -353,9 +396,14 @@ export default function Agenda() {
                 title="Agenda"
                 description="Veja quem vem hoje, navegue pelos dias e marque horários para seus clientes."
                 actions={(
-                    <button className="ui-button ui-button--primary" type="button" onClick={() => openModal()}>
-                        <Icon name="plus" />Novo agendamento
-                    </button>
+                    <>
+                        <button className="ui-button ui-button--secondary" type="button" onClick={() => setBlockDialogOpen(true)}>
+                            <Icon name="clock" />Bloquear horário
+                        </button>
+                        <button className="ui-button ui-button--primary" type="button" onClick={() => openModal()}>
+                            <Icon name="plus" />Novo agendamento
+                        </button>
+                    </>
                 )}
             />
 
@@ -392,8 +440,8 @@ export default function Agenda() {
                             <button type="button" className="ui-button ui-button--secondary" onClick={() => reload(() => setRefreshKey((current) => current + 1))}>Tentar novamente</button>
                         </div>
                     ) : view === 'week' ? (
-                        <WeekGrid selectedDate={selectedDate} today={today} appointments={appointments} onOpenDay={openDay} />
-                    ) : appointments.length === 0 ? (
+                        <WeekGrid selectedDate={selectedDate} today={today} appointments={appointments} blocks={blocks} onOpenDay={openDay} />
+                    ) : appointments.length === 0 && dayBlocks.length === 0 ? (
                         <EmptyState
                             icon="calendar"
                             title="Dia livre por aqui"
@@ -402,7 +450,12 @@ export default function Agenda() {
                             Não há atendimentos marcados para esta data.
                         </EmptyState>
                     ) : (
-                        <DayList appointments={appointments} loadedAt={loadedAt} busyId={busyId} barbershop={profile?.name || 'barbearia'} onChangeStatus={changeStatus} onReschedule={reschedule} />
+                        <>
+                            <ScheduleBlockList blocks={dayBlocks} day={selectedDate} busyId={busyId} onRemove={removeBlock} />
+                            {appointments.length > 0 && (
+                                <DayList appointments={appointments} loadedAt={loadedAt} busyId={busyId} barbershop={profile?.name || 'barbearia'} onChangeStatus={changeStatus} onReschedule={reschedule} />
+                            )}
+                        </>
                     )}
                 </div>
             </section>
@@ -417,6 +470,15 @@ export default function Agenda() {
                 onClose={closeModal}
                 onCreated={handleCreated}
             />
+
+            {blockDialogOpen && (
+                <BlockDialog
+                    initialDate={selectedDate < today ? today : selectedDate}
+                    today={today}
+                    onClose={() => setBlockDialogOpen(false)}
+                    onCreated={handleBlockCreated}
+                />
+            )}
         </main>
     )
 }

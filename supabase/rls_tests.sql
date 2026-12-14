@@ -1765,6 +1765,123 @@ begin
 end $$;
 set local role authenticated;
 
+-- ---------------------------------------------------------------------------
+-- Schedule blocks: owner-only; no confirmed appointment inside a block (public
+-- link or panel, PT409); no block over a confirmed appointment (PT409); the
+-- public page sees blocks as busy time.
+-- ---------------------------------------------------------------------------
+
+set local role postgres;
+-- Day 60 ahead: free of the fixtures above. 15:00 is taken in A's agenda; a
+-- cancelled 12:15 is there to be restored into the block later.
+insert into public.appointments
+    (id, profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+values
+    ('ffffffff-0000-4000-8000-0000000000b1', 'aaaaaaaa-0000-4000-8000-000000000001',
+     'cccccccc-0000-4000-8000-000000000001', 'Cliente Bloqueio', '+55 85 97777-0001',
+     ((current_date + 60) + time '15:00') at time zone 'America/Fortaleza',
+     ((current_date + 60) + time '15:30') at time zone 'America/Fortaleza', 'confirmed'),
+    ('ffffffff-0000-4000-8000-0000000000b2', 'aaaaaaaa-0000-4000-8000-000000000001',
+     'cccccccc-0000-4000-8000-000000000001', 'Cliente Cancelado', '+55 85 97777-0002',
+     ((current_date + 60) + time '12:15') at time zone 'America/Fortaleza',
+     ((current_date + 60) + time '12:45') at time zone 'America/Fortaleza', 'cancelled');
+-- Earlier sections already used A's link burst limit (PT430, tested above);
+-- age those bookings so this section only meets the block check.
+update public.appointments set created_at = created_at - interval '1 hour'
+ where profile_id = 'aaaaaaaa-0000-4000-8000-000000000001' and source = 'public';
+set local role authenticated;
+
+select rls_test.expect_blocked('B cria bloqueio na agenda de A',
+    $$insert into public.schedule_blocks (profile_id, starts_at, ends_at)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', now() + interval '60 days', now() + interval '60 days 1 hour')$$,
+    '22222222-2222-4222-8222-222222222222');
+
+select rls_test.expect_blocked('bloqueio por cima de cliente confirmado',
+    $$insert into public.schedule_blocks (profile_id, starts_at, ends_at)
+      values ('aaaaaaaa-0000-4000-8000-000000000001',
+              ((current_date + 60) + time '14:00') at time zone 'America/Fortaleza',
+              ((current_date + 60) + time '16:00') at time zone 'America/Fortaleza')$$,
+    '11111111-1111-4111-8111-111111111111', 'PT409');
+
+do $$
+declare v_count bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    insert into public.schedule_blocks (profile_id, starts_at, ends_at, reason)
+    values ('aaaaaaaa-0000-4000-8000-000000000001',
+            ((current_date + 60) + time '12:00') at time zone 'America/Fortaleza',
+            ((current_date + 60) + time '13:00') at time zone 'America/Fortaleza',
+            'Almoço');
+    select count(*) into v_count from public.schedule_blocks;
+    if v_count <> 1 then raise exception 'FALHOU A deveria ver 1 bloqueio, vê %', v_count; end if;
+
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    select count(*) into v_count from public.schedule_blocks;
+    if v_count <> 0 then raise exception 'FALHOU B vê bloqueios de A: %', v_count; end if;
+    delete from public.schedule_blocks;
+    get diagnostics v_count = row_count;
+    if v_count <> 0 then raise exception 'FALHOU B apagou bloqueio de A'; end if;
+    raise notice 'OK bloqueios isolados por dono';
+end $$;
+
+select rls_test.expect_blocked('dono marca cliente dentro do bloqueio',
+    $$insert into public.appointments (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Encaixe', '+55 85 97777-0003',
+              ((current_date + 60) + time '12:30') at time zone 'America/Fortaleza',
+              ((current_date + 60) + time '13:00') at time zone 'America/Fortaleza', 'confirmed')$$,
+    '11111111-1111-4111-8111-111111111111', 'PT409');
+
+select rls_test.expect_blocked('desfazer cancelamento dentro do bloqueio',
+    $$update public.appointments set status = 'confirmed' where id = 'ffffffff-0000-4000-8000-0000000000b2'$$,
+    '11111111-1111-4111-8111-111111111111', 'PT409');
+
+set local role anon;
+select rls_test.expect_blocked('anon lê bloqueios',
+    $$select * from public.schedule_blocks$$, null);
+
+select rls_test.expect_blocked('cliente agenda pelo link dentro do bloqueio',
+    $$insert into public.appointments (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Cliente Link', '85977770004',
+              ((current_date + 60) + time '11:45') at time zone 'America/Fortaleza',
+              ((current_date + 60) + time '12:15') at time zone 'America/Fortaleza', 'confirmed')$$,
+    null, 'PT409');
+
+do $$
+declare v_count bigint;
+begin
+    perform rls_test.actor(null);
+    select count(*) into v_count
+      from public.get_public_busy_times('naval-a', to_char(current_date + 60, 'YYYY-MM-DD')) t
+     where t.starts_at = ((current_date + 60) + time '12:00') at time zone 'America/Fortaleza'
+       and t.ends_at = ((current_date + 60) + time '13:00') at time zone 'America/Fortaleza';
+    if v_count <> 1 then raise exception 'FALHOU bloqueio não aparece como ocupado na página pública: %', v_count; end if;
+
+    -- Right after the block the link books normally.
+    insert into public.appointments (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Cliente Link', '85977770004',
+            ((current_date + 60) + time '13:00') at time zone 'America/Fortaleza',
+            ((current_date + 60) + time '13:30') at time zone 'America/Fortaleza', 'confirmed');
+    raise notice 'OK página pública vê o bloqueio como ocupado e agenda logo depois';
+end $$;
+set local role authenticated;
+
+do $$
+declare v_count bigint;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    delete from public.schedule_blocks where reason = 'Almoço';
+    update public.appointments set status = 'confirmed' where id = 'ffffffff-0000-4000-8000-0000000000b2';
+    select count(*) into v_count from public.appointments where id = 'ffffffff-0000-4000-8000-0000000000b2' and status = 'confirmed';
+    if v_count <> 1 then raise exception 'FALHOU horário não voltou depois de remover o bloqueio'; end if;
+    raise notice 'OK remover o bloqueio libera o horário';
+
+    -- Leave one block so account deletion proves it goes with the account.
+    insert into public.schedule_blocks (profile_id, starts_at, ends_at)
+    values ('aaaaaaaa-0000-4000-8000-000000000001',
+            ((current_date + 61) + time '08:00') at time zone 'America/Fortaleza',
+            ((current_date + 61) + time '18:00') at time zone 'America/Fortaleza');
+end $$;
+
 do $$
 declare
     v_shop constant uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -1779,7 +1896,8 @@ begin
     foreach v_table in array array[
         'services', 'barbershop_working_hours', 'appointments', 'customers', 'customer_reminders',
         'customer_opt_out_events', 'payments', 'payment_refunds', 'expenses', 'expense_categories',
-        'products', 'inventory_movements', 'sales', 'sale_items', 'push_subscriptions'
+        'products', 'inventory_movements', 'sales', 'sale_items', 'push_subscriptions',
+        'schedule_blocks'
     ]
     loop
         execute format('select count(*) from public.%I where profile_id = $1', v_table) into v_count using v_shop;

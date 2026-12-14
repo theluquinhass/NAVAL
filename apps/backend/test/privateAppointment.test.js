@@ -182,6 +182,17 @@ test('maps SQLSTATE 23P01 to an appointment conflict without retrying', async ()
     assert.equal(calls.filter((call) => call.table === 'appointments').length, 1)
 })
 
+test('dono marcando dentro de um bloqueio recebe SLOT_BLOCKED', async () => {
+    reset()
+    const blocked = { code: 'PT409', message: 'Horário bloqueado na agenda.' }
+    insertResult = { data: null, error: blocked }
+    await assert.rejects(createPrivateAppointment(supabase, 'user-1', payload), (error) => {
+        assert.equal(error.message, 'SLOT_BLOCKED')
+        assert.equal(error.cause, blocked)
+        return true
+    })
+})
+
 test('calculates ends_at from the service duration stored in the database', async () => {
     reset()
     serviceResult = { data: { ...service, duration: 60 }, error: null }

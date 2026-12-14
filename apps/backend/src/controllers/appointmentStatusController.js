@@ -9,7 +9,8 @@ const ERRORS = {
     APPOINTMENT_CANCELLED: [409, 'Agendamentos cancelados não podem ser marcados como falta.'],
     APPOINTMENT_ALREADY_STARTED: [409, 'Esse horário já começou. Use "Marcar falta" se o cliente não veio.'],
     APPOINTMENT_HAS_PAYMENT: [409, 'Este agendamento tem pagamento registrado. Estorne o pagamento no Financeiro antes de cancelar.'],
-    SLOT_TAKEN: [409, 'Esse horário já foi ocupado por outro agendamento.']
+    SLOT_TAKEN: [409, 'Esse horário já foi ocupado por outro agendamento.'],
+    SLOT_BLOCKED: [409, 'Esse horário está bloqueado na sua agenda. Remova o bloqueio para trazer o cliente de volta.']
 }
 
 export async function patchAppointmentStatusController(req, res) {

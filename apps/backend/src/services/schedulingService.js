@@ -177,7 +177,8 @@ export async function createPublicAppointment(slug, payload) {
         ends_at: endsAt.toISOString(),
         status: 'confirmed'
     })
-    if (error?.code === '23P01') throw new Error('SLOT_TAKEN')
+    // PT409 = schedule block (202612140001); the customer just sees a taken slot.
+    if (error?.code === '23P01' || error?.code === 'PT409') throw new Error('SLOT_TAKEN')
     if (error) throw new Error('APPOINTMENT_CREATE_FAILED', { cause: error })
     // Background e-mail to the owner; never delays or fails the booking.
     void notifyNewPublicBooking({
@@ -231,6 +232,7 @@ export async function createPrivateAppointment(supabase, userId, payload) {
         .single()
 
     if (error?.code === '23P01') throw new Error('SLOT_TAKEN', { cause: error })
+    if (error?.code === 'PT409') throw new Error('SLOT_BLOCKED', { cause: error })
     if (error) throw new Error('APPOINTMENT_CREATE_FAILED', { cause: error })
     return data
 }

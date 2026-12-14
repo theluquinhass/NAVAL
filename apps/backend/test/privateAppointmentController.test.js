@@ -139,6 +139,17 @@ test('returns HTTP 409 when the database reports an overlapping appointment', as
     assert.match((await response.json()).error, /horário/)
 })
 
+test('responde 409 explicando que o horário está bloqueado na agenda', async () => {
+    reset()
+    createAppointmentImplementation = async () => { throw new Error('SLOT_BLOCKED') }
+    const response = await postAppointment({ body: validPayload })
+
+    assert.equal(response.status, 409)
+    const body = await response.json()
+    assert.equal(body.code, 'SLOT_BLOCKED')
+    assert.match(body.error, /bloqueado/)
+})
+
 test('returns a generic HTTP 500 and logs the original database error', async () => {
     reset()
     const databaseError = { code: '42501', message: 'RLS rejected the insert' }

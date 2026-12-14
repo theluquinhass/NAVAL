@@ -8,6 +8,7 @@ let hasService = true
 let hasHours = true
 let customHours = null
 const appointmentInserts = []
+let insertError = null
 
 const barbershop = { id: 'shop-1', name: 'NAVAL' }
 const service = { id: 'service-1', name: 'Corte', description: null, price: 25, duration: 30 }
@@ -26,7 +27,7 @@ function queryResult(table) {
         },
         insert(payload) {
             appointmentInserts.push(payload)
-            return Promise.resolve({ error: null })
+            return Promise.resolve({ error: insertError })
         },
         then(resolve, reject) {
             const data = table === 'services'
@@ -76,6 +77,7 @@ function reset() {
     hasHours = true
     customHours = null
     appointmentInserts.length = 0
+    insertError = null
     notices.length = 0
 }
 
@@ -317,4 +319,15 @@ test('aceita o 90º dia inteiro no calendário de Fortaleza e recusa o 91º', as
     await assert.rejects(createPublicAppointment('naval', booking('2027-03-06T12:00:00.000Z')),
         { message: 'BOOKING_TOO_FAR' })
     assert.equal(appointmentInserts.length, 1)
+})
+
+test('cliente que tenta horário bloqueado só vê "horário ocupado"', async () => {
+    reset()
+    insertError = { code: 'PT409', message: 'Horário bloqueado na agenda.' }
+    const { createPublicAppointment } = await import('../src/services/schedulingService.js')
+    await assert.rejects(
+        createPublicAppointment('naval', { serviceId: service.id, startsAt: `${date}T12:00:00.000Z`, customerName: 'Ana', customerPhone: '85999991234' }),
+        { message: 'SLOT_TAKEN' }
+    )
+    assert.equal(notices.length, 0)
 })

@@ -124,6 +124,11 @@ test('undoes a cancellation and reports a slot taken in the meantime', async () 
     await assert.rejects(updateAppointmentStatus('token', 'user-1', 'a1', 'confirmed', NOW), { message: 'SLOT_TAKEN' })
 })
 
+test('desfazer cancelamento dentro de um bloqueio recebe SLOT_BLOCKED', async () => {
+    results.push(SHOP, appointment({ status: 'cancelled' }), { data: null, error: { code: 'PT409' } })
+    await assert.rejects(updateAppointmentStatus('token', 'user-1', 'a1', 'confirmed', NOW), { message: 'SLOT_BLOCKED' })
+})
+
 test('cancelling an already cancelled appointment is a no-op', async () => {
     results.push(SHOP, appointment({ status: 'cancelled' }))
 

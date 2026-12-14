@@ -71,6 +71,7 @@ export async function updateAppointmentStatus(token, userId, appointmentId, stat
         .maybeSingle()
 
     if (error?.code === '23P01') throw new Error('SLOT_TAKEN', { cause: error })
+    if (error?.code === 'PT409') throw new Error('SLOT_BLOCKED', { cause: error })
     if (error) throw new Error('APPOINTMENT_STATUS_FAILED', { cause: error })
     if (!data) throw new Error('APPOINTMENT_NOT_FOUND')
     return data
