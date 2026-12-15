@@ -212,6 +212,10 @@
 }
 
 .dashboard-layout__content {
+  /* Pages lay out by the width they really have (sidebar or not), so a tablet
+     in landscape with the sidebar open gets the stacked layouts, not a
+     squeezed desktop one. See the @container rules in the page styles. */
+  container: dashboard-content / inline-size;
   width: 100%;
   max-width: 78rem;
   min-width: 0;

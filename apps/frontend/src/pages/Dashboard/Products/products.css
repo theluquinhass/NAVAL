@@ -36,12 +36,12 @@
 .products-movements__amount { flex: 0 0 auto; color: var(--color-success-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
 .products-movements__amount--out { color: var(--color-danger); }
 
-@media (max-width: 62rem) and (min-width: 48.01rem) {
+@container dashboard-content (max-width: 66rem) and (min-width: 56.01rem) {
   .products-table { min-width: 52rem; }
 }
 
-/* Phones and small tablets: each product becomes a card. */
-@media (max-width: 48rem) {
+/* Phones, tablets and narrow windows: each product becomes a card. */
+@container dashboard-content (max-width: 56rem) {
   .products-table, .products-table tbody, .products-table tr, .products-table td { display: block; width: 100%; }
   .products-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .products-table tbody { display: grid; gap: var(--space-3); }

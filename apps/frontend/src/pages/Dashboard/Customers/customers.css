@@ -94,7 +94,7 @@
 .template-editor__chip:hover { background: var(--color-primary-soft); }
 .template-editor__chip:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
-@media (max-width: 56rem) {
+@container dashboard-content (max-width: 54rem) {
   .customers__grid { grid-template-columns: minmax(0, 1fr); }
   .customers__list-panel, .customers__details { min-height: auto; }
   .customers__items { max-height: 25rem; overflow: auto; }
