@@ -28,8 +28,10 @@ export function blocksOnDay(blocks, day) {
 
 /** Short label of a block inside one day of the week grid. */
 export function weekBlockLabel(block, day) {
-    const startsBeforeDay = fortalezaToday(new Date(block.starts_at)) < day
-    const endsAfterDay = fortalezaToday(new Date(new Date(block.ends_at).getTime() - 1)) > day
+    const startsAt = new Date(block.starts_at).getTime()
+    const endsAt = new Date(block.ends_at).getTime()
+    const startsBeforeDay = startsAt <= new Date(dayStartIso(day)).getTime()
+    const endsAfterDay = endsAt >= new Date(dayStartIso(addDays(day, 1))).getTime()
     if (startsBeforeDay && endsAfterDay) return 'Bloqueado o dia todo'
     return startsBeforeDay ? `Bloqueado até ${formatTime(block.ends_at)}` : `Bloqueado ${formatTime(block.starts_at)}`
 }

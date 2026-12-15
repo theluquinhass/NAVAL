@@ -122,6 +122,35 @@ describe('Agenda – bloqueios', () => {
         expect(blocksApi.createScheduleBlock).not.toHaveBeenCalled()
     })
 
+    it('bloqueia até a meia-noite, fechando o resto do dia', async () => {
+        blocksApi.createScheduleBlock.mockResolvedValue(LUNCH)
+        renderAgenda()
+        const dialog = await openBlockDialog()
+
+        fireEvent.change(within(dialog).getByLabelText('De'), { target: { value: '18:00' } })
+        fireEvent.change(within(dialog).getByLabelText('Até'), { target: { value: '00:00' } })
+        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Bloquear' })) })
+
+        expect(blocksApi.createScheduleBlock).toHaveBeenCalledWith({
+            startsAt: `${today}T18:00:00-03:00`,
+            endsAt: `${addDays(today, 1)}T00:00:00-03:00`,
+            reason: null
+        })
+    })
+
+    it('mostra os atendimentos mesmo quando os bloqueios não carregam', async () => {
+        scheduling.getAppointments.mockResolvedValue([{
+            id: 'a1', customer_name: 'Carlos', customer_phone: '(85) 99999-0000', status: 'confirmed',
+            starts_at: `${today}T18:00:00.000Z`, ends_at: `${today}T18:30:00.000Z`, service: { name: 'Corte' }
+        }])
+        blocksApi.listScheduleBlocks.mockRejectedValue({ response: { status: 500, data: { code: 'SCHEDULE_BLOCK_FAILED' } } })
+        renderAgenda()
+
+        expect(await screen.findByText('Carlos')).toBeTruthy()
+        expect(screen.getByText(/Não foi possível carregar os bloqueios de horário/)).toBeTruthy()
+        expect(screen.queryByText('Não foi possível carregar a agenda.')).toBeNull()
+    })
+
     it('mostra a recusa do servidor quando já tem cliente no intervalo', async () => {
         const message = 'Já tem cliente marcado nesse intervalo. Cancele ou remarque o horário antes de bloquear.'
         blocksApi.createScheduleBlock.mockRejectedValue({ response: { status: 409, data: { error: message, code: 'BLOCK_CONFLICT' } } })

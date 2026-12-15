@@ -25,4 +25,12 @@ describe('blocos da agenda', () => {
         expect(weekBlockLabel(trip, '2026-12-16')).toBe('Bloqueado o dia todo')
         expect(weekBlockLabel(trip, '2026-12-18')).toBe('Bloqueado até 12:00')
     })
+
+    it('mostra o dia inteiro na semana também quando o bloqueio vai de meia-noite a meia-noite', () => {
+        expect(weekBlockLabel(dayOff, '2026-12-16')).toBe('Bloqueado o dia todo')
+        // Ends exactly at midnight: the whole last day is closed too.
+        const twoDays = { id: 'b4', starts_at: '2026-12-16T21:00:00.000Z', ends_at: '2026-12-18T03:00:00.000Z' }
+        expect(weekBlockLabel(twoDays, '2026-12-16')).toBe('Bloqueado 18:00')
+        expect(weekBlockLabel(twoDays, '2026-12-17')).toBe('Bloqueado o dia todo')
+    })
 })

@@ -543,6 +543,32 @@ begin
     raise notice 'OK dono devolve a própria venda e não devolve duas vezes';
 end $$;
 
+-- Movements carry the date they happened (sale or refund date), not the
+-- insert time, so the list pages in the order the owner entered.
+select rls_test.actor('11111111-1111-4111-8111-111111111111');
+do $$
+declare v_sale jsonb; v_sold_at timestamptz := date_trunc('minute', now() - interval '10 days');
+        v_refunded_at timestamptz := date_trunc('minute', now() - interval '2 days'); v_count bigint;
+begin
+    select public.products_create_sale(
+        jsonb_build_array(jsonb_build_object(
+          'productId', 'dddddddd-0000-4000-8000-000000000001', 'quantity', 1)),
+        'pix', v_sold_at, gen_random_uuid()::text, null) into v_sale;
+    select count(*) into v_count from public.inventory_movements
+     where sale_id = (v_sale -> 'sale' ->> 'id')::uuid and movement_type = 'sale' and occurred_at = v_sold_at;
+    if v_count <> 1 then raise exception 'FALHOU baixa de venda retroativa sem a data da venda'; end if;
+
+    perform public.products_refund_sale((v_sale -> 'sale' ->> 'id')::uuid, v_refunded_at, 'troca');
+    select count(*) into v_count from public.inventory_movements
+     where sale_id = (v_sale -> 'sale' ->> 'id')::uuid and movement_type = 'return' and occurred_at = v_refunded_at;
+    if v_count <> 1 then raise exception 'FALHOU devolução sem a data da devolução'; end if;
+
+    select count(*) into v_count from public.inventory_movements
+     where id = '44444444-0000-4000-8000-000000000001' and occurred_at = created_at;
+    if v_count <> 1 then raise exception 'FALHOU entrada sem venda não usa a data de criação'; end if;
+    raise notice 'OK movimentações guardam a data em que aconteceram';
+end $$;
+
 -- A stock entry creates a linked expense; account_delete must still erase it.
 do $$
 declare v_movement public.inventory_movements;
@@ -1874,6 +1900,29 @@ begin
     select count(*) into v_count from public.appointments where id = 'ffffffff-0000-4000-8000-0000000000b2' and status = 'confirmed';
     if v_count <> 1 then raise exception 'FALHOU horário não voltou depois de remover o bloqueio'; end if;
     raise notice 'OK remover o bloqueio libera o horário';
+
+    -- Time that already started is out of the blocks' reach: a block may
+    -- close the rest of a day with served customers, and a no-show under a
+    -- block can be undone.
+    set local role postgres;
+    insert into public.appointments
+        (id, profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
+    values
+        ('ffffffff-0000-4000-8000-0000000000b3', 'aaaaaaaa-0000-4000-8000-000000000001',
+         'cccccccc-0000-4000-8000-000000000001', 'Cliente Atendido', '+55 85 97777-0005',
+         now() - interval '9 hours', now() - interval '8 hours 30 minutes', 'confirmed'),
+        ('ffffffff-0000-4000-8000-0000000000b4', 'aaaaaaaa-0000-4000-8000-000000000001',
+         'cccccccc-0000-4000-8000-000000000001', 'Cliente Faltou', '+55 85 97777-0006',
+         now() - interval '8 hours', now() - interval '7 hours 30 minutes', 'no_show');
+    set local role authenticated;
+    insert into public.schedule_blocks (profile_id, starts_at, ends_at, reason)
+    values ('aaaaaaaa-0000-4000-8000-000000000001',
+            now() - interval '10 hours', now() - interval '7 hours', 'Resto do dia');
+    update public.appointments set status = 'confirmed' where id = 'ffffffff-0000-4000-8000-0000000000b4';
+    select count(*) into v_count from public.appointments where id = 'ffffffff-0000-4000-8000-0000000000b4' and status = 'confirmed';
+    if v_count <> 1 then raise exception 'FALHOU desfazer falta sob bloqueio'; end if;
+    delete from public.schedule_blocks where reason = 'Resto do dia';
+    raise notice 'OK bloqueio ignora horários que já começaram';
 
     -- Leave one block so account deletion proves it goes with the account.
     insert into public.schedule_blocks (profile_id, starts_at, ends_at)

@@ -170,15 +170,19 @@ export default function AppointmentDialog({ open, initialDate, today, initialVal
             await createPrivateAppointment(payload)
             onCreated(form.date)
         } catch (requestError) {
+            // The slot was blocked in the meantime: say so, not "taken".
+            const blocked = requestError.response?.data?.code === 'SLOT_BLOCKED'
             if (requestError.response?.status === 409) {
                 setForm((current) => ({ ...current, startsAt: '' }))
                 setAvailability([])
                 setAvailabilityState('loading')
                 setAvailabilityError('')
                 setAvailabilityRetry((current) => current + 1)
-                setFormErrors({ startsAt: 'Esse horário acabou de ser ocupado. Selecione outro horário.' })
+                setFormErrors({ startsAt: blocked ? 'Esse horário está bloqueado na sua agenda. Selecione outro horário.' : 'Esse horário acabou de ser ocupado. Selecione outro horário.' })
             }
-            setFormMessage(getErrorMessage(requestError, 'Não foi possível concluir a solicitação.', AGENDA_ERROR_MESSAGES))
+            setFormMessage(blocked
+                ? getErrorMessage(requestError, 'Esse horário está bloqueado na sua agenda.')
+                : getErrorMessage(requestError, 'Não foi possível concluir a solicitação.', AGENDA_ERROR_MESSAGES))
         } finally {
             setSubmitting(false)
         }

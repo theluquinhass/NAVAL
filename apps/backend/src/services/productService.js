@@ -8,8 +8,9 @@ const SALES_TABLE = 'sales'
 const PAYMENTS_TABLE = 'payments'
 const REFUNDS_TABLE = 'payment_refunds'
 const EXPENSES_TABLE = 'expenses'
-const MOVEMENT_COLUMNS = 'id, product_id, movement_type, direction, quantity, reason, note, sale_id, refund_id, created_by, created_at, '
-    + 'sale:sales!inventory_movements_sale_fkey(sold_at), refund:payment_refunds!inventory_movements_refund_fkey(refunded_at)'
+// occurred_at: the date the owner entered (sale or refund date), filled by the
+// database on insert; the list is paged by it (migration 202612140002).
+const MOVEMENT_COLUMNS = 'id, product_id, movement_type, direction, quantity, reason, note, sale_id, refund_id, created_by, created_at, occurred_at'
 const SALE_COLUMNS = 'id, sold_at, payment_method, status, total_amount'
 const FINANCE_PAYMENT_COLUMNS = 'id, sale_id, amount, paid_at, method, note, source_type, created_at'
 const FINANCE_REFUND_COLUMNS = 'id, payment_id, amount, refunded_at, reason, created_at'
@@ -33,17 +34,6 @@ async function getContext(token, userId) {
     const supabase = createUserClient(token)
     const profileId = await getBarbershopIdForAuthenticatedUser(supabase, userId)
     return { supabase, profileId }
-}
-
-// A sale or refund may be recorded later than it happened; show the date the
-// owner entered (the one the sales list filters by), not the insert time.
-function withOccurredAt({ sale, refund, ...movement }) {
-    return { ...movement, occurred_at: refund?.refunded_at ?? sale?.sold_at ?? movement.created_at }
-}
-
-// The database pages by insert time; inside the page, newest real date first.
-function byOccurredAtDesc(left, right) {
-    return Date.parse(right.occurred_at) - Date.parse(left.occurred_at)
 }
 
 function pageOrRows(data, count, withCount) {
@@ -144,11 +134,12 @@ export async function listMovements(token, userId, productId = null, pagination 
     if (productId) query = query.eq('product_id', productId)
 
     const { data, error, count } = await query
+        .order('occurred_at', { ascending: false })
         .order('created_at', { ascending: false })
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
 
     if (error) throw new Error('MOVEMENTS_READ_FAILED', { cause: error })
-    return pageOrRows(data?.map(withOccurredAt).sort(byOccurredAtDesc), count, options.withCount)
+    return pageOrRows(data, count, options.withCount)
 }
 
 export async function recordMovement(token, userId, payload) {

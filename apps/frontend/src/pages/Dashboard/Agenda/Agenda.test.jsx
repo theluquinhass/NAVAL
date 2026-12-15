@@ -123,6 +123,28 @@ describe('Agenda – novo agendamento', () => {
         expect(document.querySelector('dialog').open).toBe(false)
     })
 
+    it('diz que o horário está bloqueado quando o servidor responde SLOT_BLOCKED', async () => {
+        const message = 'Esse horário está bloqueado na sua agenda. Remova o bloqueio ou escolha outro horário.'
+        scheduling.getPublicAvailability.mockResolvedValue({ slots: ['2099-01-01T13:00:00.000Z'] })
+        scheduling.createPrivateAppointment.mockRejectedValue({ response: { status: 409, data: { error: message, code: 'SLOT_BLOCKED' } } })
+        renderAgenda()
+        await openDialog()
+
+        fireEvent.change(screen.getByLabelText('Nome do cliente'), { target: { value: 'Carlos' } })
+        fireEvent.change(screen.getByLabelText('Telefone do cliente'), { target: { value: '85 99999-0000' } })
+        await act(async () => {
+            fireEvent.change(screen.getByLabelText('Serviço'), { target: { value: 'svc-1' } })
+        })
+        const time = await screen.findByRole('option', { name: /10:00/ })
+        fireEvent.change(screen.getByLabelText('Horário'), { target: { value: time.value } })
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Criar agendamento' }))
+        })
+
+        expect(await screen.findByText(message)).toBeTruthy()
+        expect(screen.queryByText(/acabou de ser ocupado/)).toBeNull()
+    })
+
     it('abre a modal direto quando vem do atalho do painel (?novo=1)', async () => {
         renderAgenda('/dashboard/agenda?novo=1')
 

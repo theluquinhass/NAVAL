@@ -229,6 +229,7 @@ export default function Agenda() {
     const [selectedDate, setSelectedDate] = useState(fortalezaToday)
     const [appointments, setAppointments] = useState([])
     const [blocks, setBlocks] = useState([])
+    const [blocksFailed, setBlocksFailed] = useState(false)
     const [blockDialogOpen, setBlockDialogOpen] = useState(false)
     const [loadedAt, setLoadedAt] = useState(0)
     const [loading, setLoading] = useState(true)
@@ -252,11 +253,14 @@ export default function Agenda() {
     useEffect(() => {
         let active = true
         const { from, to } = view === 'week' ? getWeekRange(selectedDate) : getDayRange(selectedDate)
-        Promise.all([getAppointments(from, to), listScheduleBlocks(from, to)])
+        // A failure in the blocks must not hide the customers of the day.
+        const blocksRequest = listScheduleBlocks(from, to).catch(() => null)
+        Promise.all([getAppointments(from, to), blocksRequest])
             .then(([items, dayBlocks]) => {
                 if (!active) return
                 setAppointments(items)
                 setBlocks(dayBlocks ?? [])
+                setBlocksFailed(dayBlocks === null)
                 setLoadedAt(Date.now())
             })
             .catch((requestError) => {
@@ -432,6 +436,9 @@ export default function Agenda() {
                 </div>
 
                 <div className="dashboard-agenda__content" aria-live="polite">
+                    {!loading && !error && blocksFailed && (
+                        <p className="dashboard-agenda__notice" role="status">Não foi possível carregar os bloqueios de horário. Os atendimentos abaixo estão atualizados.</p>
+                    )}
                     {loading ? (
                         <p className="dashboard-agenda__feedback">Carregando atendimentos...</p>
                     ) : error ? (

@@ -507,7 +507,15 @@ markers as (
         and (select count(*) from functions_
               where proname = 'get_public_busy_times'
                 and def ilike '%schedule_blocks%') = 1
-            as m202612140001
+            as m202612140001,
+
+        -- 202612140002_blocks_started_and_movement_dates.sql
+        exists (select 1 from columns_
+                 where table_name = 'inventory_movements' and column_name = 'occurred_at')
+        and (select count(*) from functions_
+              where proname = 'appointments_reject_blocked'
+                and def ilike '%starts_at <= pg_catalog.now()%') = 1
+            as m202612140002
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -554,7 +562,8 @@ expected(version, file_name, applied) as (
         ('202612110001', '202612110001_push_subscriptions.sql', (select m202612110001 from markers)),
         ('202612130001', '202612130001_checkout_created_at.sql', (select m202612130001 from markers)),
         ('202612130002', '202612130002_push_service_role_grant.sql', (select m202612130002 from markers)),
-        ('202612140001', '202612140001_schedule_blocks.sql', (select m202612140001 from markers))
+        ('202612140001', '202612140001_schedule_blocks.sql', (select m202612140001 from markers)),
+        ('202612140002', '202612140002_blocks_started_and_movement_dates.sql', (select m202612140002 from markers))
     ) as v(version, file_name, applied)
 )
 select

@@ -40,6 +40,7 @@ function queryFor(table, call) {
         },
         order(column, options) {
             call.order = { column, options }
+            call.orders = [...(call.orders ?? []), { column, options }]
             return this
         },
         limit(count) {
@@ -278,40 +279,22 @@ test('scopes movements and sales to the authenticated profile', async () => {
     ])
 })
 
-test('movimentação de venda ou estorno usa a data informada, não a do cadastro', async () => {
+test('movimentações são paginadas no banco pela data informada, não pela do cadastro', async () => {
     reset()
-    results.set('inventory_movements:select', {
-        data: [
-            { id: 'sale-move', movement_type: 'sale', created_at: '2026-12-01T20:55:39.000Z', sale: { sold_at: '2026-11-19T13:30:00+00:00' }, refund: null },
-            { id: 'return-move', movement_type: 'return', created_at: '2026-12-02T10:00:00.000Z', sale: { sold_at: '2026-11-19T13:30:00+00:00' }, refund: { refunded_at: '2026-11-20T15:00:00+00:00' } },
-            { id: 'entry-move', movement_type: 'entry', created_at: '2026-12-03T09:00:00.000Z', sale: null, refund: null }
-        ],
-        error: null
-    })
-    const movements = await productService.listMovements('token-1', 'user-1')
+    const rows = [
+        { id: 'entry-today', movement_type: 'entry', created_at: '2026-12-03T09:00:00.000Z', occurred_at: '2026-12-03T09:00:00.000Z' },
+        { id: 'old-sale', movement_type: 'sale', created_at: '2026-12-02T20:00:00.000Z', occurred_at: '2026-11-19T13:30:00+00:00' }
+    ]
+    results.set('inventory_movements:select', { data: rows, error: null })
+    const movements = await productService.listMovements('token-1', 'user-1', null, { offset: 50, limit: 50 })
 
-    assert.match(calls[1].selected, /sale:sales!inventory_movements_sale_fkey\(sold_at\)/)
-    assert.match(calls[1].selected, /refund:payment_refunds!inventory_movements_refund_fkey\(refunded_at\)/)
-    assert.deepEqual(Object.fromEntries(movements.map((movement) => [movement.id, movement.occurred_at])), {
-        'sale-move': '2026-11-19T13:30:00+00:00',
-        'return-move': '2026-11-20T15:00:00+00:00',
-        'entry-move': '2026-12-03T09:00:00.000Z'
-    })
-    assert.ok(movements.every((movement) => !('sale' in movement) && !('refund' in movement)))
-})
-
-test('movimentações vêm da mais recente para a mais antiga pela data informada', async () => {
-    reset()
-    results.set('inventory_movements:select', {
-        data: [
-            { id: 'entry-today', movement_type: 'entry', created_at: '2026-12-03T09:00:00.000Z', sale: null, refund: null },
-            { id: 'old-sale', movement_type: 'sale', created_at: '2026-12-02T20:00:00.000Z', sale: { sold_at: '2026-11-19T13:30:00+00:00' }, refund: null },
-            { id: 'entry-yesterday', movement_type: 'entry', created_at: '2026-12-01T09:00:00.000Z', sale: null, refund: null }
-        ],
-        error: null
-    })
-    const movements = await productService.listMovements('token-1', 'user-1')
-    assert.deepEqual(movements.map((movement) => movement.id), ['entry-today', 'entry-yesterday', 'old-sale'])
+    assert.match(calls[1].selected, /\boccurred_at\b/)
+    assert.deepEqual(calls[1].orders, [
+        { column: 'occurred_at', options: { ascending: false } },
+        { column: 'created_at', options: { ascending: false } }
+    ])
+    assert.deepEqual(calls[1].range, [50, 99])
+    assert.deepEqual(movements, rows)
 })
 
 test('builds a product finance overview from sales, sale payments, refunds and stock purchases', async () => {

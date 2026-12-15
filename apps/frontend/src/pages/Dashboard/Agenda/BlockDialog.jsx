@@ -5,13 +5,19 @@ import { createScheduleBlock } from '../../../services/scheduleBlocksApi.js'
 import { addDays, getErrorMessage, toFortalezaIso } from '../../../utils/dashboard.js'
 
 const MAX_REASON_LENGTH = 80
+// "Até 00:00" closes the rest of the day: it ends at midnight of the next day.
+const MIDNIGHT = '00:00'
+
+function endsAtMidnight(form) {
+    return form.to === MIDNIGHT && form.from !== MIDNIGHT
+}
 
 function validate(form, today) {
     if (!form.date) return 'Escolha o dia.'
     if (form.date < today) return 'O dia não pode ser anterior a hoje.'
     if (form.wholeDay) return ''
     if (!form.from || !form.to) return 'Informe o horário de início e de fim.'
-    if (form.to <= form.from) return 'O fim deve ser depois do início.'
+    if (form.to <= form.from && !endsAtMidnight(form)) return 'O fim deve ser depois do início.'
     return ''
 }
 
@@ -20,7 +26,8 @@ function toPayload(form) {
     if (form.wholeDay) {
         return { startsAt: toFortalezaIso(`${form.date}T00:00`), endsAt: toFortalezaIso(`${addDays(form.date, 1)}T00:00`), reason }
     }
-    return { startsAt: toFortalezaIso(`${form.date}T${form.from}`), endsAt: toFortalezaIso(`${form.date}T${form.to}`), reason }
+    const endDate = endsAtMidnight(form) ? addDays(form.date, 1) : form.date
+    return { startsAt: toFortalezaIso(`${form.date}T${form.from}`), endsAt: toFortalezaIso(`${endDate}T${form.to}`), reason }
 }
 
 // Closes part of the agenda (lunch, day off) without touching working hours.
