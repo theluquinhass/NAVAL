@@ -73,7 +73,8 @@ describe('LandingPage', () => {
         expect(submit.disabled).toBe(true)
 
         const takenSlot = DEMO_TAKEN_SLOTS.qua[0]
-        expect(within(form).getByRole('radio', { name: `${takenSlot} (ocupado)` }).disabled).toBe(true)
+        // jsdom 31 drops the space before the hidden "(ocupado)"; browsers keep it.
+        expect(within(form).getByRole('radio', { name: new RegExp(`^${takenSlot}\\s*\\(ocupado\\)$`) }).disabled).toBe(true)
     })
 
     it('books a demo slot, shows the confirmation and the barber notification, then resets', () => {

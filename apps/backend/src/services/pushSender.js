@@ -1,4 +1,5 @@
-import webpush from 'web-push'
+// web-push 4 is ESM with named exports only (no default export).
+import * as webpush from 'web-push'
 import { isAllowedPushEndpoint } from '../config/push.js'
 
 const TIME_TO_LIVE_SECONDS = 6 * 60 * 60

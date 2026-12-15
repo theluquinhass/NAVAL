@@ -1,5 +1,8 @@
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createECDH, randomBytes } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import https from 'node:https'
 import { getPushConfig, isAllowedPushEndpoint } from '../src/config/push.js'
 import { validatePushEndpoint, validatePushSubscription } from '../src/validation/pushValidation.js'
 import { sendPush } from '../src/services/pushSender.js'
@@ -74,4 +77,47 @@ test('envio: mensagem criptografada com VAPID; 404/410 = aparelho saiu; outros e
     // A forbidden endpoint never leaves the server.
     const never = { sendNotification: async () => { throw new Error('não deveria chamar') } }
     assert.equal(await sendPush(CONFIG, { endpoint: 'https://interno.local/x', p256dh: P256DH, auth: AUTH }, {}, never), 'gone')
+})
+
+test('sendPush com a biblioteca web-push de verdade monta, cifra e assina a mensagem', async () => {
+    const pair = () => {
+        const ecdh = createECDH('prime256v1')
+        ecdh.generateKeys()
+        return { publicKey: ecdh.getPublicKey('base64url'), privateKey: ecdh.getPrivateKey('base64url') }
+    }
+    const vapid = pair()
+    const requests = []
+    // Only the network is replaced: the library itself runs for real.
+    const request = mock.method(https, 'request', (options, onResponse) => {
+        const outgoing = new EventEmitter()
+        const chunks = []
+        outgoing.setTimeout = () => {}
+        outgoing.destroy = () => {}
+        outgoing.write = (chunk) => { chunks.push(Buffer.from(chunk)) }
+        outgoing.end = () => {
+            requests.push({ options, body: Buffer.concat(chunks) })
+            const response = Object.assign(new EventEmitter(), { statusCode: 201, headers: {} })
+            onResponse(response)
+            response.emit('end')
+        }
+        return outgoing
+    })
+    try {
+        const device = { endpoint: FCM, p256dh: pair().publicKey, auth: randomBytes(16).toString('base64url') }
+        const result = await sendPush({ ...vapid, subject: 'mailto:teste@example.com' }, device, { title: 'Novo agendamento', body: 'B', url: '/x' })
+
+        assert.equal(result, 'sent')
+        assert.equal(requests.length, 1)
+        const { options, body } = requests[0]
+        assert.equal(options.method, 'POST')
+        assert.equal(options.hostname, new URL(FCM).hostname)
+        assert.match(options.headers.Authorization, /^vapid t=.+, k=.+/)
+        assert.equal(options.headers['Content-Encoding'], 'aes128gcm')
+        assert.equal(Number(options.headers.TTL), 21600)
+        assert.equal(options.headers.Urgency, 'high')
+        assert.ok(body.length > 0)
+        assert.equal(body.includes('Novo agendamento'), false)
+    } finally {
+        request.mock.restore()
+    }
 })
