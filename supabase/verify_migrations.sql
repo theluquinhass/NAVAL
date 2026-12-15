@@ -86,7 +86,8 @@ functions_ as (
            'finance_protect_stock_expenses',
            'limit_public_bookings_per_phone',
            'push_subscribe',
-           'push_unsubscribe'
+           'push_unsubscribe',
+           'appointments_reject_blocked'
        )
 ),
 markers as (
