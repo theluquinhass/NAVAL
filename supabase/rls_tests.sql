@@ -1850,6 +1850,23 @@ begin
     raise notice 'OK bloqueios isolados por dono';
 end $$;
 
+do $$
+declare v_blocks jsonb;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    v_blocks := public.account_export() -> 'schedule_blocks';
+    if jsonb_array_length(coalesce(v_blocks, '[]')) <> 1 or v_blocks -> 0 ->> 'reason' is distinct from 'Almoço' then
+        raise exception 'FALHOU exportação dos bloqueios da agenda: %', v_blocks;
+    end if;
+
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    v_blocks := public.account_export() -> 'schedule_blocks';
+    if v_blocks is distinct from '[]'::jsonb then
+        raise exception 'FALHOU exportação de B traz bloqueios de outra barbearia: %', v_blocks;
+    end if;
+    raise notice 'OK exportação traz os bloqueios só da própria barbearia';
+end $$;
+
 select rls_test.expect_blocked('dono marca cliente dentro do bloqueio',
     $$insert into public.appointments (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
       values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Encaixe', '+55 85 97777-0003',
