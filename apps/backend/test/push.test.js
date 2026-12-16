@@ -12,6 +12,12 @@ const AUTH = 'A'.repeat(22)
 const FCM = 'https://fcm.googleapis.com/fcm/send/abc123'
 const CONFIG = { publicKey: 'pub', privateKey: 'priv', subject: 'mailto:suporte@appnaval.com' }
 
+function pair() {
+    const ecdh = createECDH('prime256v1')
+    ecdh.generateKeys()
+    return { publicKey: ecdh.getPublicKey('base64url'), privateKey: ecdh.getPrivateKey('base64url') }
+}
+
 test('aceita só endereços dos serviços de push (sem SSRF para endereços internos)', () => {
     for (const ok of [FCM, 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/abc', 'https://wns2-par02p.notify.windows.com/w/?token=x']) {
         assert.equal(isAllowedPushEndpoint(ok), true, ok)
@@ -80,11 +86,6 @@ test('envio: mensagem criptografada com VAPID; 404/410 = aparelho saiu; outros e
 })
 
 test('sendPush com a biblioteca web-push de verdade monta, cifra e assina a mensagem', async () => {
-    const pair = () => {
-        const ecdh = createECDH('prime256v1')
-        ecdh.generateKeys()
-        return { publicKey: ecdh.getPublicKey('base64url'), privateKey: ecdh.getPrivateKey('base64url') }
-    }
     const vapid = pair()
     const requests = []
     // Only the network is replaced: the library itself runs for real.
@@ -117,6 +118,31 @@ test('sendPush com a biblioteca web-push de verdade monta, cifra e assina a mens
         assert.equal(options.headers.Urgency, 'high')
         assert.ok(body.length > 0)
         assert.equal(body.includes('Novo agendamento'), false)
+    } finally {
+        request.mock.restore()
+    }
+})
+
+test('sendPush desiste quando o serviço de push não responde', async () => {
+    const requests = []
+    // The service accepts the connection and stays silent until the socket times out.
+    const request = mock.method(https, 'request', (options) => {
+        const outgoing = new EventEmitter()
+        outgoing.write = () => {}
+        outgoing.destroy = (error) => { outgoing.emit('error', error) }
+        outgoing.end = () => {
+            requests.push(options)
+            if (!outgoing.emit('timeout')) outgoing.emit('error', new Error('ficaria pendurado'))
+        }
+        return outgoing
+    })
+    try {
+        const device = { endpoint: FCM, p256dh: pair().publicKey, auth: randomBytes(16).toString('base64url') }
+        await assert.rejects(
+            sendPush({ ...pair(), subject: 'mailto:teste@example.com' }, device, { title: 'T', body: 'B', url: '/x' }),
+            { message: 'PUSH_SEND_FAILED', cause: { status: null, message: 'Socket timeout' } }
+        )
+        assert.equal(requests[0].timeout, 10_000)
     } finally {
         request.mock.restore()
     }

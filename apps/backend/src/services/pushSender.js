@@ -3,6 +3,8 @@ import * as webpush from 'web-push'
 import { isAllowedPushEndpoint } from '../config/push.js'
 
 const TIME_TO_LIVE_SECONDS = 6 * 60 * 60
+// web-push has no default timeout: a silent push service would hang the request.
+const REQUEST_TIMEOUT_MS = 10_000
 
 /**
  * Sends one encrypted push message (the push service cannot read it).
@@ -20,7 +22,8 @@ export async function sendPush(config, device, message, client = webpush) {
             {
                 vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
                 TTL: TIME_TO_LIVE_SECONDS,
-                urgency: 'high'
+                urgency: 'high',
+                timeout: REQUEST_TIMEOUT_MS
             }
         )
         return 'sent'
