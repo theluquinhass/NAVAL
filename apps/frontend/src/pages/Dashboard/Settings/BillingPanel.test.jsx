@@ -235,6 +235,27 @@ describe('Configurações – Assinatura', () => {
         expect(document.activeElement).toBe(screen.getByLabelText('CPF ou CNPJ do responsável'))
     })
 
+    it('leva o foco ao formulário mesmo com o clique no instante em que o botão aparece', async () => {
+        billingApi.getBilling.mockResolvedValue(CANCELED)
+        billingApi.startCheckout.mockResolvedValue({ checkoutUrl: 'https://asaas.test/checkout/chk_1', firstChargeOn: '2026-12-29' })
+        renderPanel()
+        let clicked = false
+        const observer = new MutationObserver(() => {
+            const button = screen.queryByRole('button', { name: 'Trocar forma de pagamento' })
+            if (!button || clicked) return
+            clicked = true
+            button.click()
+        })
+        observer.observe(document.body, { childList: true, subtree: true })
+        try {
+            await submitReactivation()
+            await waitFor(() => expect(clicked).toBe(true))
+            await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('CPF ou CNPJ do responsável')))
+        } finally {
+            observer.disconnect()
+        }
+    })
+
     it('libera a assinatura assim que o Asaas confirma o cartão', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true })
         billingApi.getBilling.mockResolvedValue(CANCELED)

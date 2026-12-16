@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import SubscribeForm from '../../components/billing/SubscribeForm.jsx'
 import Icon from '../../components/ui/Icon.jsx'
@@ -42,7 +42,9 @@ export default function Subscribe() {
 
     const waiting = Boolean(paymentUrl) && !changingMethod
 
-    useEffect(() => {
+    // Layout effect: it runs with the render that asked for the focus. A passive
+    // effect could run after the next click and discard that click's target.
+    useLayoutEffect(() => {
         const target = focusTarget.current
         focusTarget.current = null
         if (target === 'waiting') waitingTitleRef.current?.focus()

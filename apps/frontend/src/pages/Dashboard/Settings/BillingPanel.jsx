@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import SubscribeForm from '../../../components/billing/SubscribeForm.jsx'
 import Dialog from '../../../components/ui/Dialog.jsx'
 import Icon from '../../../components/ui/Icon.jsx'
@@ -109,7 +109,9 @@ export default function BillingPanel({ activeTab }) {
         return () => { active = false }
     }, [isActiveTab, hasPaid, reloadKey])
 
-    useEffect(() => {
+    // Layout effect: it runs with the render that asked for the focus. A passive
+    // effect could run after the next click and discard that click's target.
+    useLayoutEffect(() => {
         const target = focusTarget.current
         focusTarget.current = null
         if (target === 'card') cardTitleRef.current?.focus()
