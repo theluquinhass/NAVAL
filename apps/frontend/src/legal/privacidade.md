@@ -18,12 +18,18 @@ Como agente de tratamento de pequeno porte, o NAVAL não indicou um encarregado 
 |---|---|---|
 | Nome, e-mail e senha (guardada de forma cifrada) | Criar e manter a sua conta e o seu acesso | Execução de contrato (art. 7º, V) |
 | Nome do barbeiro, nome e telefone da barbearia, endereço da página | Montar o seu painel e a sua página pública de agendamento | Execução de contrato (art. 7º, V) |
+| Foto de capa e logo, se você enviar | Mostrar na sua página pública de agendamento e, no caso da capa, na prévia do link em aplicativos como o WhatsApp | Execução de contrato (art. 7º, V) |
+| Cor e mensagem de boas-vindas, se você escolher | Personalizar a sua página pública de agendamento | Execução de contrato (art. 7º, V) |
 | CPF ou CNPJ do responsável | Emitir a cobrança da assinatura, pelo Asaas | Execução de contrato (art. 7º, V) e obrigações fiscais (art. 7º, II) |
 | Situação da assinatura e forma de pagamento (cartão ou Pix, sem os dados do cartão) | Liberar ou bloquear o acesso conforme o pagamento ou o teste grátis, e avisar por e-mail quando o teste estiver acabando | Execução de contrato (art. 7º, V) |
 | Endereço de notificação de cada aparelho em que você ativar as notificações (criado pelo navegador) e o tipo de navegador | Avisar no celular quando um cliente agendar pelo seu link | Execução de contrato (art. 7º, V) |
 | Versão dos Termos e desta Política que você aceitou, data, IP e navegador | Provar o que foi combinado | Exercício regular de direitos (art. 7º, VI) |
 | Data, hora, IP, porta, página acessada e conta | Registros de acesso, para segurança e para responder a ordens judiciais | Legítimo interesse (art. 7º, IX) e exercício regular de direitos (art. 7º, VI) |
 | Mensagens que você nos envia pelo suporte | Responder você | Execução de contrato (art. 7º, V) |
+
+**As fotos são públicas.** Qualquer pessoa com o link da sua página pode ver e copiar a foto de capa e o logo. Antes de guardar, apagamos as informações escondidas no arquivo, como o local onde a foto foi tirada.
+
+Se aparecer um cliente, um funcionário ou outra pessoa na foto, você precisa da autorização dela antes de publicar. Podemos remover fotos impróprias ou publicadas sem autorização.
 
 Os dados dos seus clientes, como agenda e lista de clientes, não estão nesta tabela porque, para eles, o NAVAL é operador e segue as suas instruções. Veja o [Anexo de Tratamento de Dados](/termos/tratamento-de-dados).
 
@@ -61,6 +67,7 @@ O banco de dados e o servidor ficam no Brasil. Saem do país só os e-mails e, s
 ## 6. Por quanto tempo guardamos
 
 - **Conta e dados da barbearia:** enquanto a sua conta existir. Você pode excluir a conta a qualquer momento, em Configurações → Seus dados, e tudo é apagado na hora. Se você só cancelar o plano, os dados continuam guardados para quando você voltar, até você excluir a conta.
+- **Foto de capa, logo, cor e mensagem da página:** até você trocar, remover ou excluir a conta. A foto trocada ou removida é apagada do NAVAL na hora, mas pode continuar guardada por até 1 dia no navegador de quem já abriu a página. Prévias que já foram enviadas em conversas ficam no aplicativo de mensagens, e o NAVAL não consegue apagá-las.
 - **Aparelhos com notificação no celular:** até você desativar no aparelho, excluir a conta ou o navegador avisar que a inscrição acabou. Nesse último caso, o endereço é apagado sozinho.
 - **Registros de acesso:** 186 dias (6 meses e alguns dias de margem). Depois são apagados automaticamente.
 - **Dados de cobrança no Asaas:** pelo prazo das obrigações fiscais e contábeis, sob responsabilidade também do Asaas.
@@ -76,7 +83,7 @@ Você pode, a qualquer momento (LGPD, art. 18):
 - saber com quem compartilhamos os seus dados;
 - revogar consentimentos e se opor a tratamentos baseados em legítimo interesse.
 
-Muitos desses pedidos você resolve sozinho no painel: **Configurações → Seus dados** baixa uma cópia completa e exclui a conta; **Configurações → Meu negócio** corrige os seus dados. Para os demais, escreva para {{fornecedor.emailPrivacidade}}. Respondemos em até **15 dias**.
+Muitos desses pedidos você resolve sozinho no painel: **Configurações → Seus dados** baixa uma cópia completa e exclui a conta; **Configurações → Meu negócio** corrige os seus dados; **Barbearia → Personalização** troca ou remove as fotos, a cor e a mensagem da sua página. Para os demais, escreva para {{fornecedor.emailPrivacidade}}. Respondemos em até **15 dias**.
 
 Você também pode reclamar à Agência Nacional de Proteção de Dados (ANPD).
 

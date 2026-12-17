@@ -1,7 +1,7 @@
 # Inventário de tratamento de dados (LGPD, art. 37)
 
 > Modelo simplificado para agente de pequeno porte (Res. CD/ANPD 2/2022). Minuta elaborada com apoio de IA; revisar com advogado. Atualize sempre que surgir um dado, uma finalidade ou um fornecedor novo.
-> Última revisão: 04/12/2026. Controlador: Lucas Caetano Salustio Ferreira, CPF 123.801.404-64.
+> Última revisão: 17/12/2026. Controlador: Lucas Caetano Salustio Ferreira, CPF 123.801.404-64.
 
 ## 1. NAVAL como controlador
 
@@ -9,6 +9,7 @@
 |---|---|---|---|---|---|---|---|---|
 | C1 | Nome, e-mail, senha (hash) | Barbeiro | Conta e login | Art. 7º, V | Supabase Auth | Barbeiro; responsável pelo NAVAL (suporte) | Até a exclusão da conta | Supabase |
 | C2 | Nome do barbeiro, barbearia, telefone, slug, preferências | Barbeiro | Painel e página pública | Art. 7º, V | `barbershops` | Barbeiro; público (nome e slug na página) | Até a exclusão da conta | Supabase |
+| C9 | Foto de capa, logo, cor e mensagem da página | Barbeiro; quem aparecer na foto | Página pública e prévia do link | Art. 7º, V | `booking_page_images`, `booking_page_settings` | Público (só com assinatura em dia); o admin vê pela página pública e pode remover | Até trocar, remover ou excluir a conta; até 1 dia no navegador do visitante | Supabase |
 | C3 | CPF ou CNPJ | Barbeiro | Cobrança | Art. 7º, V e II | Asaas (não fica no NAVAL) | Asaas | Prazo fiscal, no Asaas | Asaas |
 | C4 | Situação da assinatura, IDs do Asaas | Barbeiro | Liberar e bloquear o acesso | Art. 7º, V | `billing_subscriptions`, `billing_events` | Backend de cobrança; painel admin | Até a exclusão da conta | Supabase, Asaas |
 | C5 | Aceite: documento, versão, data, IP, navegador | Barbeiro | Prova do contrato | Art. 7º, VI | `legal_acceptances` | Barbeiro; responsável pelo NAVAL | Até a exclusão da conta [PREENCHER: decidir se mantém a prova por mais tempo] | Supabase |

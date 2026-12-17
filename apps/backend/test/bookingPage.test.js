@@ -231,6 +231,10 @@ test('foto pública: repete da memória, lê de novo na versão nova e esquece a
     await get('?v=2')
     assert.equal(reads, 2)
 
+    await sendImage('cover', jpeg(COVER))
+    assert.equal(await get('?v=1'), 200)
+    assert.equal(reads, 3)
+
     await fetch(`${base()}/profile/booking-page/images/cover`, { method: 'DELETE', headers: auth })
     rpcResult = () => ({ data: null, error: null })
     assert.equal(await get('?v=1'), 404)

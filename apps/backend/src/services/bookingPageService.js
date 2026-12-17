@@ -91,6 +91,8 @@ export async function saveBookingImage(token, userId, kind, jpeg) {
         // PostgREST reads bytea in the Postgres hex format.
         .upsert({ profile_id: profileId, kind, image: `\\x${jpeg.toString('hex')}` }, { onConflict: 'profile_id,kind' })
     if (error) throw new Error('BOOKING_PAGE_SAVE_FAILED', { cause: error })
+    // The Privacy Policy promises that a replaced photo is gone at once.
+    bookingImageCache.clear()
     return getBookingPage(token, userId)
 }
 
