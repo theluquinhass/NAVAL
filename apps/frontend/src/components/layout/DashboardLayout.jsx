@@ -5,7 +5,10 @@ import { useBookingNotifications } from '../../hooks/useBookingNotifications.js'
 import Header from './Header.jsx'
 import Sidebar from './Sidebar.jsx'
 import SubscriptionBanner from '../billing/SubscriptionBanner.jsx'
-import PushPrompt from '../notifications/PushPrompt.jsx'
+import AppPrompts from '../install/AppPrompts.jsx'
+import InstallHelpDialog from '../install/InstallHelpDialog.jsx'
+import { useInstallApp } from '../../hooks/useInstallApp.js'
+import { registerAppWorker } from '../../utils/serviceWorker.js'
 import './DashboardLayout.css'
 
 const MOBILE_QUERY = '(max-width: 48rem)'
@@ -18,6 +21,8 @@ export default function DashboardLayout({ children }) {
     const { pathname } = useLocation()
     usePageTitle(dashboardPageTitle(pathname))
     const { unseen: newBookings, clearUnseen } = useBookingNotifications()
+    const app = useInstallApp()
+    useEffect(() => { registerAppWorker() }, [])
     const onAgenda = pathname === '/dashboard/agenda'
     // Opening the Agenda counts the new bookings as seen.
     useEffect(() => { if (onAgenda && newBookings > 0) clearUnseen() }, [onAgenda, newBookings, clearUnseen])
@@ -119,6 +124,7 @@ export default function DashboardLayout({ children }) {
                 sidebarRef={sidebarRef}
                 firstLinkRef={firstLinkRef}
                 agendaBadge={newBookings}
+                onInstall={app.canInstall ? app.install : undefined}
             />
 
             {mobileNavigationOpen && (
@@ -139,7 +145,7 @@ export default function DashboardLayout({ children }) {
                 />
                 <div className="dashboard-layout__content" inert={mobileNavigationOpen}>
                     <SubscriptionBanner />
-                    <PushPrompt />
+                    <AppPrompts app={app} />
                     {children ?? (
                         <Suspense fallback={<p className="dashboard-loading" role="status">Carregando página...</p>}>
                             <Outlet />
@@ -147,6 +153,8 @@ export default function DashboardLayout({ children }) {
                     )}
                 </div>
             </div>
+
+            {app.helpOpen && <InstallHelpDialog mode={app.mode} onClose={app.closeHelp} />}
         </div>
     )
 }

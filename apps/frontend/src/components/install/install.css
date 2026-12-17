@@ -1,0 +1,2 @@
+.install-steps { display: grid; gap: var(--space-3); margin: 0; padding-left: var(--space-5); color: var(--color-foreground); line-height: 1.5; }
+.install-steps__icon { width: 1.15em; height: 1.15em; vertical-align: -0.2em; }

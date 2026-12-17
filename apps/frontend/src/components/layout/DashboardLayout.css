@@ -150,6 +150,7 @@
 }
 
 /* "Sair da conta" is a button styled like the other menu items. */
+.dashboard-sidebar__install,
 .dashboard-sidebar__signout {
   width: 100%;
   border: 0;

@@ -1,9 +1,44 @@
-// NAVAL service worker: only push notifications. There is no fetch handler
-// and no cache, so new versions of the app and the API are never served stale.
+// NAVAL service worker: push notifications and the "Sem internet" page. That
+// page is the only thing cached: the app and the API always come from the
+// network, so they are never served stale.
 const DEFAULT_URL = '/dashboard/agenda'
+const OFFLINE_URL = '/offline.html'
+// Change the number when offline.html changes.
+const OFFLINE_CACHE = 'naval-offline-1'
 
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+async function saveOfflinePage() {
+    try {
+        const cache = await self.caches.open(OFFLINE_CACHE)
+        await cache.add(new Request(OFFLINE_URL, { cache: 'reload' }))
+    } catch {
+        // Push must keep working even if this page cannot be stored.
+    }
+}
+
+async function activateWorker() {
+    const names = await self.caches.keys()
+    await Promise.all(names.filter((name) => name.startsWith('naval-offline-') && name !== OFFLINE_CACHE).map((name) => self.caches.delete(name)))
+    // Pages start downloading without waiting for this worker to wake up.
+    await self.registration.navigationPreload?.enable().catch(() => {})
+    await self.clients.claim()
+}
+
+async function openPage(event) {
+    try {
+        return (await event.preloadResponse) || (await fetch(event.request))
+    } catch {
+        return (await self.caches.match(OFFLINE_URL)) || Response.error()
+    }
+}
+
+self.addEventListener('install', (event) => {
+    self.skipWaiting()
+    event.waitUntil(saveOfflinePage())
+})
+self.addEventListener('activate', (event) => event.waitUntil(activateWorker()))
+self.addEventListener('fetch', (event) => {
+    if (event.request.mode === 'navigate') event.respondWith(openPage(event))
+})
 
 function readPayload(event) {
     try {

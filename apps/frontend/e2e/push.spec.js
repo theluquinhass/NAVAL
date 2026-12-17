@@ -49,10 +49,7 @@ test('barbeiro ativa a notificação no celular, envia um teste e desativa', asy
         return route.fulfill({ status: 204, body: '' })
     })
 
-    await page.goto('/dashboard')
-    await page.getByRole('link', { name: 'Ativar notificações' }).click()
-    await expect(page).toHaveURL(/\/dashboard\/settings\?tab=notifications$/)
-
+    await page.goto('/dashboard/settings?tab=notifications')
     await page.getByRole('button', { name: 'Ativar notificações neste celular' }).click()
     await expect(page.getByText(/Notificações ativadas neste aparelho/)).toBeVisible()
     expect(saved).toEqual([{ endpoint: ENDPOINT, keys: { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) } }])

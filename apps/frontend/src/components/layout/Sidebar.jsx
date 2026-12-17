@@ -31,7 +31,7 @@ function linkClass(isActive) {
     return `dashboard-sidebar__link${isActive ? ' dashboard-sidebar__link--active' : ''}`
 }
 
-export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLinkRef, agendaBadge = 0 }) {
+export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLinkRef, agendaBadge = 0, onInstall }) {
     const profile = useProfile()
     const { user, signOut } = useAuth() ?? {}
     const navigate = useNavigate()
@@ -114,6 +114,11 @@ export default function Sidebar({ isMobile, isOpen, onClose, sidebarRef, firstLi
                         <Icon name="external" className="dashboard-sidebar__icon" />
                         <span>Minha página de agendamento</span>
                     </a>
+                )}
+                {onInstall && (
+                    <button type="button" className="dashboard-sidebar__link dashboard-sidebar__install" onClick={() => { onClose?.(); onInstall() }}>
+                        <Icon name="download" className="dashboard-sidebar__icon" /><span>Instalar o app</span>
+                    </button>
                 )}
                 <NavLink
                     to="/dashboard/settings"

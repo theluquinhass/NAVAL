@@ -1,16 +1,9 @@
 import { deletePushSubscription, getPushPublicKey, savePushSubscription } from '../services/notificationApi.js'
+import { isIos, isStandalone } from './device.js'
 
-// Web Push on the owner's device. The service worker (/sw.js) only shows
-// notifications: it never caches, so the "new version" reload keeps working.
+// Web Push on the owner's device. The service worker (/sw.js) shows
+// notifications and the offline page: it never caches the app, so the "new version" reload keeps working.
 export const PUSH_WORKER_URL = '/sw.js'
-
-function isIos(nav = navigator) {
-    return /iPad|iPhone|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)
-}
-
-function isStandalone(win = window) {
-    return Boolean(win.matchMedia?.('(display-mode: standalone)').matches || win.navigator?.standalone)
-}
 
 /**
  * What this browser can do:

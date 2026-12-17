@@ -1,18 +1,9 @@
 import { useEffect, useState } from 'react'
 import { sendTestPush } from '../../../services/notificationApi.js'
-import { getErrorMessage } from '../../../utils/dashboard.js'
+import { IosSteps } from '../../../components/install/InstallSteps.jsx'
+import { pushErrorText } from '../../../utils/pushErrors.js'
 import { disablePush, enablePush, notificationPermission, pushSupport, syncPushSubscription } from '../../../utils/push.js'
 import Feedback from './SettingsFeedback.jsx'
-
-const PUSH_ERRORS = { 503: 'As notificações no celular ainda não estão disponíveis.', 410: 'O navegador desativou as notificações deste aparelho. Ative de novo.' }
-
-function errorText(error, fallback) {
-    if (error?.message === 'PUSH_DENIED') return 'Você não permitiu as notificações. Libere nas configurações do navegador e tente de novo.'
-    if (error?.message === 'PUSH_NOT_CONFIGURED') return PUSH_ERRORS[503]
-    // Browser errors (DOMException) come in English: show our message instead.
-    if (!error?.response) return fallback
-    return getErrorMessage(error, fallback, PUSH_ERRORS)
-}
 
 // The server no longer has this device: it must be turned on again.
 const DEVICE_LOST_STATUSES = [404, 410]
@@ -21,11 +12,7 @@ function IosInstructions() {
     return (
         <div className="settings__push-help">
             <p><strong>No iPhone, as notificações só funcionam com o NAVAL na Tela de Início:</strong></p>
-            <ol>
-                <li>Abra o NAVAL no <strong>Safari</strong> e toque em <strong>Compartilhar</strong> (o quadrado com a seta para cima).</li>
-                <li>Escolha <strong>Adicionar à Tela de Início</strong> e confirme.</li>
-                <li>Abra o NAVAL pelo ícone novo e volte a esta tela para ativar.</li>
-            </ol>
+            <IosSteps />
             <small>Precisa do iOS 16.4 ou mais novo.</small>
         </div>
     )
@@ -47,7 +34,7 @@ export default function PushSection() {
         syncPushSubscription()
             .then((current) => { if (active) setSubscription(current) })
             .catch((error) => {
-                if (active) setFeedback({ type: 'error', text: errorText(error, 'Não foi possível confirmar as notificações deste aparelho. Desative e ative de novo.') })
+                if (active) setFeedback({ type: 'error', text: pushErrorText(error, 'Não foi possível confirmar as notificações deste aparelho. Desative e ative de novo.') })
             })
             .finally(() => { if (active) setChecking(false) })
         return () => { active = false }
@@ -60,7 +47,7 @@ export default function PushSection() {
             await action()
             if (success) setFeedback({ type: 'success', text: success })
         } catch (error) {
-            setFeedback({ type: 'error', text: errorText(error, fallback) })
+            setFeedback({ type: 'error', text: pushErrorText(error, fallback) })
         } finally {
             setPermission(notificationPermission())
             setBusy(false)

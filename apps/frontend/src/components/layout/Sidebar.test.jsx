@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../../contexts/authContext.js'
@@ -12,13 +12,13 @@ vi.mock('../../lib/supabase.js', () => ({
 const { supabase } = await import('../../lib/supabase.js')
 const { default: Sidebar } = await import('./Sidebar.jsx')
 
-function renderSidebar(user, { signOut = vi.fn().mockResolvedValue({ error: null }), onClose = () => {}, agendaBadge = 0 } = {}) {
+function renderSidebar(user, { signOut = vi.fn().mockResolvedValue({ error: null }), onClose = () => {}, agendaBadge = 0, onInstall } = {}) {
     render(
         <AuthContext.Provider value={{ user, signOut }}>
             <ProfileContext.Provider value={{ profile: { name: 'Barbearia do Zé', slug: 'ze' } }}>
                 <MemoryRouter initialEntries={['/dashboard']}>
                     <Routes>
-                        <Route path='/dashboard' element={<Sidebar isMobile={false} isOpen={false} onClose={onClose} agendaBadge={agendaBadge} />} />
+                        <Route path='/dashboard' element={<Sidebar isMobile={false} isOpen={false} onClose={onClose} agendaBadge={agendaBadge} onInstall={onInstall} />} />
                         <Route path='/login' element={<p>Tela de login</p>} />
                     </Routes>
                 </MemoryRouter>
@@ -39,6 +39,16 @@ describe('Sidebar', () => {
     it('esconde o link do painel admin para donos de barbearia', () => {
         renderSidebar({ id: 'u2', app_metadata: {}, user_metadata: { role: 'admin' } })
         expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
+    })
+
+    it('oferece instalar o app só quando dá para instalar', () => {
+        const onInstall = vi.fn()
+        renderSidebar({ id: 'u1', app_metadata: {} }, { onInstall })
+        fireEvent.click(screen.getByRole('button', { name: 'Instalar o app' }))
+        expect(onInstall).toHaveBeenCalledTimes(1)
+        cleanup()
+        renderSidebar({ id: 'u1', app_metadata: {} })
+        expect(screen.queryByRole('button', { name: 'Instalar o app' })).toBeNull()
     })
 
     it('sai da conta pelo menu lateral e vai para o login', async () => {

@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { notificationPermission, pushSupport, syncPushSubscription } from '../../utils/push.js'
+import { isStandalone } from '../../utils/device.js'
+import { pushErrorText } from '../../utils/pushErrors.js'
+import { useToast } from '../ui/feedbackContext.js'
+import { enablePush, notificationPermission, pushSupport, syncPushSubscription } from '../../utils/push.js'
 import '../billing/billing.css'
 
-const DISMISSED_KEY = 'naval:push-prompt-dismissed'
-const SETTINGS_PATH = '/dashboard/settings?tab=notifications'
+// On Android the installed app shares the browser's storage: a "Agora não" in
+// the browser must not hide the suggestion in the app.
+function dismissedKey() {
+    return `naval:push-prompt-dismissed${isStandalone() ? ':app' : ''}`
+}
 
 function wasDismissed() {
     try {
-        return window.localStorage.getItem(DISMISSED_KEY) === '1'
+        return window.localStorage.getItem(dismissedKey()) === '1'
     } catch {
         return false
     }
@@ -16,21 +21,24 @@ function wasDismissed() {
 
 function rememberDismissed() {
     try {
-        window.localStorage.setItem(DISMISSED_KEY, '1')
+        window.localStorage.setItem(dismissedKey(), '1')
     } catch {
         // Private mode: the prompt simply comes back next time.
     }
 }
 
-// Suggests turning on phone notifications until the owner does it on this
-// device or says "Agora não". Hidden on the notifications settings itself.
+// Turns on phone notifications with one tap, until the owner does it on this
+// device or says "Agora não". On an iPhone outside the installed app there is
+// nothing to turn on: AppPrompts offers the install first.
 export default function PushPrompt() {
-    const location = useLocation()
+    const notify = useToast()
     const [support] = useState(() => pushSupport())
     const [permission] = useState(() => notificationPermission())
     const [dismissed, setDismissed] = useState(() => wasDismissed())
     // null while unknown; only asked when this browser can subscribe here.
     const [subscribed, setSubscribed] = useState(null)
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState('')
     const canAsk = support === 'ready' && permission !== 'denied' && !dismissed
 
     useEffect(() => {
@@ -43,20 +51,32 @@ export default function PushPrompt() {
         return () => { active = false }
     }, [canAsk])
 
-    const onSettings = location.pathname === '/dashboard/settings' && location.search.includes('tab=notifications')
-    const visible = !dismissed && !onSettings && (support === 'ios-install' || (canAsk && subscribed === false))
-    if (!visible) return null
+    if (!canAsk || subscribed !== false) return null
 
     function dismiss() {
         rememberDismissed()
         setDismissed(true)
     }
 
+    async function enable() {
+        setBusy(true)
+        setError('')
+        try {
+            await enablePush()
+            setSubscribed(true)
+            notify('Notificações ativadas. Você recebe um aviso a cada agendamento pelo link.')
+        } catch (requestError) {
+            setError(pushErrorText(requestError, 'Não foi possível ativar as notificações. Tente de novo.'))
+        } finally {
+            setBusy(false)
+        }
+    }
+
     return (
         <div className="billing-banner billing-banner--trial push-prompt" role="status">
-            <span>Receba os agendamentos novos no celular, mesmo com o painel fechado.</span>
+            <span>{error || 'Receba os agendamentos novos no celular, mesmo com o NAVAL fechado.'}</span>
             <span className="push-prompt__actions">
-                <Link to={SETTINGS_PATH}>Ativar notificações</Link>
+                <button type="button" className="push-prompt__action" onClick={enable} disabled={busy}>{busy ? 'Ativando...' : 'Ativar notificações'}</button>
                 <button type="button" className="push-prompt__dismiss" onClick={dismiss}>Agora não</button>
             </span>
         </div>
