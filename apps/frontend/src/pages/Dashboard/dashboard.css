@@ -1,10 +1,4 @@
-/* Shared by routes and several dashboard pages */
-.dashboard-loading { padding: var(--space-8); color: var(--color-muted); }
-.dashboard-eyebrow { margin: 0 0 var(--space-2); color: var(--color-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.12em; text-transform: uppercase; }
-.dashboard-panel { min-width: 0; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-sm); }
-.dashboard-error { display: grid; gap: var(--space-3); justify-items: start; color: var(--color-danger); font-size: var(--font-size-sm); }
-.dashboard-error p { margin: 0; }
-.dashboard-retry { min-height: var(--tap-target); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); font: inherit; font-weight: var(--font-weight-semibold); cursor: pointer; }
+/* Shared by several dashboard pages (what the routes use is in global.css) */
 
 /* Home */
 .dashboard-home { display: grid; gap: var(--space-6); color: var(--color-foreground); }
@@ -67,7 +61,6 @@
   .dashboard-metrics { gap: var(--space-2); }
   .dashboard-metric { padding: var(--space-3); }
   .dashboard-metric__value { font-size: var(--font-size-2xl); }
-  .dashboard-panel { padding: var(--space-4); }
   .onboarding { padding: var(--space-4); }
   .onboarding__steps { grid-template-columns: minmax(0, 1fr); }
   .dashboard-appointment { grid-template-columns: 3.25rem minmax(0, 1fr); padding-block: var(--space-2); }

@@ -104,3 +104,13 @@ canvas {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Loading and error screens of the routes, shown before any page stylesheet is loaded. */
+.dashboard-loading { padding: var(--space-8); color: var(--color-muted); }
+.dashboard-panel { min-width: 0; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+.dashboard-error { display: grid; gap: var(--space-3); justify-items: start; color: var(--color-danger); font-size: var(--font-size-sm); }
+.dashboard-error p { margin: 0; }
+.dashboard-retry { min-height: var(--tap-target); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-foreground); font: inherit; font-weight: var(--font-weight-semibold); cursor: pointer; }
+@media (max-width: 40rem) {
+  .dashboard-panel { padding: var(--space-4); }
+}
