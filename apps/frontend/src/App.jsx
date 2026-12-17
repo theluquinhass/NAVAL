@@ -30,6 +30,7 @@ const WorkingHours = lazy(() => import('./pages/Dashboard/WorkingHours'))
 const Agenda = lazy(() => import('./pages/Dashboard/Agenda'))
 const Customers = lazy(() => import('./pages/Dashboard/Customers'))
 const Finance = lazy(() => import('./pages/Dashboard/Finance'))
+const Personalization = lazy(() => import('./pages/Dashboard/Personalization'))
 const Products = lazy(() => import('./pages/Dashboard/Products'))
 const ProductsMovements = lazy(() => import('./pages/Dashboard/Products/Movements'))
 const ProductsFinance = lazy(() => import('./pages/Dashboard/Products/Finance'))
@@ -72,6 +73,7 @@ function App() {
                 <Route path='agenda' element={<Agenda />} />
                 <Route path='customers' element={<Customers />} />
                 <Route path='finance' element={<Finance />} />
+                <Route path='personalization' element={<Personalization />} />
                 <Route path='products' element={<ProductsRoute><Products /></ProductsRoute>} />
                 <Route path='products/movements' element={<ProductsRoute><ProductsMovements /></ProductsRoute>} />
                 <Route path='products/finance' element={<ProductsRoute><ProductsFinance /></ProductsRoute>} />

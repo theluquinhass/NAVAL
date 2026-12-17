@@ -1,4 +1,5 @@
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const MAX_SLUG_LENGTH = 80
 
 export function normalizeSlug(value) {
     return String(value ?? '')
@@ -8,6 +9,11 @@ export function normalizeSlug(value) {
         .trim()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
+}
+
+/** Whether the value has the format of a barbershop address. */
+export function isSlug(value) {
+    return typeof value === 'string' && value.length <= MAX_SLUG_LENGTH && SLUG_PATTERN.test(value)
 }
 
 export function validateProfilePayload(body) {
@@ -32,7 +38,7 @@ export function validateProfilePayload(body) {
     }
 
     const slug = normalizeSlug(body.slug)
-    if (slug.length === 0 || slug.length > 80 || !SLUG_PATTERN.test(slug)) {
+    if (!isSlug(slug)) {
         return { error: 'O endereço do perfil deve conter apenas letras, números e hífens.' }
     }
 

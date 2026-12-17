@@ -41,6 +41,12 @@ test('página de prévia do agendamento traz o nome da barbearia nas meta tags',
     assert.match(html, /<meta name="twitter:card" content="summary_large_image">/)
 })
 
+test('prévia usa a foto da barbearia quando ela existe', () => {
+    const html = bookingSharePage({ name: 'Zé', slug: 'ze', coverPath: '/booking/ze/images/cover?v=7', appOrigin: 'https://appnaval.com' })
+    assert.match(html, /<meta property="og:image" content="https:\/\/appnaval.com\/api\/booking\/ze\/images\/cover\?v=7">/)
+    assert.doesNotMatch(html, /og-image\.png/)
+})
+
 test('escapa o nome e o slug (sem HTML injetado)', () => {
     const html = bookingSharePage({ name: '<script>alert(1)</script> & "Zé"', slug: 'a"b<c', appOrigin: 'https://appnaval.com' })
     assert.doesNotMatch(html, /<script>/)

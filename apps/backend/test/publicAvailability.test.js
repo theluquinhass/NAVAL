@@ -44,6 +44,7 @@ const fakeClient = {
     async rpc(name, args) {
         calls.push({ name, args })
         if (name === 'get_public_barbershop') return { data: [barbershop], error: null }
+        if (name === 'get_public_booking_page') return { data: [], error: null }
         if (name === 'get_public_busy_times') return { data: busyTimes, error: busyError }
         throw new Error(`Unexpected RPC: ${name}`)
     }

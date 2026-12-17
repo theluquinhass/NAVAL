@@ -522,7 +522,17 @@ markers as (
         (select count(*) from functions_
           where proname = 'account_export'
             and def ilike '%schedule_blocks%') = 1
-            as m202612150001
+            as m202612150001,
+
+        -- 202612170001_booking_page.sql
+        to_regclass('public.booking_page_settings') is not null
+        and to_regclass('public.booking_page_images') is not null
+        and to_regprocedure('public.get_public_booking_page(text)') is not null
+        and to_regprocedure('public.get_public_booking_image(text, text)') is not null
+        and (select count(*) from functions_
+              where proname = 'account_export'
+                and def ilike '%booking_page_images%') = 1
+            as m202612170001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -571,7 +581,8 @@ expected(version, file_name, applied) as (
         ('202612130002', '202612130002_push_service_role_grant.sql', (select m202612130002 from markers)),
         ('202612140001', '202612140001_schedule_blocks.sql', (select m202612140001 from markers)),
         ('202612140002', '202612140002_blocks_started_and_movement_dates.sql', (select m202612140002 from markers)),
-        ('202612150001', '202612150001_export_schedule_blocks.sql', (select m202612150001 from markers))
+        ('202612150001', '202612150001_export_schedule_blocks.sql', (select m202612150001 from markers)),
+        ('202612170001', '202612170001_booking_page.sql', (select m202612170001 from markers))
     ) as v(version, file_name, applied)
 )
 select

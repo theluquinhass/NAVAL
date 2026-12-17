@@ -1867,6 +1867,100 @@ begin
     raise notice 'OK exportação traz os bloqueios só da própria barbearia';
 end $$;
 
+-- Booking page personalization (202612170001).
+do $$
+declare v_count bigint; v_page record; v_export jsonb;
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    insert into public.booking_page_settings (profile_id, accent, welcome_message)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'blue', 'Bem-vindo!');
+    insert into public.booking_page_images (profile_id, kind, image)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'cover', '\xffd8ffe00001'::bytea);
+
+    v_export := public.account_export();
+    if v_export -> 'booking_page' ->> 'accent' is distinct from 'blue'
+       or v_export -> 'booking_page_images' -> 0 ->> 'jpeg_base64' is distinct from encode('\xffd8ffe00001'::bytea, 'base64') then
+        raise exception 'FALHOU exportação da personalização: %', v_export -> 'booking_page_images';
+    end if;
+
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    select (select count(*) from public.booking_page_settings) + (select count(*) from public.booking_page_images) into v_count;
+    if v_count <> 0 then raise exception 'FALHOU B vê a personalização de A: %', v_count; end if;
+    update public.booking_page_settings set accent = 'red';
+    get diagnostics v_count = row_count;
+    if v_count <> 0 then raise exception 'FALHOU B mudou a página de A'; end if;
+    delete from public.booking_page_images;
+    get diagnostics v_count = row_count;
+    if v_count <> 0 then raise exception 'FALHOU B apagou a foto de A'; end if;
+    raise notice 'OK personalização isolada por dono';
+end $$;
+
+select rls_test.expect_blocked('B envia foto para a página de A',
+    $$insert into public.booking_page_images (profile_id, kind, image)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'logo', '\xffd8ffe0'::bytea)$$,
+    '22222222-2222-4222-8222-222222222222');
+select rls_test.expect_blocked('foto que não é JPEG',
+    $$insert into public.booking_page_images (profile_id, kind, image)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'logo', '\x89504e47'::bytea)$$,
+    '11111111-1111-4111-8111-111111111111', '23514');
+select rls_test.expect_blocked('foto acima de 300 KB',
+    $$insert into public.booking_page_images (profile_id, kind, image)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'logo', '\xffd8ff'::bytea || decode(repeat('00', 307200), 'hex'))$$,
+    '11111111-1111-4111-8111-111111111111', '23514');
+
+set local role anon;
+select rls_test.actor(null);
+select rls_test.expect_blocked('visitante lê a tabela de fotos', $$select 1 from public.booking_page_images$$, null);
+select rls_test.expect_blocked('visitante lê a tabela da página', $$select 1 from public.booking_page_settings$$, null);
+set local role postgres;
+
+do $$
+declare v_slug text; v_page record; v_status text; v_end date;
+begin
+    select slug into v_slug from public.barbershops where id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    select status, current_period_end into v_status, v_end from public.billing_subscriptions
+     where barbershop_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+
+    set local role anon;
+    select * into v_page from public.get_public_booking_page(v_slug);
+    if v_page.accent is distinct from 'blue' or v_page.cover_version is null or v_page.logo_version is not null then
+        raise exception 'FALHOU página pública personalizada: %', v_page;
+    end if;
+    if public.get_public_booking_image(v_slug, 'cover') is null or public.get_public_booking_image(v_slug, 'logo') is not null then
+        raise exception 'FALHOU foto pública';
+    end if;
+
+    set local role postgres;
+    update public.billing_subscriptions set status = 'pending', current_period_end = null
+     where barbershop_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    set local role anon;
+    if public.get_public_booking_image(v_slug, 'cover') is not null
+       or exists (select 1 from public.get_public_booking_page(v_slug)) then
+        raise exception 'FALHOU barbearia sem assinatura mostra a foto';
+    end if;
+    set local role postgres;
+    update public.billing_subscriptions set status = v_status, current_period_end = v_end
+     where barbershop_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    raise notice 'OK personalização pública só com assinatura';
+end $$;
+
+-- The admin panel lists and removes photos, but cannot read their content.
+set local role service_role;
+do $$
+declare v_count bigint;
+begin
+    begin
+        perform image from public.booking_page_images;
+        raise exception 'FALHOU service_role lê o conteúdo das fotos';
+    exception when insufficient_privilege then null;
+    end;
+    delete from public.booking_page_images where profile_id = 'aaaaaaaa-0000-4000-8000-000000000001' and kind = 'cover';
+    get diagnostics v_count = row_count;
+    if v_count <> 1 then raise exception 'FALHOU admin não removeu a foto'; end if;
+    raise notice 'OK admin remove a foto sem ler o conteúdo';
+end $$;
+set local role authenticated;
+
 select rls_test.expect_blocked('dono marca cliente dentro do bloqueio',
     $$insert into public.appointments (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
       values ('aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001', 'Encaixe', '+55 85 97777-0003',
@@ -1946,6 +2040,8 @@ begin
     values ('aaaaaaaa-0000-4000-8000-000000000001',
             ((current_date + 61) + time '08:00') at time zone 'America/Fortaleza',
             ((current_date + 61) + time '18:00') at time zone 'America/Fortaleza');
+    insert into public.booking_page_images (profile_id, kind, image)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'logo', '\xffd8ffe0'::bytea);
 end $$;
 
 do $$
@@ -1963,7 +2059,7 @@ begin
         'services', 'barbershop_working_hours', 'appointments', 'customers', 'customer_reminders',
         'customer_opt_out_events', 'payments', 'payment_refunds', 'expenses', 'expense_categories',
         'products', 'inventory_movements', 'sales', 'sale_items', 'push_subscriptions',
-        'schedule_blocks'
+        'schedule_blocks', 'booking_page_settings', 'booking_page_images'
     ]
     loop
         execute format('select count(*) from public.%I where profile_id = $1', v_table) into v_count using v_shop;

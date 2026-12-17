@@ -7,6 +7,8 @@ Disallow: /admin
 Disallow: /assinatura
 Disallow: /setup
 Disallow: /redefinir-senha
+# Fotos da prévia do link (WhatsApp, Facebook, Telegram...) ficam nesta pasta.
+Allow: /api/booking/
 Disallow: /api/
 
 Sitemap: https://appnaval.com/sitemap.xml

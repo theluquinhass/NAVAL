@@ -9,6 +9,7 @@ const DASHBOARD_TITLES = {
     '/dashboard/services': 'Serviços',
     '/dashboard/working-hours': 'Horários',
     '/dashboard/finance': 'Financeiro',
+    '/dashboard/personalization': 'Personalização',
     '/dashboard/products': 'Estoque',
     '/dashboard/products/movements': 'Movimentações',
     '/dashboard/products/finance': 'Vendas e compras',

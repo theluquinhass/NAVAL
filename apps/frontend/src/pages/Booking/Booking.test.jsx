@@ -49,6 +49,37 @@ describe('Booking page', () => {
         expect(screen.queryByRole('button', { name: /Confirmar/ })).toBeNull()
     })
 
+    it('mostra cor, mensagem e fotos da barbearia; foto que falha some sem quebrar a página', async () => {
+        getPublicAvailability.mockResolvedValue({
+            barbershop: { name: 'Barbearia do Tiago' },
+            services: [SERVICE],
+            slots: [],
+            page: { accent: 'blue', welcomeMessage: 'Café por nossa conta!', coverPath: '/booking/tiago/images/cover?v=1', logoPath: '/booking/tiago/images/logo?v=1' }
+        })
+        const { container } = renderBooking()
+
+        expect(await screen.findByText('Café por nossa conta!')).toBeTruthy()
+        expect(screen.getByRole('main').dataset.accent).toBe('blue')
+        const cover = container.querySelector('.booking__cover')
+        expect(cover.getAttribute('src')).toBe('/api/booking/tiago/images/cover?v=1')
+        expect(container.querySelector('.booking__mark')).toBeNull()
+
+        fireEvent.error(cover)
+        fireEvent.error(container.querySelector('.booking__logo'))
+        expect(container.querySelector('img')).toBeNull()
+        expect(container.querySelector('.booking__mark')).toBeTruthy()
+    })
+
+    it('sem personalização mantém a página padrão do NAVAL', async () => {
+        getPublicAvailability.mockResolvedValue({ barbershop: { name: 'Barbearia do Tiago' }, services: [SERVICE], slots: [], page: null })
+        const { container } = renderBooking()
+
+        expect(await screen.findByRole('heading', { level: 1, name: 'Barbearia do Tiago' })).toBeTruthy()
+        expect(screen.getByText(/Leva menos de um minuto/)).toBeTruthy()
+        expect(screen.getByRole('main').hasAttribute('data-accent')).toBe(false)
+        expect(container.querySelector('img')).toBeNull()
+    })
+
     it('loads the service catalog on first render without a serviceId', async () => {
         getPublicAvailability.mockResolvedValue({
             barbershop: { name: 'Barbearia do Tiago' },

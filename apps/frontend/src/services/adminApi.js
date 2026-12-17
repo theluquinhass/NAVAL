@@ -18,3 +18,8 @@ export async function grantFreeDays(barbershopId, days) {
     const { data } = await api.post(`/admin/billing/${barbershopId}/free-days`, { days })
     return data
 }
+
+export async function removeBookingImage(barbershopId, kind) {
+    const { data } = await api.delete(`/admin/barbershops/${barbershopId}/images/${kind}`)
+    return data
+}

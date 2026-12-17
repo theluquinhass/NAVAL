@@ -7,7 +7,8 @@ vi.mock('../../../services/adminApi.js', () => ({
     listBarbershops: vi.fn(),
     getBarbershop: vi.fn(),
     updateBillingStatus: vi.fn(),
-    grantFreeDays: vi.fn()
+    grantFreeDays: vi.fn(),
+    removeBookingImage: vi.fn()
 }))
 
 const adminApi = await import('../../../services/adminApi.js')
@@ -155,6 +156,22 @@ describe('Detalhe da barbearia (admin)', () => {
         expect(await screen.findByRole('status')).toBeTruthy()
         expect(screen.queryByRole('alert')).toBeNull()
         expect(adminApi.getBarbershop).toHaveBeenLastCalledWith(SHOP_B.id)
+    })
+
+    it('remove uma foto imprópria só depois de confirmar', async () => {
+        const photo = (kind) => ({ kind, updated_at: '2026-12-17T12:00:00.000Z' })
+        adminApi.getBarbershop.mockResolvedValue({ barbershop: { ...SHOP_A, booking_page_images: [photo('cover'), photo('logo')] }, events: [] })
+        adminApi.removeBookingImage.mockResolvedValue({ barbershop: { ...SHOP_A, booking_page_images: [photo('logo')] }, events: [] })
+        renderDetail()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Remover foto de capa' }))
+        expect(adminApi.removeBookingImage).not.toHaveBeenCalled()
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remover foto' }))
+
+        expect(await screen.findByText('Foto removida.')).toBeTruthy()
+        expect(adminApi.removeBookingImage).toHaveBeenCalledWith(SHOP_A.id, 'cover')
+        expect(screen.queryByRole('button', { name: 'Remover foto de capa' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Remover logo' })).toBeTruthy()
     })
 
     it('assinante ativo: dias grátis adiam a próxima cobrança (ex.: prêmio por indicação)', async () => {

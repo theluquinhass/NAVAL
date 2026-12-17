@@ -78,3 +78,8 @@
 
 .admin-link { color: var(--color-primary); font-weight: var(--font-weight-medium); text-decoration: none; white-space: nowrap; }
 .admin-link:hover { text-decoration: underline; }
+
+/* Photos of the booking page. */
+.admin-photos { display: flex; flex-wrap: wrap; gap: var(--space-5); margin: 0; padding: 0; list-style: none; }
+.admin-photos li { display: grid; justify-items: start; gap: var(--space-2); }
+.admin-photos img { width: auto; max-width: 100%; height: 9rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); }

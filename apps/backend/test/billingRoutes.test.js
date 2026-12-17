@@ -63,7 +63,8 @@ mock.module('../src/services/adminStore.js', {
         planStatusChange: async () => ({}),
         applyStatusChange: async () => {},
         planFreeDays: async () => ({}),
-        applyFreeDays: async () => {}
+        applyFreeDays: async () => {},
+        removeBookingImage: recorded('removeBookingImage')
     }
 })
 

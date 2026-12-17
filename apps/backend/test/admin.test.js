@@ -62,12 +62,14 @@ function makeAdminClient() {
             const builder = {
                 _filters: {},
                 _patch: null,
+                _deleting: false,
                 select(columns) { dbReads.push({ table, select: columns }); return this },
                 eq(col, val) { this._filters[col] = val; return this },
                 is(col, val) { this._filters[col] = val; return this },
                 order(column) { dbReads.push({ table, order: column }); return this },
                 limit() { return this },
                 update(patch) { this._patch = patch; return this },
+                delete() { this._deleting = true; return this },
                 insert(row) {
                     dbWrites.push({ op: 'insert', table, row })
                     return { error: null }
@@ -79,6 +81,14 @@ function makeAdminClient() {
                     return { data: row ?? null, error: null }
                 },
                 then(resolve) {
+                    if (this._deleting) {
+                        const matches = r => Object.entries(this._filters).every(([k, v]) => r[k] === v)
+                        const rows = adminDbState[table] ?? []
+                        dbWrites.push({ op: 'delete', table, filters: this._filters })
+                        adminDbState = { ...adminDbState, [table]: rows.filter(r => !matches(r)) }
+                        resolve({ data: rows.filter(matches), error: null })
+                        return
+                    }
                     if (this._patch) {
                         dbWrites.push({ op: 'update', table, patch: this._patch, filters: this._filters })
                         const filters = this._filters
@@ -106,7 +116,7 @@ mock.module('../src/config/supabaseAdmin.js', {
 const [
     { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents },
     { default: adminAuthMiddleware },
-    { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus, handleGrantFreeDays },
+    { handleListBarbershops, handleGetBarbershop, handleUpdateBillingStatus, handleGrantFreeDays, handleRemoveBookingImage },
     { grantFreeDays },
     { changeBillingStatus }
 ] = await Promise.all([
@@ -334,6 +344,34 @@ test('changeBillingStatus audit event is unique and linked to the subscription',
     assert.equal(audits[0].asaas_subscription_id, 'sub_1')
     assert.equal(audits[0].event, 'ADMIN_STATUS_CHANGED_TO_EXEMPT')
     assert.equal(audits[0].barbershop_id, SHOP_1)
+})
+
+test('admin remove só a foto pedida, com registro; repetir responde 404', async () => {
+    dbWrites.length = 0
+    adminDbState = {
+        barbershops: barbershopRows,
+        billing_events: [],
+        booking_page_images: [{ profile_id: SHOP_1, kind: 'cover' }, { profile_id: SHOP_1, kind: 'logo' }, { profile_id: SHOP_2, kind: 'cover' }]
+    }
+    const call = async (id, kind) => {
+        const res = { status(code) { this.code = code; return this }, json(body) { this.body = body; return this } }
+        await handleRemoveBookingImage({ params: { id, kind } }, res)
+        return res
+    }
+
+    const removed = await call(SHOP_1, 'cover')
+    assert.equal(removed.code, 200)
+    assert.equal(removed.body.barbershop.id, SHOP_1)
+    assert.deepEqual(adminDbState.booking_page_images, [{ profile_id: SHOP_1, kind: 'logo' }, { profile_id: SHOP_2, kind: 'cover' }])
+    const audit = dbWrites.find(w => w.op === 'insert').row
+    assert.equal(audit.event, 'ADMIN_REMOVED_BOOKING_COVER')
+    assert.equal(audit.barbershop_id, SHOP_1)
+
+    const again = await call(SHOP_1, 'cover')
+    assert.equal(again.code, 404)
+    assert.equal(again.body.code, 'IMAGE_NOT_FOUND')
+    assert.equal((await call(SHOP_1, 'outra')).code, 400)
+    assert.equal((await call('x', 'cover')).code, 400)
 })
 
 test('changeBillingStatus on an unknown barbershop writes nothing and reports not found', async () => {

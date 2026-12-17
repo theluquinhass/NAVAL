@@ -1,0 +1,16 @@
+/*
+ * Colours a barbershop can choose for its booking page (data-accent). They
+ * replace only the accent tokens; without data-accent the NAVAL gold is used.
+ * accents.test.js checks the contrast of every pair in both themes.
+ */
+[data-accent='blue'] { --color-primary: #1D4ED8; --color-primary-hover: #1E40AF; --color-on-primary: #FFFFFF; --color-primary-soft: #E4ECFD; --color-accent: #3B82F6; --color-focus-ring: #1D4ED8; --color-rail-accent: #8AB4F8; }
+[data-accent='green'] { --color-primary: #166534; --color-primary-hover: #14532D; --color-on-primary: #FFFFFF; --color-primary-soft: #E3F3E8; --color-accent: #22A35A; --color-focus-ring: #166534; --color-rail-accent: #6FCF97; }
+[data-accent='red'] { --color-primary: #B42318; --color-primary-hover: #912018; --color-on-primary: #FFFFFF; --color-primary-soft: #FBE9E7; --color-accent: #E5533D; --color-focus-ring: #B42318; --color-rail-accent: #F49A8C; }
+[data-accent='purple'] { --color-primary: #6D28D9; --color-primary-hover: #5B21B6; --color-on-primary: #FFFFFF; --color-primary-soft: #EFE8FD; --color-accent: #8B5CF6; --color-focus-ring: #6D28D9; --color-rail-accent: #BFA3F8; }
+[data-accent='graphite'] { --color-primary: #3A352E; --color-primary-hover: #262219; --color-on-primary: #FFFFFF; --color-primary-soft: #ECE8E1; --color-accent: #8A8174; --color-focus-ring: #3A352E; --color-rail-accent: #D6CFC3; }
+
+:root[data-theme='dark'] [data-accent='blue'] { --color-primary: #8AB4F8; --color-primary-hover: #A9C8FA; --color-on-primary: #0B1730; --color-primary-soft: #1B2740; --color-accent: #8AB4F8; --color-focus-ring: #A9C8FA; }
+:root[data-theme='dark'] [data-accent='green'] { --color-primary: #6FCF97; --color-primary-hover: #8EDDAF; --color-on-primary: #0A2014; --color-primary-soft: #182D20; --color-accent: #6FCF97; --color-focus-ring: #8EDDAF; }
+:root[data-theme='dark'] [data-accent='red'] { --color-primary: #F49A8C; --color-primary-hover: #F7B3A8; --color-on-primary: #2C0D08; --color-primary-soft: #3A201C; --color-accent: #F49A8C; --color-focus-ring: #F7B3A8; }
+:root[data-theme='dark'] [data-accent='purple'] { --color-primary: #BFA3F8; --color-primary-hover: #D0BBFA; --color-on-primary: #1B0F33; --color-primary-soft: #2B2140; --color-accent: #BFA3F8; --color-focus-ring: #D0BBFA; }
+:root[data-theme='dark'] [data-accent='graphite'] { --color-primary: #D6CFC3; --color-primary-hover: #E6E0D6; --color-on-primary: #1B1916; --color-primary-soft: #2E2A25; --color-accent: #D6CFC3; --color-focus-ring: #E6E0D6; }

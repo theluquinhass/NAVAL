@@ -17,7 +17,8 @@ const groups = [
     { title: 'Barbearia', items: [
         { label: 'Serviços', icon: 'scissors', to: '/dashboard/services' },
         { label: 'Horários', icon: 'clock', to: '/dashboard/working-hours' },
-        { label: 'Financeiro', icon: 'wallet', to: '/dashboard/finance' }
+        { label: 'Financeiro', icon: 'wallet', to: '/dashboard/finance' },
+        { label: 'Personalização', icon: 'palette', to: '/dashboard/personalization' }
     ] },
     { title: 'Produtos', requiresProducts: true, items: [
         { label: 'Estoque', icon: 'box', to: '/dashboard/products' },

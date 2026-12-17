@@ -45,8 +45,28 @@
   letter-spacing: 0;
 }
 
-.booking__hero h1 { font-size: clamp(2rem, 1.4rem + 3vw, 3.25rem); line-height: 1.08; }
-.booking__hero p { max-width: 32rem; color: var(--color-muted); }
+.booking__title { font-family: var(--font-family-display); font-size: clamp(2rem, 1.4rem + 3vw, 3.25rem); line-height: 1.08; overflow-wrap: anywhere; }
+.booking__hero .booking__intro { max-width: 32rem; color: var(--color-muted); overflow-wrap: anywhere; }
+
+/* Photos chosen by the barbershop (painel > Personalização). */
+.booking__cover {
+  width: 100%;
+  max-width: 44rem;
+  height: auto;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-xl);
+  aspect-ratio: 1200 / 630;
+  object-fit: cover;
+  box-shadow: var(--shadow-md);
+}
+
+.booking__logo {
+  width: 3.25rem;
+  height: 3.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  object-fit: cover;
+}
 
 /* Layout */
 .booking__layout {

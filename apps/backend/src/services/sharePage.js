@@ -14,7 +14,7 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;')
 }
 
-function page({ title, ogTitle, description, url, appOrigin }) {
+function page({ title, ogTitle, description, url, appOrigin, imageUrl = `${appOrigin}/og-image.png` }) {
     const t = escapeHtml(title)
     const og = escapeHtml(ogTitle)
     const d = escapeHtml(description)
@@ -32,7 +32,7 @@ function page({ title, ogTitle, description, url, appOrigin }) {
 <meta property="og:title" content="${og}">
 <meta property="og:description" content="${d}">
 <meta property="og:url" content="${u}">
-<meta property="og:image" content="${escapeHtml(appOrigin)}/og-image.png">
+<meta property="og:image" content="${escapeHtml(imageUrl)}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -42,14 +42,19 @@ function page({ title, ogTitle, description, url, appOrigin }) {
 `
 }
 
-/** Preview of a barbershop's booking link (/book/:slug). */
-export function bookingSharePage({ name, slug, appOrigin }) {
+/**
+ * Preview of a barbershop's booking link (/book/:slug). The owner's cover photo
+ * has the same 1200x630 size as the NAVAL image (checked on upload).
+ */
+export function bookingSharePage({ name, slug, coverPath, appOrigin }) {
     return page({
         title: `Agende na ${name} · NAVAL`,
         ogTitle: `Agende na ${name}`,
         description: `Escolha o serviço e o horário e agende online na ${name}, 24 horas por dia.`,
         url: `${appOrigin}/book/${encodeURIComponent(slug)}`,
-        appOrigin
+        appOrigin,
+        // The API is under /api on the public site (nginx).
+        ...(coverPath ? { imageUrl: `${appOrigin}/api${coverPath}` } : {})
     })
 }
 

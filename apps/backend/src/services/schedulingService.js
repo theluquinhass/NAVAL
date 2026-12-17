@@ -4,6 +4,7 @@ import { addDaysToDateKey, fortalezaDateKey, isWithinWorkingHours, weekdayIndexF
 import { DEFAULT_PAGINATION } from '../validation/shared.js'
 import { unpaidAppointments } from './paymentBalance.js'
 import { notifyNewPublicBooking } from './bookingNotifier.js'
+import { getPublicBookingPage } from './bookingPageService.js'
 
 const HOURS_TABLE = 'barbershop_working_hours'
 const APPOINTMENTS_TABLE = 'appointments'
@@ -91,10 +92,10 @@ async function getPublicBarbershop(slug) {
     return data[0]
 }
 
-/** Name and slug of a barbershop's public page (for link previews). */
+/** Name, slug and cover photo of a barbershop's public page (for link previews). */
 export async function getPublicBarbershopSummary(slug) {
-    const barbershop = await getPublicBarbershop(slug)
-    return { name: barbershop.name, slug: barbershop.slug ?? slug }
+    const [barbershop, page] = await Promise.all([getPublicBarbershop(slug), getPublicBookingPage(slug)])
+    return { name: barbershop.name, slug: barbershop.slug ?? slug, coverPath: page?.coverPath ?? null }
 }
 
 export async function getPublicBookingData(slug, date, serviceId) {
@@ -102,18 +103,19 @@ export async function getPublicBookingData(slug, date, serviceId) {
     const barbershop = await getPublicBarbershop(slug)
     // A blocked barbershop (no active subscription) shows a message and nothing else.
     if (barbershop.booking_enabled === false) return { barbershop, bookingEnabled: false, services: [], slots: [] }
-    const [{ data: services, error: servicesError }, { data: hours, error: hoursError }] = await Promise.all([
+    const [{ data: services, error: servicesError }, { data: hours, error: hoursError }, page] = await Promise.all([
         supabase.from('services').select('id, name, description, price, duration').eq('profile_id', barbershop.id).order('name'),
         supabase.from(HOURS_TABLE)
             .select('day_of_week, opens_at, closes_at')
             .eq('profile_id', barbershop.id)
-            .order('period_index')
+            .order('period_index'),
+        getPublicBookingPage(slug)
     ])
     if (servicesError || hoursError) throw new Error('PUBLIC_BOOKING_DATA_FAILED', { cause: servicesError || hoursError })
 
     const service = services.find((item) => item.id === serviceId)
     const periodsForDay = hours.filter((item) => item.day_of_week === dateDayOfWeek(date))
-    if (!service || periodsForDay.length === 0) return { barbershop, bookingEnabled: true, services, slots: [] }
+    if (!service || periodsForDay.length === 0) return { barbershop, bookingEnabled: true, page, services, slots: [] }
 
     const { data: busyTimes, error: busyError } = await supabase.rpc('get_public_busy_times', {
         p_slug: slug,
@@ -134,7 +136,7 @@ export async function getPublicBookingData(slug, date, serviceId) {
             slots.add(new Date(start).toISOString())
         }
     }
-    return { barbershop, bookingEnabled: true, services, slots: [...slots].sort() }
+    return { barbershop, bookingEnabled: true, page, services, slots: [...slots].sort() }
 }
 
 const MAX_PUBLIC_BOOKING_DAYS = 90

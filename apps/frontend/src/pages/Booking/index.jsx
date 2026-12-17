@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import DatePicker from '../../components/DatePicker.jsx'
+import BookingHero from './BookingHero.jsx'
 import Icon from '../../components/ui/Icon.jsx'
 import { createAppointment, getPublicAvailability } from '../../services/schedulingApi.js'
 import { addMinutes, appointmentEvent, buildIcs, googleCalendarUrl, icsDataUrl } from '../../utils/calendarEvent.js'
 import { addDays, fortalezaToday, formatMoney, getErrorMessage, TIME_ZONE } from '../../utils/dashboard.js'
 import './booking.css'
+import './accents.css'
 import { AREA_CODE_REQUIRED_MESSAGE, hasBrAreaCode } from '../../utils/phone.js'
 import { BOOKING_NOTICE_PATH } from '../../legal/documents.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
@@ -263,12 +265,8 @@ export default function Booking() {
     const formError = submitError || loadError
 
     return (
-        <main className="booking">
-            <header className="booking__hero">
-                <span className="booking__brand"><span className="booking__mark" aria-hidden="true">N</span>Agendamento online</span>
-                <h1>{barbershopName || 'Agende seu horário'}</h1>
-                {data?.bookingEnabled !== false && <p>Escolha o serviço, o dia e o horário. Leva menos de um minuto e não precisa ligar.</p>}
-            </header>
+        <main className="booking" data-accent={data?.page?.accent || undefined}>
+            <BookingHero name={barbershopName} page={data?.page} showIntro={data?.bookingEnabled !== false} />
 
             {data?.bookingEnabled === false ? (
                 <section className="booking-card booking-failure" aria-labelledby="booking-disabled-title">

@@ -14,7 +14,7 @@ export async function getBookingShareController(req, res) {
     const appOrigin = getAppOrigin()
     try {
         const barbershop = await getPublicBarbershopSummary(req.params.slug)
-        return sendHtml(res, 200, bookingSharePage({ name: barbershop.name, slug: barbershop.slug, appOrigin }))
+        return sendHtml(res, 200, bookingSharePage({ ...barbershop, appOrigin }))
     } catch (error) {
         if (error.message === 'BARBERSHOP_NOT_FOUND') return sendHtml(res, 404, genericSharePage(appOrigin))
         // A preview must never fail: fall back to the generic NAVAL card.

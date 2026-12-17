@@ -1,8 +1,9 @@
 import { isUuid } from '../validation/shared.js'
-import { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents } from '../services/adminStore.js'
+import { listBarbershops, getBarbershopDetail, listBillingEvents, listAdminEvents, removeBookingImage } from '../services/adminStore.js'
 import { changeBillingStatus } from '../services/adminStatusChange.js'
 import { grantFreeDays } from '../services/adminFreeDays.js'
 import { MAX_FREE_DAYS, MIN_FREE_DAYS } from '../services/billingRules.js'
+import { isBookingImageKind } from '../validation/bookingPageValidation.js'
 import { clearBillingAccessCache } from '../services/billingAccessService.js'
 
 const ALLOWED_ADMIN_STATUSES = new Set(['active', 'past_due', 'canceled', 'exempt'])
@@ -60,6 +61,23 @@ export async function handleGetBarbershop(req, res) {
     } catch (error) {
         console.error('[admin] getBarbershop failed', error.message)
         return res.status(500).json({ error: 'Erro ao buscar barbearia.', code: 'ADMIN_READ_FAILED' })
+    }
+}
+
+export async function handleRemoveBookingImage(req, res) {
+    const { id, kind } = req.params
+    if (!isUuid(id) || !isBookingImageKind(kind)) {
+        return res.status(400).json({ error: 'ID inválido.', code: 'INVALID_ID' })
+    }
+    try {
+        await removeBookingImage(id, kind)
+        return await respondWithDetail(res, id)
+    } catch (error) {
+        if (error.message === 'IMAGE_NOT_FOUND') {
+            return res.status(404).json({ error: 'Esta foto já foi removida.', code: 'IMAGE_NOT_FOUND' })
+        }
+        console.error('[admin] removeBookingImage failed', error.message, error.cause?.message ?? '')
+        return res.status(500).json({ error: 'Erro ao remover a foto.', code: 'ADMIN_WRITE_FAILED' })
     }
 }
 

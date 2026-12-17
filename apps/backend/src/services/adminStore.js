@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { getAdminClient } from '../config/supabaseAdmin.js'
+import { bookingImageCache } from './bookingImageCache.js'
 import { adminFreeDaysPlan, adminStatusPatch } from './billingRules.js'
 
 // Second documented exception in AGENTS.md allowed to use the service_role
 // client. Reads barbershop and billing data cross-tenant for the admin panel.
 // The only writes allowed here are admin overrides of billing_subscriptions
-// (status, free days) and their audit rows in billing_events; all
+// (status, free days), removing an improper photo of a booking page, and their
+// audit rows in billing_events; all
 // Asaas-driven writes stay in billingStore.js.
 const BARBERSHOP_COLS = 'id, name, slug, created_at, user_id'
 const SUBSCRIPTION_COLS = 'status, plan, billing_type, current_period_end, canceled_at, asaas_subscription_id, asaas_customer_id'
@@ -22,7 +24,7 @@ export async function listBarbershops() {
 export async function getBarbershopDetail(barbershopId) {
     const { data, error } = await getAdminClient()
         .from('barbershops')
-        .select(`*, billing_subscriptions(*)`)
+        .select(`*, billing_subscriptions(*), booking_page_images(kind, updated_at)`)
         .eq('id', barbershopId)
         .maybeSingle()
     if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })
@@ -112,6 +114,21 @@ export async function applyFreeDays(barbershopId, current, plan, days) {
     if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
     if ((data?.length ?? 0) === 0) throw new Error('FREE_DAYS_ROW_CHANGED')
     await insertAudit(client, barbershopId, current, `ADMIN_FREE_DAYS_${days}`)
+}
+
+/** Removes a photo of the public booking page (improper content), with audit. */
+export async function removeBookingImage(barbershopId, kind) {
+    const client = getAdminClient()
+    const { data, error } = await client
+        .from('booking_page_images')
+        .delete()
+        .eq('profile_id', barbershopId)
+        .eq('kind', kind)
+        .select('kind')
+    if (error) throw new Error('ADMIN_WRITE_FAILED', { cause: error })
+    if ((data?.length ?? 0) === 0) throw new Error('IMAGE_NOT_FOUND')
+    bookingImageCache.clear()
+    await insertAudit(client, barbershopId, {}, `ADMIN_REMOVED_BOOKING_${kind.toUpperCase()}`)
 }
 
 export async function listBillingEvents(asaasSubscriptionId) {

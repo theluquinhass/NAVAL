@@ -84,7 +84,16 @@ if (process.env.ACCESS_LOG_DIR) {
 const MINUTE = 60_000
 const bookingWriteLimit = createRateLimit({ windowMs: MINUTE, max: 10 })
 const bookingReadLimit = createRateLimit({ windowMs: MINUTE, max: 120 })
-app.use('/booking', (req, res, next) => (req.method === 'GET' ? bookingReadLimit : bookingWriteLimit)(req, res, next))
+// The photos have their own budget: phones on the same carrier share an IP, and
+// loading images must not use up the requests that list the free times.
+const bookingImageLimit = createRateLimit({ windowMs: MINUTE, max: 240 })
+const READ_METHODS = new Set(['GET', 'HEAD'])
+app.use('/booking', (req, res, next) => {
+    if (!READ_METHODS.has(req.method)) return bookingWriteLimit(req, res, next)
+    return (/^\/[^/]+\/images\//i.test(req.path) ? bookingImageLimit : bookingReadLimit)(req, res, next)
+})
+// Each upload writes up to 300 KB to the database.
+app.use('/profile/booking-page/images', createRateLimit({ windowMs: MINUTE, max: 20 }))
 // Asaas delivers from a few IPs and drains its whole queue at once after an
 // outage: a request with the right webhook token is never rate limited (the
 // token check is constant-time); only unauthenticated attempts are.

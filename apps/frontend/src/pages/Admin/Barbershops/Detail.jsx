@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Dialog from '../../../components/ui/Dialog.jsx'
-import { getBarbershop, grantFreeDays, updateBillingStatus } from '../../../services/adminApi.js'
+import { getBarbershop, grantFreeDays, removeBookingImage, updateBillingStatus } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
 import { formatDateOnly, formatTimestampDate, freeDaysBlockedReason, planOf, subscriptionOf } from '../../../utils/billing.js'
 import StatusBadge from '../StatusBadge.jsx'
 import { STATUS_LABEL } from '../adminStatus.js'
 import FreeDaysDialog from './FreeDaysDialog.jsx'
+import BookingPhotos from './BookingPhotos.jsx'
 import '../admin.css'
 
 const ACTIONS = [
@@ -176,6 +177,16 @@ function BarbershopDetail({ id }) {
         }
     }
 
+    async function handleRemovePhoto(kind) {
+        const { barbershop: updated, events: updatedEvents, reloadRequired } = await removeBookingImage(id, kind)
+        if (reloadRequired) {
+            setBarbershop((current) => ({ ...current, booking_page_images: current.booking_page_images.filter((photo) => photo.kind !== kind) }))
+            return
+        }
+        setBarbershop(updated)
+        setEvents(updatedEvents ?? [])
+    }
+
     if (loading) {
         return (
             <div className="admin-page">
@@ -268,6 +279,8 @@ function BarbershopDetail({ id }) {
                     )}
                 </section>
             </div>
+
+            <BookingPhotos slug={barbershop.slug} photos={barbershop.booking_page_images ?? []} onRemove={handleRemovePhoto} />
 
             <section className="admin-panel" aria-labelledby="events-heading">
                 <h2 id="events-heading" className="admin-panel__heading">
