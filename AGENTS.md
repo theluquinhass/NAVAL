@@ -105,6 +105,7 @@ supabase/run_rls_tests.sh                            # ao mexer em migrations, p
 - Dinheiro no cliente: mantenha valores como string no formulário e compare/some com `moneyToCents`; exiba com `formatMoney` (BRL).
 - Chaves de idempotência (vendas; o backend também aceita `idempotencyKey` em pagamentos): gere uma vez com `useState(() => newIdempotencyKey())` para que **retentativas reenviem a mesma chave** (ver `Products/Finance/SaleForm.jsx`).
 - Páginas grandes devem ser divididas em componentes irmãos na pasta da feature.
+- Cada página é um arquivo separado no build (`routes/lazyPages.js`): o CSS dela só existe depois que ela carrega. Classe usada pelas rotas ou por várias páginas fica em `styles/global.css`/`ui.css` ou em `DashboardLayout.css` (painel), nunca no CSS de outra página. O navegador usa só o Supabase Auth (`@supabase/auth-js` em `lib/supabase.js`); não adicione `supabase-js` ao frontend.
 - Acessibilidade: o lint inclui `eslint-plugin-jsx-a11y` (instalado com `overrides` no `package.json`, pois o peer range dele vai só até ESLint 9 — não remova o override). Labels associadas, botões com texto, sem `div` clicável.
 
 ## 6. Convenções de testes

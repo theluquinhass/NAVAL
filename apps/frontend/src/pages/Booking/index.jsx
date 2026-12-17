@@ -7,7 +7,7 @@ import { addMinutes, appointmentEvent, buildIcs, googleCalendarUrl, icsDataUrl }
 import { addDays, fortalezaToday, formatMoney, getErrorMessage, TIME_ZONE } from '../../utils/dashboard.js'
 import './booking.css'
 import { AREA_CODE_REQUIRED_MESSAGE, hasBrAreaCode } from '../../utils/phone.js'
-import { BOOKING_NOTICE_PATH } from '../../legal/documents.js'
+import { BOOKING_NOTICE_PATH } from '../../legal/paths.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 const QUICK_DAYS = 7

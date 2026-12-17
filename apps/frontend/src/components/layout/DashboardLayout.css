@@ -314,3 +314,6 @@
     transition: none;
   }
 }
+
+/* Section name above the title, on every dashboard page. */
+.dashboard-eyebrow { margin: 0 0 var(--space-2); color: var(--color-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.12em; text-transform: uppercase; }

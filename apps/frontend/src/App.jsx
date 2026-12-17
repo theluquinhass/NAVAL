@@ -1,16 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
-import Dashboard from './pages/Dashboard'
-import LandingPage from './pages/LandingPage'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import Setup from './pages/Setup'
-import Booking from './pages/Booking'
-import Subscribe from './pages/Subscribe'
 import NotFound from './pages/NotFound'
-import LegalPage from './pages/Legal'
-import ForgotPassword from './pages/PasswordRecovery/ForgotPassword.jsx'
-import ResetPassword from './pages/PasswordRecovery/ResetPassword.jsx'
 import ProtectedRoute from './routes/ProtectedRoute'
 import GuestRoute from './routes/GuestRoute'
 import ProfileRoute from './routes/ProfileRoute'
@@ -18,9 +8,14 @@ import SetupRoute from './routes/SetupRoute'
 import ProductsRoute from './routes/ProductsRoute'
 import SubscriptionRoute from './routes/SubscriptionRoute.jsx'
 import AdminRoute from './routes/AdminRoute.jsx'
-import DashboardLayout from './components/layout/DashboardLayout.jsx'
 import UpdateBanner from './components/ui/UpdateBanner.jsx'
 import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from './routes/authPaths.js'
+import {
+    Booking, Dashboard, DashboardLayout, ForgotPassword, LandingPage, LegalPage, Login, Register, ResetPassword, Setup, Subscribe,
+    preloadPages
+} from './routes/lazyPages.js'
+
+preloadPages(window.location.pathname)
 
 const AdminBarbershops = lazy(() => import('./pages/Admin/Barbershops'))
 const AdminBarbershopDetail = lazy(() => import('./pages/Admin/Barbershops/Detail.jsx'))
@@ -48,6 +43,7 @@ function AdminPage({ children }) {
 function App() {
     return (
         <>
+        <Suspense fallback={<p className="dashboard-loading" role="status">Carregando...</p>}>
         <Routes>
             <Route path='/' element={<GuestRoute><LandingPage /></GuestRoute>} />
             <Route path='/register' element={<GuestRoute> <Register /> </GuestRoute>} />
@@ -85,6 +81,7 @@ function App() {
             <Route path={RESET_PASSWORD_PATH} element={<ResetPassword />} />
             <Route path='*' element={<NotFound />} />
         </Routes>
+        </Suspense>
         <UpdateBanner />
         </>
     )

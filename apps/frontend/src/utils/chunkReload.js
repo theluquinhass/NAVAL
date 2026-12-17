@@ -9,7 +9,9 @@ const CHUNK_ERROR_PATTERNS = [
     /Failed to fetch dynamically imported module/i,
     /Importing a module script failed/i,
     /error loading dynamically imported module/i,
-    /Loading (CSS )?chunk [\w-]+ failed/i
+    /Loading (CSS )?chunk [\w-]+ failed/i,
+    // Vite: the stylesheet of a page is gone (it is asked for before the script).
+    /Unable to preload CSS/i
 ]
 
 export function isChunkLoadError(error) {
