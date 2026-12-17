@@ -43,6 +43,7 @@ test('dono ajusta a foto de capa e o navegador envia um JPEG 1200x630 de até 30
     await page.route('**/api/booking/*/images/cover**', (route) => route.fulfill({ contentType: 'image/jpeg', body: uploaded.body }))
 
     await page.goto('/dashboard/finance')
+    await expect(page.getByRole('heading', { level: 1, name: 'Financeiro' })).toBeVisible()
     const menu = page.getByRole('button', { name: 'Abrir menu de navegação' })
     if (await menu.isVisible()) await menu.click()
     await page.getByRole('link', { name: 'Personalização' }).click()
