@@ -34,21 +34,24 @@ export async function getPublicBookingPage(slug) {
     }
 }
 
-// The version comes from the visitor: only digits may become part of a cache key.
-const versionKey = (version) => (/^\d{1,16}$/.test(version) ? version : '')
+// The version comes from the visitor, so it is not part of the cache key: one
+// entry per photo, and invented versions cannot push other photos out.
+// A version different from the cached one reads the database again.
+const normalizeVersion = (version) => (/^\d{1,16}$/.test(version) ? version : '')
 
 /** @returns {Promise<Buffer | null>} */
 export async function getPublicBookingImage(slug, kind, version) {
-    const key = `${slug}/${kind}/${versionKey(version)}`
+    const key = `${slug}/${kind}`
+    const wanted = normalizeVersion(version)
     const cached = bookingImageCache.get(key)
-    if (cached) return cached
+    if (cached && cached.version === wanted) return cached.jpeg
 
     const { data, error } = await createPublicClient().rpc('get_public_booking_image', { p_slug: slug, p_kind: kind })
     if (error) throw new Error('BOOKING_IMAGE_READ_FAILED', { cause: error })
     // Checked again on the way out: an owner can write to the table directly
     // with their own token, skipping the check done on upload.
     const jpeg = data ? cleanJpeg(Buffer.from(data, 'base64'), BOOKING_IMAGES[kind]) : null
-    if (jpeg) bookingImageCache.set(key, jpeg)
+    if (jpeg) bookingImageCache.set(key, { jpeg, version: wanted })
     return jpeg
 }
 
