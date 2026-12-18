@@ -43,7 +43,7 @@ mock.module('../src/services/billingAccessService.js', {
 
 const { cleanJpeg } = await import('../src/services/jpeg.js')
 const { validateBookingPage } = await import('../src/validation/bookingPageValidation.js')
-const { getPublicBookingPage } = await import('../src/services/bookingPageService.js')
+const { getPublicBookingImage, getPublicBookingPage } = await import('../src/services/bookingPageService.js')
 const { bookingImageCache, createImageCache } = await import('../src/services/bookingImageCache.js')
 const { clearProfileCache } = await import('../src/services/barbershopService.js')
 const { default: app } = await import('../src/app.js')
@@ -238,6 +238,19 @@ test('foto pública: repete da memória, lê de novo na versão nova e esquece a
     await fetch(`${base()}/profile/booking-page/images/cover`, { method: 'DELETE', headers: auth })
     rpcResult = () => ({ data: null, error: null })
     assert.equal(await get('?v=1'), 404)
+})
+
+test('foto pública: versões inventadas no endereço não expulsam da memória as fotos de outras barbearias', async () => {
+    const reads = {}
+    const photo = jpeg(COVER).toString('base64')
+    rpcResult = (name, args) => {
+        reads[args.p_slug] = (reads[args.p_slug] ?? 0) + 1
+        return { data: photo, error: null }
+    }
+    assert.ok(await getPublicBookingImage('ze', 'cover', '1'))
+    for (let version = 1; version <= 120; version += 1) await getPublicBookingImage('outra', 'cover', String(version))
+    assert.ok(await getPublicBookingImage('ze', 'cover', '1'))
+    assert.equal(reads.ze, 1)
 })
 
 test('memória das fotos tem prazo e tamanho máximos', () => {
