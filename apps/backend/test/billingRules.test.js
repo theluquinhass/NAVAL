@@ -97,6 +97,25 @@ test('webhook normaliza o evento de pagamento do Asaas', () => {
     })
 })
 
+test('webhook e reconciliação aceitam o id de cobrança novo do Asaas (pay_<célula>_...)', () => {
+    // Asaas changelog (nov/2026): payment ids may carry a numeric cell segment
+    // after an underscore; both formats coexist and must stay opaque.
+    for (const paymentId of ['pay_a1B2c3D4e5F6g7H8', 'pay_1_a1B2c3D4e5F6g7', 'pay_0_a1B2c3D4e5F6g7']) {
+        const result = validateWebhookEvent({
+            id: 'evt_1', event: 'PAYMENT_RECEIVED',
+            payment: { id: paymentId, subscription: 'sub_1', dueDate: '2026-12-19', billingType: 'PIX', value: 35 }
+        })
+        assert.equal(result.error, undefined)
+        assert.equal(result.event.paymentId, paymentId)
+
+        const missed = missedPaymentEvent({ current_period_end: '2026-12-01' }, 'sub_1', [
+            { id: paymentId, status: 'RECEIVED', dueDate: '2026-12-19', billingType: 'PIX', value: 35 }
+        ])
+        assert.equal(missed.paymentId, paymentId)
+        assert.equal(missed.id, `reconcile:${paymentId}:PAYMENT_RECEIVED`)
+    }
+})
+
 test('webhook rejeita corpo sem id ou com data inválida', () => {
     assert.ok(validateWebhookEvent({ event: 'PAYMENT_CONFIRMED' }).error)
     assert.ok(validateWebhookEvent({ id: 'evt', event: 'PAYMENT_CONFIRMED', payment: { id: 'p', subscription: 's', dueDate: '29/11/2026' } }).error)
