@@ -30,12 +30,13 @@ mock.module('../src/services/bookingPush.js', {
     namedExports: { notifyNewPublicBookingPush: async (booking) => { pushed.push(booking); return { sent: 1, removed: 0, failed: 0 } } }
 })
 
-const { notifyNewPublicBooking } = await import('../src/services/bookingNotifier.js')
+const { notifyNewPublicBooking, resetBookingNoticeThrottle } = await import('../src/services/bookingNotifier.js')
 after(() => mock.restoreAll())
 
 const BOOKING = { barbershopId: 'shop-1', customerName: 'João', customerPhone: '84996590488', serviceName: 'Corte', startsAt: '2026-12-05T17:00:00.000Z' }
 
 beforeEach(() => {
+    resetBookingNoticeThrottle()
     pushed.length = 0
     sent.length = 0
     target = { email: 'dono@barbearia.com', enabled: true, barbershopName: 'Barbearia do Zé' }
@@ -90,4 +91,23 @@ test('manda o push no celular junto com o e-mail, mesmo quando o e-mail falha ou
     assert.equal(await notifyNewPublicBooking(BOOKING), 'disabled')
     assert.equal(pushed.length, 2)
     assert.equal(pushed[0].barbershopId, 'shop-1')
+})
+
+test('limita os avisos por barbearia: um script não consegue encher a caixa do dono', async () => {
+    const results = []
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+        results.push(await notifyNewPublicBooking({ ...BOOKING, customerName: `Cliente ${attempt}` }))
+    }
+
+    assert.deepEqual(results.slice(0, 10), Array(10).fill('sent'))
+    assert.deepEqual(results.slice(10), ['throttled', 'throttled'])
+    assert.equal(sent.length, 10)
+    assert.equal(pushed.length, 10)
+})
+
+test('a cota de avisos é de cada barbearia, não global', async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) await notifyNewPublicBooking(BOOKING)
+
+    assert.equal(await notifyNewPublicBooking(BOOKING), 'throttled')
+    assert.equal(await notifyNewPublicBooking({ ...BOOKING, barbershopId: 'shop-2' }), 'sent')
 })
