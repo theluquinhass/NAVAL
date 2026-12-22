@@ -323,7 +323,7 @@ describe('Configurações – Assinatura', () => {
     it('nos 7 dias, oferece desistir, devolve o primeiro pagamento e encerra o acesso', async () => {
         billingApi.getBilling.mockResolvedValue(ACTIVE)
         billingApi.getRefundEligibility.mockResolvedValue({ eligible: true, until: '2026-12-10', value: '35.00' })
-        billingApi.requestRefund.mockResolvedValue({ ...CANCELED, hasAccess: false, currentPeriodEnd: '2026-12-04' })
+        billingApi.requestRefund.mockResolvedValue({ billing: { ...CANCELED, hasAccess: false, currentPeriodEnd: '2026-12-04' }, refundStatus: 'done' })
         const { setBilling } = renderPanel()
 
         expect(await screen.findByText(/Até/)).toBeTruthy()
@@ -337,6 +337,31 @@ describe('Configurações – Assinatura', () => {
 
         await waitFor(() => expect(billingApi.requestRefund).toHaveBeenCalledTimes(1))
         await waitFor(() => expect(setBilling).toHaveBeenCalledWith({ status: 'canceled', hasAccess: false, currentPeriodEnd: '2026-12-04' }))
+        expect(screen.queryByRole('button', { name: 'Desistir e receber o reembolso' })).toBeNull()
+    })
+
+    it('estorno em análise no Asaas: não diz que devolveu e avisa que está em análise', async () => {
+        billingApi.getBilling.mockResolvedValue(ACTIVE)
+        billingApi.getRefundEligibility.mockResolvedValue({ eligible: true, until: '2026-12-10', value: '35.00' })
+        billingApi.requestRefund.mockResolvedValue({ billing: { ...CANCELED, hasAccess: true }, refundStatus: 'pending' })
+        const { setBilling } = renderPanel()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Desistir e receber o reembolso' }))
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desistir e receber o reembolso' }))
+
+        const message = await screen.findByText(/em análise/)
+        expect(message.textContent).toMatch(/R\$\s35,00/)
+        expect(message.textContent).not.toContain('devolvemos')
+        await waitFor(() => expect(setBilling).toHaveBeenCalledWith({ status: 'canceled', hasAccess: true, currentPeriodEnd: '2026-12-29' }))
+        expect(screen.queryByRole('button', { name: 'Desistir e receber o reembolso' })).toBeNull()
+    })
+
+    it('com o estorno já pedido e em análise, mostra o aviso no lugar do botão', async () => {
+        billingApi.getBilling.mockResolvedValue(CANCELED)
+        billingApi.getRefundEligibility.mockResolvedValue({ eligible: false, pending: true, value: '35.00' })
+        renderPanel()
+
+        expect(await screen.findByText(/devolução de R\$\s35,00 está em análise/)).toBeTruthy()
         expect(screen.queryByRole('button', { name: 'Desistir e receber o reembolso' })).toBeNull()
     })
 

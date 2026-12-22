@@ -63,6 +63,7 @@ export default function BillingPanel({ activeTab }) {
     const [refund, setRefund] = useState(null)
     const [confirmingRefund, setConfirmingRefund] = useState(false)
     const [refunding, setRefunding] = useState(false)
+    const [pendingRefund, setPendingRefund] = useState(null)
     const notify = useToast()
     const [paymentUrl, setPaymentUrl] = useState(null)
     const [cardCheckout, setCardCheckout] = useState(null)
@@ -104,8 +105,16 @@ export default function BillingPanel({ activeTab }) {
         if (!isActiveTab || !hasPaid) return undefined
         let active = true
         getRefundEligibility()
-            .then((result) => { if (active) setRefund(result?.eligible ? result : null) })
-            .catch(() => { if (active) setRefund(null) })
+            .then((result) => {
+                if (!active) return
+                setRefund(result?.eligible ? result : null)
+                setPendingRefund(result?.pending ? result : null)
+            })
+            .catch(() => {
+                if (!active) return
+                setRefund(null)
+                setPendingRefund(null)
+            })
         return () => { active = false }
     }, [isActiveTab, hasPaid, reloadKey])
 
@@ -205,11 +214,16 @@ export default function BillingPanel({ activeTab }) {
     async function handleRefund() {
         setRefunding(true)
         try {
-            const updated = await requestRefund()
+            const { billing: updated, refundStatus } = await requestRefund()
             setRefund(null)
             setConfirmingRefund(false)
-            notify(`Pronto: o plano foi cancelado e devolvemos ${formatRefundValue(refund.value)}.`)
-            // Access ends today, so the panel moves to the subscription screen.
+            if (refundStatus === 'pending') {
+                // Money not returned yet: access stays until the refund is done.
+                setFeedback({ type: 'success', text: `Plano cancelado. A devolução de ${formatRefundValue(refund.value)} foi pedida e está em análise no serviço de pagamento. O acesso continua até ela ser concluída.` })
+            } else {
+                notify(`Pronto: o plano foi cancelado e devolvemos ${formatRefundValue(refund.value)}.`)
+            }
+            // When done, access ends today and the panel moves to the subscription screen.
             applyBilling(updated)
         } catch (error) {
             setConfirmingRefund(false)
@@ -331,6 +345,15 @@ export default function BillingPanel({ activeTab }) {
                             <button className="ui-button ui-button--secondary" type="button" onClick={() => setConfirmingRefund(true)}>
                                 Desistir e receber o reembolso
                             </button>
+                        </div>
+                    )}
+
+                    {pendingRefund && !refund && (
+                        <div className="billing-refund">
+                            <h3>Reembolso pedido</h3>
+                            <p>
+                                A devolução de {formatRefundValue(pendingRefund.value)} está em análise no serviço de pagamento. O acesso continua até ela ser concluída.
+                            </p>
                         </div>
                     )}
 
