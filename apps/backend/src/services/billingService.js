@@ -4,7 +4,7 @@ import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
 import { sendContractConfirmation } from './contractEmail.js'
 import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceCheckoutIfUnchanged, replaceSubscriptionIfUnchanged, updateSubscription, updateSubscriptionIfStatus } from './billingStore.js'
-import { DEFAULT_PLAN, PLANS, addDays, addMonths, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, isCheckoutOpen, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl, planOf } from './billingRules.js'
+import { DEFAULT_PLAN, PLANS, addDays, addMonths, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, isCheckoutOpen, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl, planOf, refundOutcome } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
@@ -737,11 +737,47 @@ async function findRefundablePayment(asaas, row, ids) {
  */
 export async function getRefundEligibility(token) {
     if (!isBillingConfigured()) return { eligible: false }
+    const asaas = createAsaasClient(getAsaasConfig())
     const supabase = createUserClient(token)
     const row = await requireOwnerRow(supabase)
     const ids = await readAsaasIds(supabase, row.barbershop_id)
-    const refund = await findRefundablePayment(createAsaasClient(getAsaasConfig()), row, ids)
-    return refund ? { eligible: true, until: refund.until, value: refund.value.toFixed(2) } : { eligible: false }
+    const refund = await findRefundablePayment(asaas, row, ids)
+    if (!refund) return { eligible: false }
+    const value = refund.value.toFixed(2)
+    // Already asked: Asaas may still be analysing that refund (the charge
+    // stays RECEIVED until it is DONE), so the owner must not ask again.
+    if (await hasProcessedEvent(refundRequestEventId(refund.paymentId))) {
+        const outcome = refundOutcome(await listRefundsOrNone(asaas, refund.paymentId))
+        if (outcome === 'pending') return { eligible: false, pending: true, value }
+        if (outcome === 'done') return { eligible: false }
+    }
+    return { eligible: true, until: refund.until, value }
+}
+
+// Unreadable refunds keep the button: asking again re-checks them.
+async function listRefundsOrNone(asaas, paymentId) {
+    try {
+        return (await asaas.listRefunds(paymentId))?.data
+    } catch {
+        return []
+    }
+}
+
+// 'done' or 'pending'; a refused or cancelled refund throws REFUND_FAILED.
+async function requestRefund(asaas, paymentId) {
+    let outcome
+    try {
+        const payment = await asaas.refundPayment(paymentId)
+        outcome = payment?.status === 'REFUNDED' ? 'done' : refundOutcome(payment?.refunds)
+        // Accepted without a refund listed: never claim the money went back.
+        if (outcome === 'none') outcome = 'pending'
+    } catch (error) {
+        // e.g. 400 "O estorno dessa cobrança já está em andamento." on a retry.
+        outcome = refundOutcome(await listRefundsOrNone(asaas, paymentId))
+        if (outcome !== 'done' && outcome !== 'pending') throw new Error('REFUND_FAILED', { cause: error })
+    }
+    if (outcome === 'failed') throw new Error('REFUND_FAILED', { cause: { message: 'refund cancelled by Asaas' } })
+    return outcome
 }
 
 /**
@@ -749,6 +785,9 @@ export async function getRefundEligibility(token) {
  * refunds the first payment in full and ends access today. If Asaas refuses
  * the refund (e.g. not enough balance for a Pix refund) the plan stays
  * canceled and the owner can retry: the payment is still refundable.
+ * Only a DONE refund ends access today; one waiting for approval in Asaas
+ * comes back as 'pending'.
+ * @returns {Promise<{ refundStatus: 'done'|'pending', billing: object }>}
  */
 export async function refundFirstPayment(token, userId) {
     const asaas = requireAsaas()
@@ -772,11 +811,10 @@ export async function refundFirstPayment(token, userId) {
     await updateSubscription(row.barbershop_id, { status: 'canceled', canceled_at: new Date().toISOString() })
     clearBillingAccessCache(userId)
 
-    try {
-        await asaas.refundPayment(refund.paymentId)
-    } catch (error) {
-        throw new Error('REFUND_FAILED', { cause: error })
-    }
+    const refundStatus = await requestRefund(asaas, refund.paymentId)
+    // Waiting for approval in Asaas: the money has not gone back, so access
+    // stays until the PAYMENT_REFUNDED webhook takes the paid period back.
+    if (refundStatus === 'pending') return { refundStatus, billing: await getBilling(token) }
 
     // billing_has_access() keeps a canceled plan only while current_period_end > today.
     await updateSubscription(row.barbershop_id, { current_period_end: fortalezaToday() })
@@ -787,7 +825,7 @@ export async function refundFirstPayment(token, userId) {
         subscriptionId: ids.asaas_subscription_id ?? null
     })
     clearBillingAccessCache(userId)
-    return getBilling(token)
+    return { refundStatus, billing: await getBilling(token) }
 }
 
 /**

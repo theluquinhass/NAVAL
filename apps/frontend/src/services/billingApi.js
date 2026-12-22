@@ -17,11 +17,15 @@ export async function cancelSubscription() {
     return (await api.post('/billing/cancel')).data.billing
 }
 
-// Withdrawal within 7 days: { eligible, until, value }.
+// Withdrawal within 7 days: { eligible, until, value }, or { eligible: false,
+// pending: true, value } while a refund already asked is in analysis.
 export async function getRefundEligibility() {
     return (await api.get('/billing/refund')).data.refund
 }
 
+// { billing, refundStatus }: 'done' (money returned) or 'pending' (Asaas is
+// still analysing the refund).
 export async function requestRefund() {
-    return (await api.post('/billing/refund')).data.billing
+    const { billing, refundStatus } = (await api.post('/billing/refund')).data
+    return { billing, refundStatus }
 }
