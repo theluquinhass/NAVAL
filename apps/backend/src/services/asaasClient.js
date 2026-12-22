@@ -55,6 +55,9 @@ export function createAsaasClient({ apiKey, baseUrl }, fetchImpl = fetch) {
         // barbershop has few charges; 100 covers years of monthly payments.
         listCustomerPayments: (customerId) => request('GET', `/payments?customer=${encodeURIComponent(customerId)}&limit=100`),
         // Full refund of a card or Pix charge (no value = the whole amount).
-        refundPayment: (id) => request('POST', `/payments/${encodeURIComponent(id)}/refund`, { description: 'Arrependimento em até 7 dias (CDC, art. 49)' })
+        // Answers with the charge: it stays RECEIVED until the refund (in
+        // refunds[]) is DONE, which may wait for approval in the Asaas panel.
+        refundPayment: (id) => request('POST', `/payments/${encodeURIComponent(id)}/refund`, { description: 'Arrependimento em até 7 dias (CDC, art. 49)' }),
+        listRefunds: (id) => request('GET', `/payments/${encodeURIComponent(id)}/refunds`)
     }
 }

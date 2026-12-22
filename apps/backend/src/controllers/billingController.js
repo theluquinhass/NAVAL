@@ -87,7 +87,12 @@ export async function getRefundController(req, res) {
 
 export async function postRefundController(req, res) {
     try {
-        return res.status(200).json({ billing: await refundFirstPayment(req.accessToken, req.user.id) })
+        const { refundStatus, billing } = await refundFirstPayment(req.accessToken, req.user.id)
+        if (refundStatus === 'pending') {
+            // Usually waits for approval in the Asaas panel (critical action).
+            console.warn('[billing] refund pending in Asaas: approve it in the Asaas panel')
+        }
+        return res.status(200).json({ billing, refundStatus })
     } catch (error) {
         if (error.message === 'REFUND_FAILED') {
             // The plan is already canceled; the owner (or support) retries the refund.

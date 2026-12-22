@@ -270,7 +270,7 @@ test('admin com a própria barbearia bloqueada ainda abre o painel admin (sem 40
 
 test('reembolso: consulta o prazo e devolve o novo status ao desistir', async () => {
     state.results.getRefundEligibility = { eligible: true, until: '2026-12-10', value: '35.00' }
-    state.results.refundFirstPayment = { status: 'canceled', hasAccess: false }
+    state.results.refundFirstPayment = { refundStatus: 'done', billing: { status: 'canceled', hasAccess: false } }
 
     const eligibility = await request('/billing/refund', { headers: AUTH })
     assert.equal(eligibility.status, 200)
@@ -278,8 +278,24 @@ test('reembolso: consulta o prazo e devolve o novo status ao desistir', async ()
 
     const refunded = await request('/billing/refund', { method: 'POST', headers: AUTH })
     assert.equal(refunded.status, 200)
-    assert.equal((await refunded.json()).billing.status, 'canceled')
+    assert.deepEqual(await refunded.json(), { billing: { status: 'canceled', hasAccess: false }, refundStatus: 'done' })
     assert.equal((await request('/billing/refund', { method: 'POST' })).status, 401)
+})
+
+test('reembolso em análise no Asaas responde 200 com refundStatus pending e avisa o suporte no log', async () => {
+    state.results.refundFirstPayment = { refundStatus: 'pending', billing: { status: 'canceled', hasAccess: true } }
+    const warnings = []
+    const originalWarn = console.warn
+    console.warn = (...args) => warnings.push(args.join(' '))
+    try {
+        const response = await request('/billing/refund', { method: 'POST', headers: AUTH })
+        assert.equal(response.status, 200)
+        assert.equal((await response.json()).refundStatus, 'pending')
+        assert.equal(warnings.length, 1)
+        assert.match(warnings[0], /refund pending/)
+    } finally {
+        console.warn = originalWarn
+    }
 })
 
 test('reembolso: fora do prazo responde 409 e falha do Asaas responde 502 com aviso de que o plano já foi cancelado', async () => {

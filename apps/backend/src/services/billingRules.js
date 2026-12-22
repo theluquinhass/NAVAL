@@ -348,3 +348,22 @@ export function firstPaymentRefund(payments, today) {
     const candidate = firstPaymentCandidate(payments)
     return candidate && today <= candidate.until ? candidate : null
 }
+
+// Refund statuses still waiting (https://docs.asaas.com): the money has not
+// gone back yet. Only DONE means it did.
+const REFUND_WAITING_STATUSES = ['PENDING', 'AWAITING_CRITICAL_ACTION_AUTHORIZATION', 'AWAITING_CUSTOMER_EXTERNAL_AUTHORIZATION']
+
+/**
+ * Where the refunds of a charge stand: 'done' once one is DONE, 'failed' when
+ * every one was CANCELLED, 'none' when there is none, else 'pending' (waiting,
+ * or a status NAVAL does not know yet: never taken as money returned).
+ * @param {Array<{ status?: string }>|undefined} refunds
+ * @returns {'done'|'pending'|'failed'|'none'}
+ */
+export function refundOutcome(refunds) {
+    const statuses = (refunds ?? []).map((refund) => refund?.status)
+    if (statuses.length === 0) return 'none'
+    if (statuses.includes('DONE')) return 'done'
+    if (statuses.some((status) => REFUND_WAITING_STATUSES.includes(status))) return 'pending'
+    return statuses.every((status) => status === 'CANCELLED') ? 'failed' : 'pending'
+}
