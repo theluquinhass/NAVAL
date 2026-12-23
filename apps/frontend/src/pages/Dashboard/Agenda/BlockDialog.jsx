@@ -5,6 +5,8 @@ import { createScheduleBlock } from '../../../services/scheduleBlocksApi.js'
 import { addDays, getErrorMessage, toFortalezaIso } from '../../../utils/dashboard.js'
 
 const MAX_REASON_LENGTH = 80
+// The Bloqueios page lists the next 365 days: a block further away would be invisible.
+export const MAX_BLOCK_DAYS_AHEAD = 365
 // "Até 00:00" closes the rest of the day: it ends at midnight of the next day.
 const MIDNIGHT = '00:00'
 
@@ -15,6 +17,7 @@ function endsAtMidnight(form) {
 function validate(form, today) {
     if (!form.date) return 'Escolha o dia.'
     if (form.date < today) return 'O dia não pode ser anterior a hoje.'
+    if (form.date > addDays(today, MAX_BLOCK_DAYS_AHEAD)) return 'Escolha um dia dentro dos próximos 12 meses.'
     if (form.wholeDay) return ''
     if (!form.from || !form.to) return 'Informe o horário de início e de fim.'
     if (form.to <= form.from && !endsAtMidnight(form)) return 'O fim deve ser depois do início.'
@@ -65,7 +68,7 @@ export default function BlockDialog({ initialDate, today, onClose, onCreated }) 
             <form className="dashboard-agenda__form" onSubmit={handleSubmit} noValidate>
                 <label className="dashboard-agenda__field" htmlFor="block-date">
                     Dia
-                    <DatePicker id="block-date" ariaLabel="Dia do bloqueio" min={today} value={form.date} onChange={(value) => update('date', value)} required />
+                    <DatePicker id="block-date" ariaLabel="Dia do bloqueio" min={today} max={addDays(today, MAX_BLOCK_DAYS_AHEAD)} value={form.date} onChange={(value) => update('date', value)} required />
                 </label>
 
                 <label className="agenda-block__whole-day">

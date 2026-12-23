@@ -1,0 +1,6 @@
+/* Schedule blocks page: the list reuses the Agenda block styles (agenda.css). */
+.schedule-blocks__days { display: grid; gap: var(--space-5); }
+.schedule-blocks__day { display: grid; gap: var(--space-2); }
+.schedule-blocks__day-title { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.schedule-blocks__day-title::first-letter { text-transform: uppercase; }
+.schedule-blocks__day .agenda-blocks { margin: 0; }
