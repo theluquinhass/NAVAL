@@ -85,7 +85,7 @@ describe('página de bloqueios de horário', () => {
         await screen.findByText('Almoço')
         await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Bloquear horário' })[0]) })
         const dialog = screen.getByRole('dialog', { name: 'Bloquear horário' })
-        fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Dia inteiro' }))
+        fireEvent.click(within(dialog).getByRole('radio', { name: 'Dia inteiro' }))
         await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Bloquear' })) })
 
         expect(blocksApi.createScheduleBlock).toHaveBeenCalledWith(expect.objectContaining({ startsAt: expect.any(String), endsAt: expect.any(String) }))
