@@ -293,6 +293,25 @@ describe('Agenda – cancelar agendamento', () => {
         expect(screen.queryByRole('dialog')).toBeNull()
     })
 
+    it('não fecha o diálogo enquanto cancela, para não perder o aviso pelo WhatsApp', async () => {
+        scheduling.getAppointments.mockResolvedValue([future])
+        let finishCancel
+        scheduling.updateAppointmentStatus.mockReturnValueOnce(new Promise((resolve) => { finishCancel = resolve }))
+        renderAgenda()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' }))
+        const confirmDialog = await screen.findByRole('dialog', { name: 'Cancelar o agendamento de Bia?' })
+        await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' })) })
+        expect(within(confirmDialog).getByRole('button', { name: 'Cancelando...' })).toBeTruthy()
+
+        fireEvent.keyDown(confirmDialog, { key: 'Escape' })
+        fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Fechar' }))
+        expect(screen.getByRole('dialog', { name: 'Cancelar o agendamento de Bia?' })).toBeTruthy()
+
+        await act(async () => { finishCancel({ ...future, status: 'cancelled' }) })
+        expect(await screen.findByRole('link', { name: 'Enviar no WhatsApp' })).toBeTruthy()
+    })
+
     it('sem celular válido, cancela sem oferecer o WhatsApp', async () => {
         scheduling.getAppointments.mockResolvedValue([{ ...future, customer_phone: '1234' }])
         scheduling.updateAppointmentStatus.mockResolvedValueOnce({ ...future, customer_phone: '1234', status: 'cancelled' })
