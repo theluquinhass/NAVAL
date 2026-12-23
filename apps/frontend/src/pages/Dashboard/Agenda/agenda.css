@@ -142,3 +142,12 @@ a.dashboard-agenda__action { gap: var(--space-1); text-decoration: none; }
 .agenda-suggestions__option:focus-visible { border-color: var(--color-primary); }
 .agenda-suggestions__option span { color: var(--color-muted); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .agenda-cancel__reason { min-height: 5.5rem; resize: vertical; line-height: 1.45; }
+/* Block dialog: what to close (one time, whole day, several days). */
+.agenda-block__modes { min-width: 0; margin: 0; padding: 0; border: 0; }
+.agenda-block__modes legend { margin-bottom: var(--space-2); padding: 0; color: var(--color-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.agenda-block__mode-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.agenda-block__mode { position: relative; display: flex; align-items: center; justify-content: center; min-height: 2.4rem; padding: 0 var(--space-2); border-radius: calc(var(--radius-md) - 3px); color: var(--color-muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); text-align: center; cursor: pointer; }
+.agenda-block__mode:hover { color: var(--color-foreground); }
+.agenda-block__mode input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.agenda-block__mode--active, .agenda-block__mode--active:hover { background: var(--color-rail); color: var(--color-rail-foreground); box-shadow: var(--shadow-sm); }
+.agenda-block__mode:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--color-focus-ring) 35%, transparent); outline-offset: 1px; }

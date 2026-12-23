@@ -78,7 +78,7 @@ test('dono abre Bloqueios pelo menu, bloqueia uma folga e remove', async ({ page
 
     await page.getByRole('button', { name: 'Bloquear horário' }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Bloquear horário' })
-    await dialog.getByRole('checkbox', { name: 'Dia inteiro' }).check()
+    await dialog.getByRole('radio', { name: 'Dia inteiro' }).check()
     await dialog.getByLabel('Motivo (opcional)').fill('Folga')
     await dialog.getByRole('button', { name: 'Bloquear' }).click()
 
@@ -89,4 +89,38 @@ test('dono abre Bloqueios pelo menu, bloqueia uma folga e remove', async ({ page
     await item.getByRole('button', { name: /Remover bloqueio/ }).click()
     await page.getByRole('button', { name: 'Remover bloqueio', exact: true }).click()
     await expect(page.getByText('Nenhum horário bloqueado')).toBeVisible()
+})
+
+test('dono bloqueia as férias com primeiro e último dia pelo calendário', async ({ page }) => {
+    const created = []
+    await signInWithFakeSession(page, PROFILE)
+    await page.route('**/api/notifications/**', (route) => route.fulfill({ json: { bookings: [] } }))
+    await page.route('**/api/schedule-blocks**', (route) => {
+        if (route.request().method() === 'POST') {
+            const body = route.request().postDataJSON()
+            created.push(body)
+            return route.fulfill({ status: 201, json: { block: { id: '66666666-6666-4666-8666-666666666666', starts_at: new Date(body.startsAt).toISOString(), ends_at: new Date(body.endsAt).toISOString(), reason: body.reason } } })
+        }
+        const blocks = created.map((body) => ({ id: '66666666-6666-4666-8666-666666666666', starts_at: new Date(body.startsAt).toISOString(), ends_at: new Date(body.endsAt).toISOString(), reason: body.reason }))
+        return route.fulfill({ json: { blocks } })
+    })
+
+    const today = fortalezaToday()
+    const last = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date(Date.parse(`${today}T12:00:00-03:00`) + 10 * 864e5))
+    const nextDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date(Date.parse(`${last}T12:00:00-03:00`) + 864e5))
+
+    await page.goto('/dashboard/schedule-blocks')
+    await page.getByRole('button', { name: 'Bloquear horário' }).first().click()
+    const dialog = page.getByRole('dialog', { name: 'Bloquear horário' })
+    await dialog.getByRole('radio', { name: 'Vários dias' }).check()
+    await dialog.locator('#block-last-date').click()
+    if (last.slice(0, 7) !== today.slice(0, 7)) await dialog.getByRole('button', { name: 'Próximo mês' }).click()
+    await dialog.getByRole('button', { name: new RegExp(`^${Number(last.slice(8))} de `) }).click()
+    await dialog.getByLabel('Motivo (opcional)').fill('Férias')
+    await dialog.getByRole('button', { name: 'Bloquear' }).click()
+
+    await expect(dialog).toBeHidden()
+    expect(created).toEqual([{ startsAt: `${today}T00:00:00-03:00`, endsAt: `${nextDay}T00:00:00-03:00`, reason: 'Férias' }])
+    const item = page.getByRole('listitem').filter({ hasText: 'Férias' })
+    await expect(item).toContainText(`Dia inteiro até ${last.slice(8)}/${last.slice(5, 7)}`)
 })
