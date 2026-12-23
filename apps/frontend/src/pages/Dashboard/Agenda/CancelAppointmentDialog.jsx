@@ -25,6 +25,11 @@ export default function CancelAppointmentDialog({ appointment, barbershop, onCan
     const backRef = useRef(null)
     const whatsappRef = useRef(null)
 
+    // Escape and "×" must not drop the dialog mid-request: the WhatsApp step would be lost.
+    function closeUnlessSubmitting() {
+        if (!submitting) onClose()
+    }
+
     async function handleSubmit(event) {
         event.preventDefault()
         setSubmitting(true)
@@ -64,7 +69,7 @@ export default function CancelAppointmentDialog({ appointment, barbershop, onCan
             title={`Cancelar o agendamento de ${appointment.customer_name}?`}
             titleId="agenda-cancel-title"
             description='O horário fica livre para outro agendamento. Para remarcar, use "Remarcar" depois de cancelar.'
-            onClose={onClose}
+            onClose={closeUnlessSubmitting}
             initialFocusRef={number ? reasonRef : backRef}
         >
             <form className="dashboard-agenda__form" onSubmit={handleSubmit} noValidate>

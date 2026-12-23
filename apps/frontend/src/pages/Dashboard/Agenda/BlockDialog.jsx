@@ -5,7 +5,7 @@ import { createScheduleBlock } from '../../../services/scheduleBlocksApi.js'
 import { addDays, getErrorMessage, toFortalezaIso } from '../../../utils/dashboard.js'
 
 const MAX_REASON_LENGTH = 80
-// The Bloqueios page lists the next 365 days: a block further away would be invisible.
+// The Bloqueios page lists the next 366 days: a block further away would be invisible.
 export const MAX_BLOCK_DAYS_AHEAD = 365
 // Same limit as the API and the schedule_blocks CHECK (migration 202612140001).
 export const MAX_RANGE_DAYS = 31

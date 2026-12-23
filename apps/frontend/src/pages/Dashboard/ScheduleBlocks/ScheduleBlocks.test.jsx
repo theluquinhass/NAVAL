@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import FeedbackProvider from '../../../components/ui/FeedbackProvider.jsx'
-import { addDays, fortalezaToday } from '../../../utils/dashboard.js'
+import { addDays, fortalezaToday, toFortalezaIso } from '../../../utils/dashboard.js'
+import { MAX_BLOCK_DAYS_AHEAD } from '../Agenda/BlockDialog.jsx'
 
 vi.mock('../../../services/scheduleBlocksApi.js', () => ({
     listScheduleBlocks: vi.fn(),
@@ -53,6 +54,16 @@ describe('página de bloqueios de horário', () => {
         const days = (Date.parse(to) - Date.parse(from)) / 86_400_000
         expect(days).toBeLessThanOrEqual(366)
         expect(Date.parse(from)).toBeLessThanOrEqual(Date.now())
+    })
+
+    it('consulta até o fim do último dia que o formulário aceita', async () => {
+        renderPage()
+        await screen.findAllByRole('listitem')
+        const [, to] = blocksApi.listScheduleBlocks.mock.calls[0]
+        // A block late in the last allowed day must fall inside the listed period.
+        const lastDay = addDays(today, MAX_BLOCK_DAYS_AHEAD)
+        const lateOnLastDay = Date.parse(toFortalezaIso(`${lastDay}T23:30`))
+        expect(Date.parse(to)).toBeGreaterThan(lateOnLastDay)
     })
 
     it('mostra em Hoje o bloqueio que já começou (férias em andamento)', async () => {

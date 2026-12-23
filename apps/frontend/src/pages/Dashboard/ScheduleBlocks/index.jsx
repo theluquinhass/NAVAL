@@ -11,8 +11,9 @@ import { blockListLabel, blockStartDay } from '../Agenda/scheduleBlocks.js'
 import '../Agenda/agenda.css'
 import './scheduleBlocks.css'
 
-// The API accepts periods of up to 366 days.
-const WINDOW_DAYS = 365
+// The API accepts periods of up to 366 days. The form accepts blocks up to
+// today + 365 days, so 366 days from now covers that whole last day.
+const WINDOW_DAYS = 366
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function upcomingPeriod(now = Date.now()) {
