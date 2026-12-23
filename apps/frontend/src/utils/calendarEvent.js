@@ -179,3 +179,22 @@ export function appointmentReminderMessage({ customerName, barbershop, service, 
         'Se não puder vir, me avise por aqui para eu liberar o horário.'
     ].join('\n')
 }
+
+/**
+ * WhatsApp text the owner sends after cancelling an appointment, explaining why.
+ * @param {{ customerName: string, barbershop: string, service: string, startsAt: string, reason?: string }} values
+ * @returns {string}
+ */
+export function appointmentCancellationMessage({ customerName, barbershop, service, startsAt, reason = '' }) {
+    const firstName = String(customerName ?? '').trim().split(/\s+/)[0]
+    const greeting = firstName ? `Olá, ${firstName}!` : 'Olá!'
+    const explanation = String(reason ?? '').trim()
+    return [
+        `${greeting} Infelizmente precisei cancelar seu horário na ${barbershop}.`,
+        `Serviço: ${service}`,
+        `Quando: ${formatDayAndTime(startsAt)}`,
+        ...(explanation ? [`Motivo: ${explanation}`] : []),
+        '',
+        'Desculpe o transtorno. Se quiser remarcar, é só me responder por aqui.'
+    ].join('\n')
+}

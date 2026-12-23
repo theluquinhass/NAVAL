@@ -235,12 +235,15 @@ describe('Agenda – cancelar agendamento', () => {
         expect(screen.queryByRole('button', { name: 'Cancelar agendamento de Ana' })).toBeNull()
 
         fireEvent.click(cancels[0])
-        const confirmDialog = await screen.findByRole('alertdialog', { name: 'Cancelar o agendamento de Bia?' })
+        const confirmDialog = await screen.findByRole('dialog', { name: 'Cancelar o agendamento de Bia?' })
+        fireEvent.click(within(confirmDialog).getByRole('checkbox', { name: 'Avisar Bia pelo WhatsApp' }))
         await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' })) })
 
         expect(scheduling.updateAppointmentStatus).toHaveBeenCalledWith('f1', 'cancelled')
         expect(await screen.findByText('Cancelado')).toBeTruthy()
         expect(screen.getByRole('status').textContent).toContain('Agendamento cancelado.')
+        // Without the WhatsApp notice the dialog just closes.
+        expect(screen.queryByRole('dialog')).toBeNull()
 
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Desfazer cancelamento' })) })
         expect(scheduling.updateAppointmentStatus).toHaveBeenLastCalledWith('f1', 'confirmed')
@@ -252,10 +255,57 @@ describe('Agenda – cancelar agendamento', () => {
         renderAgenda()
 
         fireEvent.click(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' }))
-        const confirmDialog = await screen.findByRole('alertdialog', { name: 'Cancelar o agendamento de Bia?' })
+        const confirmDialog = await screen.findByRole('dialog', { name: 'Cancelar o agendamento de Bia?' })
         await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Voltar' })) })
 
         expect(scheduling.updateAppointmentStatus).not.toHaveBeenCalled()
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('depois de cancelar, abre o WhatsApp com a mensagem e o motivo para o cliente', async () => {
+        scheduling.getAppointments.mockResolvedValue([future])
+        scheduling.updateAppointmentStatus.mockResolvedValueOnce({ ...future, status: 'cancelled' })
+        renderAgenda()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' }))
+        const confirmDialog = await screen.findByRole('dialog', { name: 'Cancelar o agendamento de Bia?' })
+        expect(within(confirmDialog).getByRole('checkbox', { name: 'Avisar Bia pelo WhatsApp' }).checked).toBe(true)
+        fireEvent.change(within(confirmDialog).getByLabelText('Motivo (opcional)'), { target: { value: 'Fiquei doente.' } })
+        await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' })) })
+
+        expect(scheduling.updateAppointmentStatus).toHaveBeenCalledWith('f1', 'cancelled')
+        const done = await screen.findByRole('dialog', { name: 'Agendamento cancelado' })
+        const link = within(done).getByRole('link', { name: 'Enviar no WhatsApp' })
+        const url = new URL(link.getAttribute('href'))
+        expect(url.origin + url.pathname).toBe('https://wa.me/5584999991234')
+        const text = url.searchParams.get('text')
+        expect(text).toContain('Olá, Bia! Infelizmente precisei cancelar seu horário na Barbearia Teste.')
+        expect(text).toContain('Serviço: Corte')
+        expect(text).toContain('Motivo: Fiquei doente.')
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+
+        // Keyboard lands on the next step, and no toast covers the dialog.
+        expect(document.activeElement).toBe(link)
+        expect(screen.queryByText('Agendamento cancelado.')).toBeNull()
+
+        fireEvent.click(link)
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('sem celular válido, cancela sem oferecer o WhatsApp', async () => {
+        scheduling.getAppointments.mockResolvedValue([{ ...future, customer_phone: '1234' }])
+        scheduling.updateAppointmentStatus.mockResolvedValueOnce({ ...future, customer_phone: '1234', status: 'cancelled' })
+        renderAgenda()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' }))
+        const confirmDialog = await screen.findByRole('dialog', { name: 'Cancelar o agendamento de Bia?' })
+        expect(within(confirmDialog).queryByRole('checkbox')).toBeNull()
+        expect(within(confirmDialog).getByText(/não dá para avisar pelo WhatsApp/)).toBeTruthy()
+        await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' })) })
+
+        expect(await screen.findByText('Cancelado')).toBeTruthy()
+        expect(screen.queryByRole('dialog')).toBeNull()
     })
 
     it('mostra a mensagem do servidor quando o cancelamento é recusado', async () => {
@@ -265,11 +315,14 @@ describe('Agenda – cancelar agendamento', () => {
         renderAgenda()
 
         fireEvent.click(await screen.findByRole('button', { name: 'Cancelar agendamento de Bia' }))
-        const confirmDialog = await screen.findByRole('alertdialog', { name: 'Cancelar o agendamento de Bia?' })
+        const confirmDialog = await screen.findByRole('dialog', { name: 'Cancelar o agendamento de Bia?' })
         await act(async () => { fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' })) })
 
         expect(screen.getByRole('status').textContent).toContain(message)
         expect(screen.getByText('Confirmado')).toBeTruthy()
+        // The dialog stays open so the owner can go back; no WhatsApp for a failed cancel.
+        expect(within(confirmDialog).getByRole('button', { name: 'Cancelar agendamento' }).disabled).toBe(false)
+        expect(screen.queryByRole('link', { name: 'Enviar no WhatsApp' })).toBeNull()
     })
 
     it('remarca abrindo o novo agendamento já preenchido com o cliente', async () => {

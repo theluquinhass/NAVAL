@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
     addMinutes,
+    appointmentCancellationMessage,
     appointmentConfirmationMessage,
     appointmentReminderMessage,
     appointmentEvent,
@@ -188,5 +189,26 @@ describe('appointmentReminderMessage', () => {
     it('cumprimenta sem nome quando o cliente não tem nome', () => {
         const message = appointmentReminderMessage({ customerName: '  ', barbershop: 'X', service: 'Corte', startsAt: '2027-01-01T02:30:00.000Z' })
         expect(message.startsWith('Olá! Passando para lembrar')).toBe(true)
+    })
+})
+
+describe('appointmentCancellationMessage', () => {
+    const values = { customerName: 'Bia Lima', barbershop: 'Barbearia do Tiago', service: 'Corte', startsAt: '2027-01-01T02:30:00.000Z' }
+
+    it('avisa o cancelamento com dia, hora e o motivo escrito pelo dono', () => {
+        expect(appointmentCancellationMessage({ ...values, reason: '  Fiquei doente.  ' })).toBe([
+            'Olá, Bia! Infelizmente precisei cancelar seu horário na Barbearia do Tiago.',
+            'Serviço: Corte',
+            'Quando: quinta-feira, 31/12 às 23:30',
+            'Motivo: Fiquei doente.',
+            '',
+            'Desculpe o transtorno. Se quiser remarcar, é só me responder por aqui.'
+        ].join('\n'))
+    })
+
+    it('omite a linha do motivo quando o dono não escreve nada', () => {
+        const message = appointmentCancellationMessage({ ...values, reason: '   ' })
+        expect(message).not.toContain('Motivo')
+        expect(message.split('\n')).toHaveLength(5)
     })
 })

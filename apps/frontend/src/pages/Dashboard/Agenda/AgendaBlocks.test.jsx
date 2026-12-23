@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { ProfileContext } from '../../../contexts/profileContext.js'
 import FeedbackProvider from '../../../components/ui/FeedbackProvider.jsx'
-import { addDays, fortalezaToday } from '../../../utils/dashboard.js'
+import { fortalezaToday } from '../../../utils/dashboard.js'
 import { getDayRange, getWeekDays } from './agendaDateTime.js'
 
 vi.mock('../../../services/schedulingApi.js', () => ({
@@ -55,12 +55,13 @@ function renderAgenda() {
     )
 }
 
-async function openBlockDialog() {
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Bloquear horário' })) })
-    return screen.getByRole('dialog', { name: 'Bloquear horário' })
-}
-
 describe('Agenda – bloqueios', () => {
+    it('não oferece bloquear horário na agenda (fica em Bloqueios)', async () => {
+        renderAgenda()
+        expect(await screen.findByRole('button', { name: 'Novo agendamento' })).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Bloquear horário' })).toBeNull()
+    })
+
     it('mostra os bloqueios do dia com horário e motivo, no lugar de "dia livre"', async () => {
         blocksApi.listScheduleBlocks.mockResolvedValue([LUNCH])
         renderAgenda()
@@ -71,71 +72,6 @@ describe('Agenda – bloqueios', () => {
         expect(screen.queryByText('Dia livre por aqui')).toBeNull()
         const { from, to } = getDayRange(today)
         expect(blocksApi.listScheduleBlocks).toHaveBeenCalledWith(from, to)
-    })
-
-    it('bloqueia um intervalo do dia e recarrega a agenda', async () => {
-        blocksApi.createScheduleBlock.mockResolvedValue(LUNCH)
-        renderAgenda()
-        const dialog = await openBlockDialog()
-
-        fireEvent.change(within(dialog).getByLabelText('De'), { target: { value: '12:00' } })
-        fireEvent.change(within(dialog).getByLabelText('Até'), { target: { value: '13:00' } })
-        fireEvent.change(within(dialog).getByLabelText('Motivo (opcional)'), { target: { value: 'Almoço' } })
-        blocksApi.listScheduleBlocks.mockResolvedValue([LUNCH])
-        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Bloquear' })) })
-
-        expect(blocksApi.createScheduleBlock).toHaveBeenCalledWith({
-            startsAt: `${today}T12:00:00-03:00`,
-            endsAt: `${today}T13:00:00-03:00`,
-            reason: 'Almoço'
-        })
-        expect(screen.queryByRole('dialog', { name: 'Bloquear horário' })).toBeNull()
-        expect(screen.getByRole('status').textContent).toContain('Horário bloqueado.')
-        expect(await screen.findByText('Almoço')).toBeTruthy()
-    })
-
-    it('bloqueia o dia inteiro', async () => {
-        blocksApi.createScheduleBlock.mockResolvedValue({ ...LUNCH, reason: 'Folga' })
-        renderAgenda()
-        const dialog = await openBlockDialog()
-
-        fireEvent.click(within(dialog).getByLabelText('Dia inteiro'))
-        expect(within(dialog).queryByLabelText('De')).toBeNull()
-        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Bloquear' })) })
-
-        expect(blocksApi.createScheduleBlock).toHaveBeenCalledWith({
-            startsAt: `${today}T00:00:00-03:00`,
-            endsAt: `${addDays(today, 1)}T00:00:00-03:00`,
-            reason: null
-        })
-    })
-
-    it('não envia quando o fim não é depois do início', async () => {
-        renderAgenda()
-        const dialog = await openBlockDialog()
-
-        fireEvent.change(within(dialog).getByLabelText('De'), { target: { value: '14:00' } })
-        fireEvent.change(within(dialog).getByLabelText('Até'), { target: { value: '13:00' } })
-        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Bloquear' })) })
-
-        expect(within(dialog).getByText('O fim deve ser depois do início.')).toBeTruthy()
-        expect(blocksApi.createScheduleBlock).not.toHaveBeenCalled()
-    })
-
-    it('bloqueia até a meia-noite, fechando o resto do dia', async () => {
-        blocksApi.createScheduleBlock.mockResolvedValue(LUNCH)
-        renderAgenda()
-        const dialog = await openBlockDialog()
-
-        fireEvent.change(within(dialog).getByLabelText('De'), { target: { value: '18:00' } })
-        fireEvent.change(within(dialog).getByLabelText('Até'), { target: { value: '00:00' } })
-        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Bloquear' })) })
-
-        expect(blocksApi.createScheduleBlock).toHaveBeenCalledWith({
-            startsAt: `${today}T18:00:00-03:00`,
-            endsAt: `${addDays(today, 1)}T00:00:00-03:00`,
-            reason: null
-        })
     })
 
     it('mostra os atendimentos mesmo quando os bloqueios não carregam', async () => {
@@ -149,19 +85,6 @@ describe('Agenda – bloqueios', () => {
         expect(await screen.findByText('Carlos')).toBeTruthy()
         expect(screen.getByText(/Não foi possível carregar os bloqueios de horário/)).toBeTruthy()
         expect(screen.queryByText('Não foi possível carregar a agenda.')).toBeNull()
-    })
-
-    it('mostra a recusa do servidor quando já tem cliente no intervalo', async () => {
-        const message = 'Já tem cliente marcado nesse intervalo. Cancele ou remarque o horário antes de bloquear.'
-        blocksApi.createScheduleBlock.mockRejectedValue({ response: { status: 409, data: { error: message, code: 'BLOCK_CONFLICT' } } })
-        renderAgenda()
-        const dialog = await openBlockDialog()
-
-        fireEvent.change(within(dialog).getByLabelText('De'), { target: { value: '12:00' } })
-        fireEvent.change(within(dialog).getByLabelText('Até'), { target: { value: '13:00' } })
-        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Bloquear' })) })
-
-        expect(within(dialog).getByRole('alert').textContent).toBe(message)
     })
 
     it('remove o bloqueio depois de confirmar', async () => {

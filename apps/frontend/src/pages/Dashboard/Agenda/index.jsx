@@ -13,7 +13,7 @@ import { appointmentConfirmationMessage, appointmentEvent, brWhatsappNumber, goo
 import { fortalezaToday, getErrorMessage } from '../../../utils/dashboard.js'
 import { whatsappUrl } from '../Customers/returnReminder.js'
 import AppointmentDialog from './AppointmentDialog.jsx'
-import BlockDialog from './BlockDialog.jsx'
+import CancelAppointmentDialog from './CancelAppointmentDialog.jsx'
 import ScheduleBlockList from './ScheduleBlockList.jsx'
 import { blocksOnDay, weekBlockLabel } from './scheduleBlocks.js'
 import { AGENDA_ERROR_MESSAGES } from './agendaMessages.js'
@@ -224,13 +224,13 @@ export default function Agenda() {
     const notify = useToast()
     const confirm = useConfirm()
     const [busyId, setBusyId] = useState('')
+    const [cancelTarget, setCancelTarget] = useState(null)
     const [searchParams, setSearchParams] = useSearchParams()
     const [view, setView] = useState('day')
     const [selectedDate, setSelectedDate] = useState(fortalezaToday)
     const [appointments, setAppointments] = useState([])
     const [blocks, setBlocks] = useState([])
     const [blocksFailed, setBlocksFailed] = useState(false)
-    const [blockDialogOpen, setBlockDialogOpen] = useState(false)
     const [loadedAt, setLoadedAt] = useState(0)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
@@ -288,15 +288,6 @@ export default function Agenda() {
         notify('Agendamento criado com sucesso.')
     }, [notify])
 
-    function handleBlockCreated(_block, date) {
-        setBlockDialogOpen(false)
-        setSelectedDate(date)
-        setLoading(true)
-        setError('')
-        setRefreshKey((current) => current + 1)
-        notify('Horário bloqueado.')
-    }
-
     async function removeBlock(block) {
         const accepted = await confirm({
             title: 'Remover este bloqueio?',
@@ -325,31 +316,34 @@ export default function Agenda() {
                 confirmLabel: 'Marcar falta'
             })
         }
-        if (status === 'cancelled') {
-            return confirm({
-                title: `Cancelar o agendamento de ${appointment.customer_name}?`,
-                message: 'O horário fica livre para outro agendamento. Para remarcar, use "Remarcar" depois de cancelar.',
-                confirmLabel: 'Cancelar agendamento',
-                cancelLabel: 'Voltar',
-                tone: 'danger'
-            })
-        }
         return Promise.resolve(true)
     }
 
-    async function changeStatus(appointment, status) {
-        if (!await confirmStatusChange(appointment, status)) return
+    /** Saves the new status; true when it worked (errors are shown as a toast). */
+    async function applyStatus(appointment, status, { quiet = false } = {}) {
         setBusyId(appointment.id)
         try {
             const updated = await updateAppointmentStatus(appointment.id, status)
             setAppointments((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
-            notify(STATUS_SUCCESS_MESSAGES[`${appointment.status}:${status}`] || 'Agendamento atualizado.')
+            if (!quiet) notify(STATUS_SUCCESS_MESSAGES[`${appointment.status}:${status}`] || 'Agendamento atualizado.')
+            return true
         } catch (requestError) {
             // The API explains each refusal (slot taken, payment, already started) in pt-BR.
             notify(getErrorMessage(requestError, 'Não foi possível atualizar o agendamento.'), { tone: 'error' })
+            return false
         } finally {
             setBusyId('')
         }
+    }
+
+    async function changeStatus(appointment, status) {
+        // Cancelling has its own dialog: it can also tell the customer on WhatsApp.
+        if (status === 'cancelled') {
+            setCancelTarget(appointment)
+            return
+        }
+        if (!await confirmStatusChange(appointment, status)) return
+        await applyStatus(appointment, status)
     }
 
     function openModal(prefill = null) {
@@ -400,14 +394,9 @@ export default function Agenda() {
                 title="Agenda"
                 description="Veja quem vem hoje, navegue pelos dias e marque horários para seus clientes."
                 actions={(
-                    <>
-                        <button className="ui-button ui-button--secondary" type="button" onClick={() => setBlockDialogOpen(true)}>
-                            <Icon name="clock" />Bloquear horário
-                        </button>
-                        <button className="ui-button ui-button--primary" type="button" onClick={() => openModal()}>
-                            <Icon name="plus" />Novo agendamento
-                        </button>
-                    </>
+                    <button className="ui-button ui-button--primary" type="button" onClick={() => openModal()}>
+                        <Icon name="plus" />Novo agendamento
+                    </button>
                 )}
             />
 
@@ -478,12 +467,13 @@ export default function Agenda() {
                 onCreated={handleCreated}
             />
 
-            {blockDialogOpen && (
-                <BlockDialog
-                    initialDate={selectedDate < today ? today : selectedDate}
-                    today={today}
-                    onClose={() => setBlockDialogOpen(false)}
-                    onCreated={handleBlockCreated}
+            {cancelTarget && (
+                <CancelAppointmentDialog
+                    key={cancelTarget.id}
+                    appointment={cancelTarget}
+                    barbershop={profile?.name || 'barbearia'}
+                    onCancel={(options) => applyStatus(cancelTarget, 'cancelled', options)}
+                    onClose={() => setCancelTarget(null)}
                 />
             )}
         </main>
