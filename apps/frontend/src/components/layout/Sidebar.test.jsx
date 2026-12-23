@@ -31,6 +31,14 @@ function renderSidebar(user, { signOut = vi.fn().mockResolvedValue({ error: null
 afterEach(() => vi.clearAllMocks())
 
 describe('Sidebar', () => {
+    it('mostra Bloqueios logo abaixo de Horários, na parte de Barbearia', () => {
+        renderSidebar({ id: 'u1', app_metadata: {} })
+        const group = screen.getByRole('region', { name: 'Barbearia' })
+        const labels = Array.from(group.querySelectorAll('a')).map((link) => link.textContent)
+        expect(labels.indexOf('Bloqueios')).toBe(labels.indexOf('Horários') + 1)
+        expect(screen.getByRole('link', { name: 'Bloqueios' }).getAttribute('href')).toBe('/dashboard/schedule-blocks')
+    })
+
     it('mostra o link do painel admin só para administradores', () => {
         renderSidebar({ id: 'u1', app_metadata: { role: 'admin' } })
         expect(screen.getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe('/admin/barbershops')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockRangeLabel, blocksOnDay, weekBlockLabel } from './scheduleBlocks.js'
+import { blockListLabel, blockRangeLabel, blockStartDay, blocksOnDay, weekBlockLabel } from './scheduleBlocks.js'
 
 // Fortaleza is UTC-3: 15:00Z = 12:00 local.
 const lunch = { id: 'b1', starts_at: '2026-12-15T15:00:00.000Z', ends_at: '2026-12-15T16:00:00.000Z' }
@@ -32,5 +32,16 @@ describe('blocos da agenda', () => {
         const twoDays = { id: 'b4', starts_at: '2026-12-16T21:00:00.000Z', ends_at: '2026-12-18T03:00:00.000Z' }
         expect(weekBlockLabel(twoDays, '2026-12-16')).toBe('Bloqueado 18:00')
         expect(weekBlockLabel(twoDays, '2026-12-17')).toBe('Bloqueado o dia todo')
+    })
+
+    it('descreve o bloqueio na lista de bloqueios, agrupada pelo primeiro dia', () => {
+        const vacation = { id: 'b4', starts_at: '2026-12-20T03:00:00.000Z', ends_at: '2026-12-23T03:00:00.000Z' }
+        const untilMidnight = { id: 'b5', starts_at: '2026-12-15T21:00:00.000Z', ends_at: '2026-12-16T03:00:00.000Z' }
+        expect(blockStartDay(trip)).toBe('2026-12-15')
+        expect(blockListLabel(lunch)).toBe('12:00 – 13:00')
+        expect(blockListLabel(dayOff)).toBe('Dia inteiro')
+        expect(blockListLabel(vacation)).toBe('Dia inteiro até 22/12')
+        expect(blockListLabel(trip)).toBe('15/12 18:00 – 18/12 12:00')
+        expect(blockListLabel(untilMidnight)).toBe('18:00 – 00:00')
     })
 })

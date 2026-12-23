@@ -53,7 +53,7 @@ O projeto tem foco inicial em barbearias de Parelhas/RN e região, buscando vali
 - [x] App no celular (PWA): o dono instala o painel pelo navegador, no Android (botão "Instalar app") e no iPhone (passo a passo "Adicionar à Tela de Início"), e ativa as notificações de agendamento novo com um toque. Sem internet, o app mostra uma página própria; a agenda não funciona offline.
 - [x] Personalização da página de agendamento (menu Barbearia → Personalização): foto de capa (também usada na prévia do link no WhatsApp), logo, cor e mensagem de boas-vindas.
 - [x] Lembretes de amanhã no Início: lista os clientes do dia seguinte com um botão que abre o WhatsApp do barbeiro com o lembrete pronto (sem custo de API; marca no navegador quem já foi lembrado).
-- [x] Bloqueio de horário na Agenda (almoço, folga, compromisso): a página pública não oferece o intervalo e o banco recusa agendamento dentro dele (`schedule_blocks`, migration `202612140001`).
+- [x] Bloqueio de horário em Barbearia → Bloqueios (almoço, folga, compromisso; a Agenda mostra os bloqueios do dia): a página pública não oferece o intervalo e o banco recusa agendamento dentro dele (`schedule_blocks`, migration `202612140001`).
 - [x] Assinatura mensal pelo Asaas (cartão ou Pix), com bloqueio de quem não paga na API e no banco (RLS).
 - [x] Painel admin para acompanhar as barbearias e ajustar o status da assinatura.
 

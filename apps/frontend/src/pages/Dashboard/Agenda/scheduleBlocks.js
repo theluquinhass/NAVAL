@@ -35,3 +35,20 @@ export function weekBlockLabel(block, day) {
     if (startsBeforeDay && endsAfterDay) return 'Bloqueado o dia todo'
     return startsBeforeDay ? `Bloqueado até ${formatTime(block.ends_at)}` : `Bloqueado ${formatTime(block.starts_at)}`
 }
+
+/** Day (YYYY-MM-DD, Fortaleza) a block starts on. */
+export function blockStartDay(block) {
+    return fortalezaToday(new Date(block.starts_at))
+}
+
+/** Label of a block in a list grouped by its first day: multi-day blocks show the last day. */
+export function blockListLabel(block) {
+    const startDay = blockStartDay(block)
+    const lastDay = fortalezaToday(new Date(new Date(block.ends_at).getTime() - 1))
+    if (startDay === lastDay) return blockRangeLabel(block, startDay)
+    const startsAtMidnight = new Date(block.starts_at).getTime() === new Date(dayStartIso(startDay)).getTime()
+    const endsAtMidnight = new Date(block.ends_at).getTime() === new Date(dayStartIso(addDays(lastDay, 1))).getTime()
+    const lastDate = shortDate.format(new Date(`${lastDay}T12:00:00-03:00`))
+    if (startsAtMidnight && endsAtMidnight) return `Dia inteiro até ${lastDate}`
+    return blockRangeLabel(block, startDay)
+}

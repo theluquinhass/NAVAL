@@ -22,6 +22,7 @@ const AdminBarbershopDetail = lazy(() => import('./pages/Admin/Barbershops/Detai
 
 const Services = lazy(() => import('./pages/Dashboard/Services'))
 const WorkingHours = lazy(() => import('./pages/Dashboard/WorkingHours'))
+const ScheduleBlocks = lazy(() => import('./pages/Dashboard/ScheduleBlocks'))
 const Agenda = lazy(() => import('./pages/Dashboard/Agenda'))
 const Customers = lazy(() => import('./pages/Dashboard/Customers'))
 const Finance = lazy(() => import('./pages/Dashboard/Finance'))
@@ -66,6 +67,7 @@ function App() {
                 <Route index element={<Dashboard />} />
                 <Route path='services' element={<Services />} />
                 <Route path='working-hours' element={<WorkingHours />} />
+                <Route path='schedule-blocks' element={<ScheduleBlocks />} />
                 <Route path='agenda' element={<Agenda />} />
                 <Route path='customers' element={<Customers />} />
                 <Route path='finance' element={<Finance />} />
