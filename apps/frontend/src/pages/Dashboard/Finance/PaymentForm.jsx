@@ -1,10 +1,10 @@
 import { useState } from 'react'
+import { useIdempotencyKey } from '../../../hooks/useIdempotencyKey.js'
 import { createPayment } from '../../../services/financeApi.js'
 import {
     fortalezaInputValue,
     formatDateTime,
     getErrorMessage,
-    newIdempotencyKey,
     toFortalezaIso
 } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
@@ -12,19 +12,22 @@ import FormActions from './FormActions.jsx'
 import { NOTE_PRIVACY_HINT } from '../../../utils/notePrivacy.js'
 import { parseMoneyInput } from '../../../utils/money.js'
 
+// Fields the server compares when a key is reused (financeService.js).
+const PAYMENT_IDENTITY = ['amount', 'appointmentId', 'method']
+
 export default function PaymentForm({ appointments, appointmentsError, onCancel, onSaved }) {
     const [form, setForm] = useState({
         appointmentId: '', amount: '', paidAt: fortalezaInputValue(), method: 'Pix', note: ''
     })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
-    // One key per record: retries after a failure resend it, so a request that
-    // reached the server but lost its response is not recorded twice.
-    const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey())
+    // Retries resend the key; editing the amount, appointment or method after a send makes a new record.
+    const idempotency = useIdempotencyKey(PAYMENT_IDENTITY)
 
     function change(event) {
         const { name, value } = event.target
         setForm((current) => ({ ...current, [name]: value }))
+        idempotency.fieldChanged(name)
         setError('')
     }
 
@@ -42,15 +45,16 @@ export default function PaymentForm({ appointments, appointmentsError, onCancel,
         setSaving(true)
         setError('')
         try {
+            idempotency.markSent()
             await createPayment({
                 appointmentId: form.appointmentId || null,
                 amount: parseMoneyInput(form.amount),
                 paidAt: toFortalezaIso(form.paidAt),
                 method: form.method.trim(),
                 note: form.note.trim() || null,
-                idempotencyKey
+                idempotencyKey: idempotency.key
             })
-            setIdempotencyKey(newIdempotencyKey())
+            idempotency.saved()
             onSaved('Pagamento registrado.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível registrar o pagamento.'))

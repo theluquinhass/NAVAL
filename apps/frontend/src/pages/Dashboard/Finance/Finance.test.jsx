@@ -81,6 +81,49 @@ describe('Financeiro', () => {
         expect(retry.idempotencyKey).toBe(first.idempotencyKey)
     })
 
+    it('depois de uma falha, mudar o valor gera uma chave nova; mudar só a observação mantém', async () => {
+        await renderFinance()
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+        fireEvent.change(screen.getByLabelText('Valor recebido (R$)'), { target: { value: '25.50' } })
+        const submit = () => fireEvent.click(screen.getAllByRole('button', { name: 'Registrar pagamento' }).at(-1))
+
+        financeApi.createPayment.mockRejectedValue({ response: { status: 500, data: {} } })
+        submit()
+        await screen.findByText('Não foi possível concluir a solicitação agora. Tente novamente.')
+        fireEvent.change(screen.getByLabelText(/^Observação \(opcional\)/), { target: { value: 'troco' } })
+        submit()
+        await waitFor(() => expect(financeApi.createPayment).toHaveBeenCalledTimes(2))
+        await screen.findByText('Não foi possível concluir a solicitação agora. Tente novamente.')
+        fireEvent.change(screen.getByLabelText('Valor recebido (R$)'), { target: { value: '30.00' } })
+        financeApi.createPayment.mockResolvedValueOnce({ id: 'p3' })
+        submit()
+        await screen.findByText('Pagamento registrado.')
+
+        const [first, noteOnly, newAmount] = financeApi.createPayment.mock.calls.map(([payload]) => payload)
+        expect(noteOnly.idempotencyKey).toBe(first.idempotencyKey)
+        expect(newAmount.idempotencyKey).toMatch(UUID)
+        expect(newAmount.idempotencyKey).not.toBe(first.idempotencyKey)
+    })
+
+    it('despesa nova envia chave de idempotência e a repete ao tentar de novo', async () => {
+        await renderFinance()
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar despesa' }))
+        fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Café' } })
+        fireEvent.change(screen.getByLabelText('Valor (R$)'), { target: { value: '18.90' } })
+        const submit = () => fireEvent.click(screen.getAllByRole('button', { name: 'Registrar despesa' }).at(-1))
+
+        financeApi.createExpense.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+        submit()
+        await screen.findByText('Não foi possível concluir a solicitação agora. Tente novamente.')
+        financeApi.createExpense.mockResolvedValueOnce({ id: 'e1' })
+        submit()
+        await screen.findByText('Despesa registrada.')
+
+        const [first, retry] = financeApi.createExpense.mock.calls.map(([payload]) => payload)
+        expect(first.idempotencyKey).toMatch(UUID)
+        expect(retry.idempotencyKey).toBe(first.idempotencyKey)
+    })
+
     it('"Registrar estorno" abre o formulário com o primeiro pagamento e envia chave de idempotência', async () => {
         await renderFinance()
         fireEvent.click(screen.getByRole('button', { name: 'Registrar estorno' }))
