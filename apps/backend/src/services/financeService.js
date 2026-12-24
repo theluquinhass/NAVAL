@@ -52,9 +52,13 @@ async function findIdempotentRecord(supabase, table, profileId, idempotencyKey, 
  * operation. Same key with other data (the owner edited the form after a lost
  * response) would silently drop the new values: refuse it instead.
  */
+const DATE_COLUMNS = new Set(['paid_at', 'refunded_at', 'spent_at'])
+
 function assertSameOperation(saved, expected) {
     const differs = Object.entries(expected).some(([column, value]) => {
         if (column === 'amount') return toCents(saved.amount) !== toCents(value)
+        // Postgres answers timestamps in UTC; compare the instant, not the text.
+        if (DATE_COLUMNS.has(column)) return Date.parse(saved[column]) !== Date.parse(value)
         return (saved[column] ?? null) !== (value ?? null)
     })
     if (differs) throw new Error('IDEMPOTENCY_KEY_REUSED')
@@ -160,7 +164,13 @@ export async function createPayment(token, userId, payload) {
         },
         columns: PAYMENT_COLUMNS,
         idempotencyKey: payload.idempotencyKey,
-        identity: { amount: payload.amount, appointment_id: payload.appointmentId, method: payload.method },
+        identity: {
+            amount: payload.amount,
+            appointment_id: payload.appointmentId,
+            method: payload.method,
+            paid_at: payload.paidAt,
+            note: payload.note
+        },
         errors: { notFound: 'APPOINTMENT_NOT_FOUND', invalid: 'INVALID_FINANCE_LINK', failed: 'PAYMENT_CREATE_FAILED' }
     })
 }
@@ -177,7 +187,12 @@ export async function createRefund(token, userId, payload) {
         },
         columns: REFUND_COLUMNS,
         idempotencyKey: payload.idempotencyKey,
-        identity: { amount: payload.amount, payment_id: payload.paymentId },
+        identity: {
+            amount: payload.amount,
+            payment_id: payload.paymentId,
+            refunded_at: payload.refundedAt,
+            reason: payload.reason
+        },
         errors: { notFound: 'PAYMENT_NOT_FOUND', invalid: 'REFUND_INVALID', failed: 'REFUND_CREATE_FAILED' }
     })
 }
@@ -215,7 +230,14 @@ export async function createExpense(token, userId, payload) {
         record: expenseRecord(payload, profileId),
         columns: EXPENSE_COLUMNS,
         idempotencyKey: payload.idempotencyKey,
-        identity: { amount: payload.amount, description: payload.description, category_id: payload.categoryId },
+        identity: {
+            amount: payload.amount,
+            description: payload.description,
+            category_id: payload.categoryId,
+            spent_at: payload.spentAt,
+            payment_method: payload.paymentMethod,
+            note: payload.note
+        },
         errors: { notFound: 'CATEGORY_NOT_FOUND', invalid: 'INVALID_FINANCE_DATA', failed: 'EXPENSE_CREATE_FAILED' }
     })
 }

@@ -148,6 +148,30 @@ describe('Financeiro', () => {
         expect(newAmount.idempotencyKey).not.toBe(first.idempotencyKey)
     })
 
+    it('se o servidor recusa a observação corrigida com 409, mostra o aviso e não troca a chave', async () => {
+        const reused = 'Esse registro já foi salvo com outros dados. Recarregue a página e confira antes de registrar de novo.'
+        await renderFinance()
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+        fireEvent.change(screen.getByLabelText('Valor recebido (R$)'), { target: { value: '25.50' } })
+        const submit = () => fireEvent.click(screen.getAllByRole('button', { name: 'Registrar pagamento' }).at(-1))
+
+        financeApi.createPayment.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+        submit()
+        await screen.findByText('Não foi possível concluir a solicitação agora. Tente novamente.')
+        fireEvent.change(screen.getByLabelText(/^Observação \(opcional\)/), { target: { value: 'troco' } })
+        financeApi.createPayment.mockRejectedValueOnce({
+            response: { status: 409, data: { error: reused, code: 'IDEMPOTENCY_KEY_REUSED' } }
+        })
+        submit()
+        expect(await screen.findByText(reused)).toBeTruthy()
+
+        financeApi.createPayment.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+        submit()
+        await waitFor(() => expect(financeApi.createPayment).toHaveBeenCalledTimes(3))
+        const keys = financeApi.createPayment.mock.calls.map(([payload]) => payload.idempotencyKey)
+        expect(new Set(keys).size).toBe(1)
+    })
+
     it('despesa nova envia chave de idempotência e a repete ao tentar de novo', async () => {
         await renderFinance()
         fireEvent.click(screen.getByRole('button', { name: 'Registrar despesa' }))
