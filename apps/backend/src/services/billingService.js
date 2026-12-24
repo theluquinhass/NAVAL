@@ -551,7 +551,11 @@ export async function startCheckout(token, user, { cpfCnpj, billingType, plan = 
         nextDueDate: stillPaid ? freePeriod.firstChargeOn : today,
         cycle: chosen.cycle,
         description: subscriptionDescription(plan),
-        externalReference: barbershopId
+        externalReference: barbershopId,
+        // Since 29/10/2026 Asaas offers Pix Automático on new Pix/boleto
+        // subscriptions by default. NAVAL handles one invoice at a time (plan
+        // changes, cancel, refunds), so the offer stays off. Card never gets it.
+        ...(billingType === 'CREDIT_CARD' ? {} : { pixAutomaticAuthorizationMode: 'DISABLED' })
     })
 
     // Not saved here means NAVAL would never cancel it: undo it in Asaas so a
