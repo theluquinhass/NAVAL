@@ -8,12 +8,15 @@ const tomorrowAt = (hour) => new Date(BASE + 24 * HOUR + hour * HOUR).toISOStrin
 
 const calls = []
 let result = { data: [], error: null }
+// Per-query answers, in call order; falls back to `result` when empty.
+const queue = []
+const answer = () => Promise.resolve(queue.length ? queue.shift() : result)
 
 function fakeQuery(table) {
     const call = { table, filters: [] }
     calls.push(call)
     const query = {
-        select(columns) { call.select = columns; return query },
+        select(columns, options) { call.select = columns; call.selectOptions = options; return query },
         insert(row) { call.insert = row; return query },
         delete() { call.delete = true; return query },
         eq(column, value) { call.filters.push(['eq', column, value]); return query },
@@ -21,8 +24,8 @@ function fakeQuery(table) {
         gt(column, value) { call.filters.push(['gt', column, value]); return query },
         order(column) { call.order = column; return query },
         limit(count) { call.limit = count; return query },
-        single() { return Promise.resolve(result) },
-        then(resolve, reject) { return Promise.resolve(result).then(resolve, reject) }
+        single() { return answer() },
+        then(resolve, reject) { return answer().then(resolve, reject) }
     }
     return query
 }
@@ -46,9 +49,11 @@ before(async () => {
 })
 after(() => mock.restoreAll())
 
-function reset(next = { data: [], error: null }) {
+function reset(next = { data: [], error: null }, ...queued) {
     calls.length = 0
     result = next
+    queue.length = 0
+    queue.push(...queued)
 }
 
 function fakeRes() {
@@ -125,13 +130,46 @@ test('cria o bloqueio na barbearia do dono', async () => {
     assert.deepEqual(calls[0].insert, { profile_id: 'shop-1', starts_at: tomorrowAt(0), ends_at: tomorrowAt(1), reason: null })
 })
 
-test('bloqueio por cima de cliente marcado responde 409 em português', async () => {
-    reset({ data: null, error: { code: 'PT409', message: 'Já existe cliente marcado nesse intervalo.' } })
+const CONFLICT = { data: null, error: { code: 'PT409', message: 'Já existe cliente marcado nesse intervalo.' } }
+
+test('bloqueio por cima de cliente marcado diz quem, quando e quantos mais', async () => {
+    reset(CONFLICT, CONFLICT, {
+        data: [{ customer_name: '  Bia Souza ', starts_at: '2026-12-26T17:00:00.000Z' }],
+        count: 3,
+        error: null
+    })
     const res = await call(controller.postScheduleBlock, { body: { startsAt: tomorrowAt(0), endsAt: tomorrowAt(1) } })
 
     assert.equal(res.statusCode, 409)
     assert.equal(res.body.code, 'BLOCK_CONFLICT')
-    assert.match(res.body.error, /cliente marcado/)
+    assert.equal(res.body.error, 'Já tem cliente marcado nesse intervalo: Bia Souza, sáb. 26/12 às 14:00 (e mais 2). Cancele ou remarque antes de bloquear.')
+    const lookup = calls[1]
+    assert.equal(lookup.table, 'appointments')
+    assert.deepEqual(lookup.selectOptions, { count: 'exact' })
+    assert.equal(lookup.order, 'starts_at')
+    assert.equal(lookup.limit, 1)
+    const filters = Object.fromEntries(lookup.filters.map(([op, column, value]) => [`${op}:${column}`, value]))
+    assert.equal(filters['eq:profile_id'], 'shop-1')
+    assert.equal(filters['eq:status'], 'confirmed')
+    assert.equal(filters['lt:starts_at'], tomorrowAt(1))
+    assert.equal(filters['gt:ends_at'], tomorrowAt(0))
+    assert.ok(Date.parse(filters['gt:starts_at']) <= Date.now(), 'só conta quem ainda não começou')
+})
+
+test('um só cliente em conflito não fala em "mais"', async () => {
+    reset(CONFLICT, CONFLICT, { data: [{ customer_name: 'Rui', starts_at: '2026-12-26T12:30:00.000Z' }], count: 1, error: null })
+    const res = await call(controller.postScheduleBlock, { body: { startsAt: tomorrowAt(0), endsAt: tomorrowAt(1) } })
+
+    assert.equal(res.body.error, 'Já tem cliente marcado nesse intervalo: Rui, sáb. 26/12 às 09:30. Cancele ou remarque antes de bloquear.')
+})
+
+test('se não achar o cliente em conflito, mantém a mensagem geral', async () => {
+    reset(CONFLICT, CONFLICT, { data: null, error: { code: '500', message: 'boom' } })
+    const res = await call(controller.postScheduleBlock, { body: { startsAt: tomorrowAt(0), endsAt: tomorrowAt(1) } })
+
+    assert.equal(res.statusCode, 409)
+    assert.equal(res.body.code, 'BLOCK_CONFLICT')
+    assert.equal(res.body.error, 'Já tem cliente marcado nesse intervalo. Cancele ou remarque o horário antes de bloquear.')
 })
 
 test('falha do banco responde 500 genérico e registra o erro', async () => {
