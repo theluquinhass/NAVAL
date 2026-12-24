@@ -58,7 +58,9 @@ function queryFor(table, call) {
             return Promise.resolve(resultFor(`${table}:select`))
         },
         then(resolve, reject) {
-            return Promise.resolve(resultFor(`${table}:select`)).then(resolve, reject)
+            const result = resultFor(`${table}:select`)
+            const value = typeof result === 'function' ? result(call) : result
+            return Promise.resolve(value).then(resolve, reject)
         }
     }
 }
@@ -357,6 +359,65 @@ test('builds a product finance overview from sales, sale payments, refunds and s
     assert.deepEqual(refundCall.filters.find(([column]) => column === 'payment_id in')[1], ['pay-1'])
     // Refunds of the listed payments from any period, so the remaining amount is right.
     assert.ok(!refundCall.filters.some(([column]) => column.startsWith('refunded_at')))
+})
+
+test('reads the refunds of many sale payments in batches that keep the URL short', async () => {
+    reset()
+    const payments = Array.from({ length: 250 }, (_, index) => ({
+        id: `8d8c9f3a-59f0-4d8c-9f0a-${String(index).padStart(12, '0')}`,
+        sale_id: ID,
+        amount: '30.00',
+        paid_at: FROM,
+        source_type: 'product_sale'
+    }))
+    results.set('payments:select', { data: payments, error: null })
+    // One refund per payment, answered only for the IDs the batch asked for.
+    results.set('payment_refunds:select', (call) => {
+        const ids = call.filters.find(([column]) => column === 'payment_id in')[1]
+        return {
+            data: ids.map((paymentId) => ({
+                id: `refund-${paymentId}`,
+                payment_id: paymentId,
+                amount: '1.00',
+                refunded_at: `2026-11-${String(10 + (Number(paymentId.slice(-3)) % 20)).padStart(2, '0')}T12:00:00.000Z`
+            })),
+            error: null
+        }
+    })
+
+    const overview = await productService.getProductFinanceOverview('token-1', 'user-1', FROM, TO)
+
+    const refundCalls = calls.filter((call) => call.table === 'payment_refunds')
+    assert.ok(refundCalls.length > 1)
+    const askedIds = refundCalls.flatMap((call) => {
+        const ids = call.filters.find(([column]) => column === 'payment_id in')[1]
+        assert.ok(ids.length <= 100, `batch with ${ids.length} IDs`)
+        assert.ok(call.filters.some(([column, value]) => column === 'profile_id' && value === 'shop-1'))
+        return ids
+    })
+    assert.deepEqual([...askedIds].sort(), payments.map((payment) => payment.id).sort())
+    assert.equal(overview.refunds.length, 250)
+    const times = overview.refunds.map((refund) => Date.parse(refund.refunded_at))
+    assert.deepEqual(times, [...times].sort((a, b) => b - a))
+})
+
+test('fails the product finance overview when a refund batch fails', async () => {
+    reset()
+    const payments = Array.from({ length: 150 }, (_, index) => ({
+        id: `8d8c9f3a-59f0-4d8c-9f0a-${String(index).padStart(12, '0')}`,
+        source_type: 'product_sale'
+    }))
+    results.set('payments:select', { data: payments, error: null })
+    let batch = 0
+    results.set('payment_refunds:select', () => {
+        batch += 1
+        return batch === 2 ? { data: null, error: { message: 'boom' } } : { data: [], error: null }
+    })
+
+    await assert.rejects(
+        productService.getProductFinanceOverview('token-1', 'user-1', FROM, TO),
+        { message: 'PRODUCT_FINANCE_READ_FAILED' }
+    )
 })
 
 test('fails closed when the authenticated user has no barbershop', async () => {
