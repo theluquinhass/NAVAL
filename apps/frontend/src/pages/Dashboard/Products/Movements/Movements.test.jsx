@@ -21,6 +21,8 @@ const MOVEMENTS = [
     { id: 'm3', product_id: 'gone', movement_type: 'adjustment', direction: -1, quantity: 2, created_at: '2026-11-27T13:00:00.000Z', reason: 'Quebra', note: null }
 ]
 
+const page = (movements, total = movements.length) => ({ movements, total })
+
 function renderPage(url = '/dashboard/products/movements') {
     return render(
         <MemoryRouter initialEntries={[url]}>
@@ -48,7 +50,7 @@ afterEach(() => {
 describe('Movimentações – histórico', () => {
     it('lista movimentações com tipo, sinal, motivo, observação e produto removido', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA, GEL])
-        productsApi.listMovements.mockResolvedValue(MOVEMENTS)
+        productsApi.listMovements.mockResolvedValue(page(MOVEMENTS))
         renderPage()
 
         expect(await screen.findByText('Pomada · entrada')).toBeTruthy()
@@ -60,13 +62,30 @@ describe('Movimentações – histórico', () => {
         expect(within(removed).getByText(/Quebra/)).toBeTruthy()
         expect(within(removed).getByText('−2')).toBeTruthy()
         expect(productsApi.listMovements).toHaveBeenCalledWith(null)
+        expect(screen.queryByRole('button', { name: /Carregar mais/ })).toBeNull()
+    })
+
+    it('carrega o resto do histórico além da primeira página', async () => {
+        productsApi.listProducts.mockResolvedValue([POMADA, GEL])
+        productsApi.listMovements.mockResolvedValueOnce(page(MOVEMENTS.slice(0, 2), 3))
+        renderPage()
+
+        expect(await screen.findByText('3 movimentação(ões) no filtro selecionado.')).toBeTruthy()
+        expect(screen.getByText('Mostrando 2 de 3.')).toBeTruthy()
+        productsApi.listMovements.mockResolvedValueOnce(page(MOVEMENTS.slice(1), 3))
+        fireEvent.click(screen.getByRole('button', { name: 'Carregar mais movimentações' }))
+
+        expect(await screen.findByText('Produto removido · ajuste')).toBeTruthy()
+        expect(productsApi.listMovements).toHaveBeenLastCalledWith(null, { offset: 2 })
+        expect(screen.getAllByText('Pomada · venda')).toHaveLength(1)
+        expect(screen.queryByRole('button', { name: 'Carregar mais movimentações' })).toBeNull()
     })
 
     it('mostra a data da venda, não a do cadastro', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA])
-        productsApi.listMovements.mockResolvedValue([
+        productsApi.listMovements.mockResolvedValue(page([
             { ...MOVEMENTS[1], created_at: '2026-12-01T20:55:00.000Z', occurred_at: '2026-11-19T13:30:00.000Z' }
-        ])
+        ]))
         renderPage()
 
         const sale = (await screen.findByText('Pomada · venda')).closest('li')
@@ -76,7 +95,7 @@ describe('Movimentações – histórico', () => {
 
     it('aplica o filtro vindo da URL e recarrega ao trocar de produto', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA, GEL])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         renderPage('/dashboard/products/movements?productId=prod-1')
 
         expect(await screen.findByText('Nenhuma movimentação registrada.')).toBeTruthy()
@@ -89,7 +108,7 @@ describe('Movimentações – histórico', () => {
 
     it('mostra erro de carregamento e recarrega com "Tentar novamente"', async () => {
         productsApi.listProducts.mockRejectedValueOnce({}).mockResolvedValue([POMADA])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         renderPage()
 
         expect(within(await screen.findByRole('alert')).getByText('Não foi possível carregar as movimentações.')).toBeTruthy()
@@ -104,7 +123,7 @@ describe('Movimentações – histórico', () => {
 describe('Movimentações – formulário', () => {
     it('registra uma entrada mostrando a despesa estimada pelo custo', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA, GEL])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         productsApi.recordMovement.mockResolvedValue({})
         renderPage('/dashboard/products/movements?productId=prod-1')
         await openForm()
@@ -124,7 +143,7 @@ describe('Movimentações – formulário', () => {
 
     it('bloqueia entrada de produto sem custo', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA, GEL])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         renderPage('/dashboard/products/movements?productId=prod-2')
         await openForm()
 
@@ -138,7 +157,7 @@ describe('Movimentações – formulário', () => {
 
     it('exige motivo em ajustes e envia a direção escolhida', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA, GEL])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         productsApi.recordMovement.mockResolvedValue({})
         renderPage('/dashboard/products/movements?productId=prod-2')
         await openForm()
@@ -159,7 +178,7 @@ describe('Movimentações – formulário', () => {
 
     it.each(['0', '1.5', ''])('recusa quantidade %j', async (quantity) => {
         productsApi.listProducts.mockResolvedValue([POMADA])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         renderPage('/dashboard/products/movements?productId=prod-1')
         await openForm()
 
@@ -171,7 +190,7 @@ describe('Movimentações – formulário', () => {
 
     it('exige produto selecionado', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         renderPage()
         await openForm()
 
@@ -184,7 +203,7 @@ describe('Movimentações – formulário', () => {
 
     it('mostra o erro do backend e mantém o formulário', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA])
-        productsApi.listMovements.mockResolvedValue([])
+        productsApi.listMovements.mockResolvedValue(page([]))
         productsApi.recordMovement.mockRejectedValue({ response: { status: 409, data: { error: 'Estoque ficaria negativo.' } } })
         renderPage('/dashboard/products/movements?productId=prod-1')
         await openForm()

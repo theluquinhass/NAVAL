@@ -479,6 +479,22 @@ test('includes product sales in the finance overview without changing revenue so
     assert.equal(calls.filter((call) => call.table === 'payments').length >= 1, true)
 })
 
+test('the overview tells how many payments and expenses the period has, beyond the first page', async () => {
+    reset()
+    results.set('payments:select', { data: [{ id: 'p1', amount: '30.00', paid_at: FROM }], count: 734, error: null })
+    results.set('expenses:select', { data: [{ id: 'e1', amount: '5.00', spent_at: FROM }], count: 612, error: null })
+    results.set('sales:select', { data: [], error: null })
+
+    const overview = await financeService.getFinanceOverview('token-1', 'user-1', FROM, TO)
+
+    assert.deepEqual(overview.payments, [{ id: 'p1', amount: '30.00', paid_at: FROM }])
+    assert.equal(overview.paymentsTotal, 734)
+    assert.deepEqual(overview.expenses, [{ id: 'e1', amount: '5.00', spent_at: FROM }])
+    assert.equal(overview.expensesTotal, 612)
+    const payments = calls.find((call) => call.table === 'payments')
+    assert.deepEqual(payments.range, [0, 499])
+})
+
 test('fails closed when the authenticated user has no barbershop', async () => {
     reset()
     results.set('barbershops:select', { data: null, error: null })

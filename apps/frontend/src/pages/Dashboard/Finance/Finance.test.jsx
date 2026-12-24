@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../services/financeApi.js', () => ({
     getFinanceOverview: vi.fn(),
+    listPayments: vi.fn(),
+    listExpenses: vi.fn(),
     createPayment: vi.fn(),
     createRefund: vi.fn(),
     createExpense: vi.fn(),
@@ -79,6 +81,47 @@ describe('Financeiro', () => {
         const [first, retry] = financeApi.createPayment.mock.calls.map(([payload]) => payload)
         expect(first.idempotencyKey).toMatch(UUID)
         expect(retry.idempotencyKey).toBe(first.idempotencyKey)
+    })
+
+    it('carrega mais pagamentos e despesas além da primeira página', async () => {
+        const second = { ...PAYMENT, id: '44444444-4444-4444-8444-444444444444', amount: '15.00' }
+        const expense = { id: 'e1', description: 'Aluguel', amount: '900.00', spent_at: '2026-11-02T13:00:00.000Z', source_type: 'manual' }
+        const older = { ...expense, id: 'e2', description: 'Luz' }
+        financeApi.getFinanceOverview.mockResolvedValue({
+            ...OVERVIEW, paymentsTotal: 2, expenses: [expense], expensesTotal: 2
+        })
+        schedulingApi.getAppointments.mockResolvedValue([])
+        render(<Finance />)
+        await screen.findByRole('heading', { name: 'Pagamentos' })
+
+        expect(screen.getAllByText('Mostrando 1 de 2.')).toHaveLength(2)
+        financeApi.listPayments.mockResolvedValue({ rows: [PAYMENT, second], total: 2 })
+        fireEvent.click(screen.getByRole('button', { name: 'Carregar mais pagamentos' }))
+        expect(await screen.findByText('R$ 15,00')).toBeTruthy()
+        const [from, to, options] = financeApi.listPayments.mock.calls[0]
+        expect(from).toBe(financeApi.getFinanceOverview.mock.calls[0][0])
+        expect(to).toBe(financeApi.getFinanceOverview.mock.calls[0][1])
+        expect(options).toEqual({ offset: 1 })
+        expect(screen.getAllByRole('button', { name: 'Estornar' })).toHaveLength(2)
+        expect(screen.queryByRole('button', { name: 'Carregar mais pagamentos' })).toBeNull()
+
+        financeApi.listExpenses.mockResolvedValue({ rows: [older], total: 2 })
+        fireEvent.click(screen.getByRole('button', { name: 'Carregar mais despesas' }))
+        expect(await screen.findByText('Luz')).toBeTruthy()
+        expect(financeApi.listExpenses.mock.calls[0][2]).toEqual({ offset: 1 })
+        expect(screen.queryByText(/Mostrando/)).toBeNull()
+    })
+
+    it('se carregar mais falhar, avisa e mantém o botão', async () => {
+        financeApi.getFinanceOverview.mockResolvedValue({ ...OVERVIEW, paymentsTotal: 5 })
+        schedulingApi.getAppointments.mockResolvedValue([])
+        render(<Finance />)
+        await screen.findByRole('heading', { name: 'Pagamentos' })
+
+        financeApi.listPayments.mockRejectedValue({ response: { status: 500, data: {} } })
+        fireEvent.click(screen.getByRole('button', { name: 'Carregar mais pagamentos' }))
+        expect(await screen.findByText('Não foi possível concluir a solicitação agora. Tente novamente.')).toBeTruthy()
+        expect(screen.getByRole('button', { name: 'Carregar mais pagamentos' })).toBeTruthy()
     })
 
     it('depois de uma falha, mudar o valor gera uma chave nova; mudar só a observação mantém', async () => {

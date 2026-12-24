@@ -20,9 +20,12 @@ export async function deleteProduct(id) {
     await api.delete(`/products/${id}`)
 }
 
-export async function listMovements(productId) {
-    const params = productId ? { params: { productId } } : undefined
-    return (await api.get('/products/movements', params)).data.movements
+// A page of the stock history (newest first) and how many movements it has in all.
+export async function listMovements(productId, { offset = 0 } = {}) {
+    const params = { ...(productId ? { productId } : {}), ...(offset ? { offset } : {}) }
+    const response = await api.get('/products/movements', { params })
+    const movements = response.data.movements
+    return { movements, total: Number(response.headers?.['x-total-count'] ?? movements.length) }
 }
 
 export async function recordMovement(payload) {

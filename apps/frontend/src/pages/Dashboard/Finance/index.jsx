@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { getFinanceOverview } from '../../../services/financeApi.js'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getFinanceOverview, listExpenses, listPayments } from '../../../services/financeApi.js'
+import LoadMore from '../../../components/ui/LoadMore.jsx'
 import { getAppointments } from '../../../services/schedulingApi.js'
 import {
     fortalezaToday,
@@ -33,6 +34,11 @@ export default function Finance() {
     const [refundTarget, setRefundTarget] = useState('')
     const [editingExpense, setEditingExpense] = useState(null)
     const [refreshKey, setRefreshKey] = useState(0)
+    // The overview brings the first page; "Carregar mais" appends the next ones.
+    const [totals, setTotals] = useState({ payments: 0, expenses: 0 })
+    const [loadingMore, setLoadingMore] = useState('')
+    const [loadMoreError, setLoadMoreError] = useState({ payments: '', expenses: '' })
+    const currentRequest = useRef('')
 
     const { from, to, invalid: periodInvalid } = periodBounds(fromDate, toDate)
     const requestKey = `${from}|${to}|${refreshKey}`
@@ -52,12 +58,19 @@ export default function Finance() {
         if (periodInvalid) return undefined
 
         let active = true
+        // A page from "Carregar mais" still in flight belongs to the old data.
+        currentRequest.current = requestKey
         getFinanceOverview(from, to)
             .then((overview) => {
                 if (!active) return
                 setSummary(overview.summary)
                 setPayments(overview.payments)
                 setExpenses(overview.expenses)
+                setTotals({
+                    payments: overview.paymentsTotal ?? overview.payments.length,
+                    expenses: overview.expensesTotal ?? overview.expenses.length
+                })
+                setLoadMoreError({ payments: '', expenses: '' })
                 setCategories(overview.categories)
                 setError('')
                 setLoadedKey(requestKey)
@@ -91,6 +104,30 @@ export default function Finance() {
 
         return () => { active = false }
     }, [from, to, periodInvalid, refreshKey])
+
+    async function loadMore(kind) {
+        const [fetchPage, rows, setRows] = kind === 'payments'
+            ? [listPayments, payments, setPayments]
+            : [listExpenses, expenses, setExpenses]
+        const startedFor = currentRequest.current
+        setLoadingMore(kind)
+        setLoadMoreError((current) => ({ ...current, [kind]: '' }))
+        try {
+            const page = await fetchPage(from, to, { offset: rows.length })
+            // The period changed or the data reloaded meanwhile: this page is stale.
+            if (currentRequest.current !== startedFor) return
+            setRows((current) => {
+                const known = new Set(current.map((row) => row.id))
+                return [...current, ...page.rows.filter((row) => !known.has(row.id))]
+            })
+            setTotals((current) => ({ ...current, [kind]: page.total }))
+        } catch (loadError) {
+            if (currentRequest.current !== startedFor) return
+            setLoadMoreError((current) => ({ ...current, [kind]: getErrorMessage(loadError, 'Não foi possível carregar mais itens.') }))
+        } finally {
+            setLoadingMore((current) => (current === kind ? '' : current))
+        }
+    }
 
     function notify(text) {
         setMessage(text)
@@ -230,6 +267,14 @@ export default function Finance() {
                                     ))}
                                 </ul>
                             )}
+                            <LoadMore
+                                shown={payments.length}
+                                total={totals.payments}
+                                loading={loadingMore === 'payments'}
+                                error={loadMoreError.payments}
+                                label="Carregar mais pagamentos"
+                                onLoadMore={() => loadMore('payments')}
+                            />
                         </section>
 
                         <section className="dashboard-management__panel" aria-labelledby="finance-expenses-title">
@@ -263,6 +308,14 @@ export default function Finance() {
                                     })}
                                 </ul>
                             )}
+                            <LoadMore
+                                shown={expenses.length}
+                                total={totals.expenses}
+                                loading={loadingMore === 'expenses'}
+                                error={loadMoreError.expenses}
+                                label="Carregar mais despesas"
+                                onLoadMore={() => loadMore('expenses')}
+                            />
                         </section>
                     </div>
 

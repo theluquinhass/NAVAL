@@ -85,12 +85,21 @@ async function insertIdempotent(supabase, table, profileId, { record, columns, i
 export async function getFinanceOverview(token, userId, from, to) {
     const [summary, payments, expenses, categories, sales] = await Promise.all([
         getFinanceSummary(token, userId, from, to),
-        listPayments(token, userId, from, to),
-        listExpenses(token, userId, from, to),
+        listPayments(token, userId, from, to, DEFAULT_PAGINATION, { withCount: true }),
+        listExpenses(token, userId, from, to, DEFAULT_PAGINATION, { withCount: true }),
         listCategories(token, userId),
         listSales(token, userId, from, to)
     ])
-    return { summary, payments, expenses, categories, sales }
+    // The lists hold the first page; the totals let the page offer "Carregar mais".
+    return {
+        summary,
+        payments: payments.rows,
+        paymentsTotal: payments.count ?? payments.rows.length,
+        expenses: expenses.rows,
+        expensesTotal: expenses.count ?? expenses.rows.length,
+        categories,
+        sales
+    }
 }
 
 export async function getFinanceSummary(token, userId, from, to) {
