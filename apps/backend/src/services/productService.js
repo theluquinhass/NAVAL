@@ -139,6 +139,7 @@ export async function listMovements(token, userId, productId = null, pagination 
     const { data, error, count } = await query
         .order('occurred_at', { ascending: false })
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
 
     if (error) throw new Error('MOVEMENTS_READ_FAILED', { cause: error })

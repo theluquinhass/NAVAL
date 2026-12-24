@@ -12,7 +12,8 @@ import FormActions from './FormActions.jsx'
 import { NOTE_PRIVACY_HINT } from '../../../utils/notePrivacy.js'
 import { parseMoneyInput } from '../../../utils/money.js'
 
-// Fields the server compares when a key is reused (financeService.js).
+// Changing one of these after a send makes a new record (new key). Other fields keep the
+// key; the server compares them too and answers 409 if they differ (financeService.js).
 const PAYMENT_IDENTITY = ['amount', 'appointmentId', 'method']
 
 export default function PaymentForm({ appointments, appointmentsError, onCancel, onSaved }) {

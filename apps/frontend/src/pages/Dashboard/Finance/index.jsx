@@ -271,6 +271,7 @@ export default function Finance() {
                                 shown={payments.length}
                                 total={totals.payments}
                                 loading={loadingMore === 'payments'}
+                                disabled={loading}
                                 error={loadMoreError.payments}
                                 label="Carregar mais pagamentos"
                                 onLoadMore={() => loadMore('payments')}
@@ -312,6 +313,7 @@ export default function Finance() {
                                 shown={expenses.length}
                                 total={totals.expenses}
                                 loading={loadingMore === 'expenses'}
+                                disabled={loading}
                                 error={loadMoreError.expenses}
                                 label="Carregar mais despesas"
                                 onLoadMore={() => loadMore('expenses')}

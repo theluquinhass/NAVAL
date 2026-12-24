@@ -150,10 +150,14 @@ export default function ProductsMovements() {
     const [total, setTotal] = useState(0)
     const [loadingMore, setLoadingMore] = useState(false)
     const [loadMoreError, setLoadMoreError] = useState('')
+    // A background reload (after saving) keeps the list on screen; "Carregar mais" waits for it.
+    const [reloading, setReloading] = useState(false)
     const generation = useRef(0)
 
     const loadData = useCallback(async (isActive = () => true) => {
         generation.current += 1
+        const current = generation.current
+        setReloading(true)
         try {
             const [nextProducts, firstPage] = await Promise.all([
                 listProducts(),
@@ -173,6 +177,7 @@ export default function ProductsMovements() {
             setError(getErrorMessage(loadError, 'Não foi possível carregar as movimentações.'))
         } finally {
             if (isActive()) setLoading(false)
+            if (generation.current === current) setReloading(false)
         }
     }, [productFilter])
 
@@ -297,6 +302,7 @@ export default function ProductsMovements() {
                         shown={movements.length}
                         total={total}
                         loading={loadingMore}
+                        disabled={reloading}
                         error={loadMoreError}
                         label="Carregar mais movimentações"
                         onLoadMore={loadMore}

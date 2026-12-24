@@ -81,6 +81,27 @@ describe('Movimentações – histórico', () => {
         expect(screen.queryByRole('button', { name: 'Carregar mais movimentações' })).toBeNull()
     })
 
+    it('enquanto o histórico recarrega depois de salvar, "Carregar mais" fica desativado', async () => {
+        productsApi.listProducts.mockResolvedValue([POMADA, GEL])
+        productsApi.listMovements.mockResolvedValueOnce(page(MOVEMENTS.slice(0, 2), 3))
+        productsApi.recordMovement.mockResolvedValue({})
+        renderPage()
+        await screen.findByText('Mostrando 2 de 3.')
+
+        let finishReload
+        productsApi.listMovements.mockReturnValueOnce(new Promise((resolve) => { finishReload = resolve }))
+        await openForm()
+        change('Produto', 'prod-1')
+        change('Quantidade', '1')
+        submit()
+        await screen.findByText('Estoque atualizado.')
+
+        const button = screen.getByRole('button', { name: 'Carregar mais movimentações' })
+        expect(button.disabled).toBe(true)
+        finishReload(page(MOVEMENTS.slice(0, 2), 4))
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Carregar mais movimentações' }).disabled).toBe(false))
+    })
+
     it('mostra a data da venda, não a do cadastro', async () => {
         productsApi.listProducts.mockResolvedValue([POMADA])
         productsApi.listMovements.mockResolvedValue(page([
