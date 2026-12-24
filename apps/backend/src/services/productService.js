@@ -16,6 +16,9 @@ const FINANCE_PAYMENT_COLUMNS = 'id, sale_id, amount, paid_at, method, note, sou
 const FINANCE_REFUND_COLUMNS = 'id, payment_id, amount, refunded_at, reason, created_at'
 const FINANCE_EXPENSE_COLUMNS = 'id, description, amount, spent_at, note, source_type, inventory_movement_id, created_at'
 const TIME_ZONE = 'America/Fortaleza'
+// payment_id=in.(...) goes in the URL: 100 UUIDs keep it near 4 KB, well under
+// the ~16 KB the Supabase gateway accepts (500 IDs would pass 19 KB).
+const REFUND_LOOKUP_BATCH_SIZE = 100
 
 const MESSAGE_CODES = [
     ['BARBERSHOP_NOT_FOUND', 'BARBERSHOP_NOT_FOUND'],
@@ -204,6 +207,30 @@ export async function refundSale(token, userId, saleId, payload) {
     return data
 }
 
+function chunk(items, size) {
+    return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+        items.slice(index * size, (index + 1) * size)
+    )
+}
+
+async function listRefundsForPayments(supabase, profileId, paymentIds) {
+    const results = await Promise.all(chunk(paymentIds, REFUND_LOOKUP_BATCH_SIZE).map((ids) =>
+        supabase
+            .from(REFUNDS_TABLE)
+            .select(FINANCE_REFUND_COLUMNS)
+            .eq('profile_id', profileId)
+            .in('payment_id', ids)
+            .order('refunded_at', { ascending: false })
+    ))
+
+    const failed = results.find((result) => result.error)
+    if (failed) throw new Error('PRODUCT_FINANCE_READ_FAILED', { cause: failed.error })
+
+    return results
+        .flatMap((result) => result.data ?? [])
+        .sort((a, b) => Date.parse(b.refunded_at) - Date.parse(a.refunded_at))
+}
+
 export async function getProductFinanceOverview(token, userId, from, to, pagination = DEFAULT_PAGINATION) {
     const { supabase, profileId } = await getContext(token, userId)
     const [totalsResult, salesResult, paymentsResult, purchasesResult] = await Promise.all([
@@ -254,17 +281,7 @@ export async function getProductFinanceOverview(token, userId, from, to, paginat
     // computes each sale's remaining amount from them (a refund recorded in an
     // earlier period still counts). The period totals come from the RPC above.
     if (payments.length > 0) {
-        const refundsResult = await supabase
-            .from(REFUNDS_TABLE)
-            .select(FINANCE_REFUND_COLUMNS)
-            .eq('profile_id', profileId)
-            .in('payment_id', payments.map((payment) => payment.id))
-            .order('refunded_at', { ascending: false })
-
-        if (refundsResult.error) {
-            throw new Error('PRODUCT_FINANCE_READ_FAILED', { cause: refundsResult.error })
-        }
-        refunds = refundsResult.data ?? []
+        refunds = await listRefundsForPayments(supabase, profileId, payments.map((payment) => payment.id))
     }
 
     const grossCents = Number(totals.gross_revenue_cents ?? 0)

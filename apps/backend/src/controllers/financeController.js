@@ -33,10 +33,12 @@ const CONFLICT_CODES = new Set([
     'REFUND_INVALID',
     'INVALID_FINANCE_LINK',
     'CATEGORY_DUPLICATE',
-    'STOCK_EXPENSE_CONFLICT'
+    'STOCK_EXPENSE_CONFLICT',
+    'IDEMPOTENCY_KEY_REUSED'
 ])
 const CONFLICT_MESSAGES = {
-    STOCK_EXPENSE_CONFLICT: 'Não é possível alterar uma despesa vinculada a uma entrada de estoque.'
+    STOCK_EXPENSE_CONFLICT: 'Não é possível alterar uma despesa vinculada a uma entrada de estoque.',
+    IDEMPOTENCY_KEY_REUSED: 'Esse registro já foi salvo com outros dados. Recarregue a página e confira antes de registrar de novo.'
 }
 
 function handleFinanceError(error, res, action) {

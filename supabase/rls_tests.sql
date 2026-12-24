@@ -1867,6 +1867,21 @@ begin
     raise notice 'OK exportação traz os bloqueios só da própria barbearia';
 end $$;
 
+-- Expenses: one idempotency key per barbershop (202612240001).
+do $$
+begin
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    insert into public.expenses (profile_id, description, amount, spent_at, idempotency_key)
+    values ('aaaaaaaa-0000-4000-8000-000000000001', 'Café', 10, now(), '66666666-0000-4000-8000-000000000001');
+    raise notice 'OK dono registra despesa com chave de idempotência';
+end $$;
+
+select rls_test.expect_blocked(
+    'expenses insert / idempotency key repetida',
+    $$insert into public.expenses (profile_id, description, amount, spent_at, idempotency_key)
+      values ('aaaaaaaa-0000-4000-8000-000000000001', 'Café de novo', 10, now(), '66666666-0000-4000-8000-000000000001')$$,
+    '11111111-1111-4111-8111-111111111111', '23505');
+
 -- Booking page personalization (202612170001).
 do $$
 declare v_count bigint; v_page record; v_export jsonb;

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { listMovements, listProducts, recordMovement } from '../../../../services/productsApi.js'
 import { formatDateTime, formatMoney, getErrorMessage } from '../../../../utils/dashboard.js'
+import LoadMore from '../../../../components/ui/LoadMore.jsx'
 import '../../management.css'
 import '../products.css'
 import { NOTE_PRIVACY_HINT } from '../../../../utils/notePrivacy.js'
@@ -145,21 +146,30 @@ export default function ProductsMovements() {
     const [message, setMessage] = useState('')
     const [form, setForm] = useState('')
     const [movementProductId, setMovementProductId] = useState('')
+    // The first page comes with the total; "Carregar mais" appends the next ones.
+    const [total, setTotal] = useState(0)
+    const [loadingMore, setLoadingMore] = useState(false)
+    const [loadMoreError, setLoadMoreError] = useState('')
+    const generation = useRef(0)
 
     const loadData = useCallback(async (isActive = () => true) => {
+        generation.current += 1
         try {
-            const [nextProducts, nextMovements] = await Promise.all([
+            const [nextProducts, firstPage] = await Promise.all([
                 listProducts(),
                 listMovements(productFilter || null)
             ])
             if (!isActive()) return
             setProducts(nextProducts)
-            setMovements(nextMovements)
+            setMovements(firstPage.movements)
+            setTotal(firstPage.total)
+            setLoadMoreError('')
             setError('')
         } catch (loadError) {
             if (!isActive()) return
             setProducts([])
             setMovements([])
+            setTotal(0)
             setError(getErrorMessage(loadError, 'Não foi possível carregar as movimentações.'))
         } finally {
             if (isActive()) setLoading(false)
@@ -178,6 +188,27 @@ export default function ProductsMovements() {
         () => Object.fromEntries(products.map((product) => [product.id, product.name])),
         [products]
     )
+
+    async function loadMore() {
+        const startedFor = generation.current
+        setLoadingMore(true)
+        setLoadMoreError('')
+        try {
+            const page = await listMovements(productFilter || null, { offset: movements.length })
+            // The filter changed or the list reloaded meanwhile: this page is stale.
+            if (generation.current !== startedFor) return
+            setMovements((current) => {
+                const known = new Set(current.map((movement) => movement.id))
+                return [...current, ...page.movements.filter((movement) => !known.has(movement.id))]
+            })
+            setTotal(page.total)
+        } catch (loadError) {
+            if (generation.current !== startedFor) return
+            setLoadMoreError(getErrorMessage(loadError, 'Não foi possível carregar mais movimentações.'))
+        } finally {
+            setLoadingMore(false)
+        }
+    }
 
     function saved(text) {
         setMessage(text)
@@ -230,7 +261,7 @@ export default function ProductsMovements() {
                 <section className="dashboard-management__panel" aria-labelledby="movements-list-title">
                     <div className="dashboard-management__panel-heading">
                         <h2 id="movements-list-title">Histórico de estoque</h2>
-                        <p>{movements.length} movimentação(ões) no filtro selecionado.</p>
+                        <p>{Math.max(total, movements.length)} movimentação(ões) no filtro selecionado.</p>
                     </div>
                     <label className="dashboard-management__field products-filter" htmlFor="movement-filter">Filtrar por produto
                         <select id="movement-filter" value={productFilter} onChange={(event) => {
@@ -262,6 +293,14 @@ export default function ProductsMovements() {
                             ))}
                         </ul>
                     )}
+                    <LoadMore
+                        shown={movements.length}
+                        total={total}
+                        loading={loadingMore}
+                        error={loadMoreError}
+                        label="Carregar mais movimentações"
+                        onLoadMore={loadMore}
+                    />
                 </section>
             )}
         </main>

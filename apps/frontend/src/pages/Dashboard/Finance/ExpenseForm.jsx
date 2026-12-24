@@ -1,10 +1,14 @@
 import { useState } from 'react'
+import { useIdempotencyKey } from '../../../hooks/useIdempotencyKey.js'
 import { createExpense, updateExpense } from '../../../services/financeApi.js'
 import { fortalezaInputValue, getErrorMessage, toFortalezaIso } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
 import FormActions from './FormActions.jsx'
 import { NOTE_PRIVACY_HINT } from '../../../utils/notePrivacy.js'
 import { parseMoneyInput } from '../../../utils/money.js'
+
+// Fields the server compares when a key is reused (financeService.js).
+const EXPENSE_IDENTITY = ['amount', 'description', 'categoryId']
 
 export default function ExpenseForm({ categories, expense, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -17,10 +21,13 @@ export default function ExpenseForm({ categories, expense, onCancel, onSaved }) 
     })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
+    // New expenses only: retries resend the key, so a lost response is not saved twice.
+    const idempotency = useIdempotencyKey(EXPENSE_IDENTITY)
 
     function change(event) {
         const { name, value } = event.target
         setForm((current) => ({ ...current, [name]: value }))
+        idempotency.fieldChanged(name)
         setError('')
     }
 
@@ -47,8 +54,13 @@ export default function ExpenseForm({ categories, expense, onCancel, onSaved }) 
         setSaving(true)
         setError('')
         try {
-            if (expense) await updateExpense(expense.id, payload)
-            else await createExpense(payload)
+            if (expense) {
+                await updateExpense(expense.id, payload)
+            } else {
+                idempotency.markSent()
+                await createExpense({ ...payload, idempotencyKey: idempotency.key })
+                idempotency.saved()
+            }
             onSaved(expense ? 'Despesa atualizada.' : 'Despesa registrada.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível salvar a despesa.'))

@@ -26,6 +26,27 @@ export async function listScheduleBlocks(token, userId, from, to) {
     return data ?? []
 }
 
+/**
+ * The first customer the block would cover and how many there are, with the
+ * same rule as the trigger: confirmed and not started yet. Best effort: any
+ * failure returns null and the owner still gets the general message.
+ */
+async function findBlockConflict(supabase, profileId, { startsAt, endsAt }) {
+    const { data, count, error } = await supabase
+        .from('appointments')
+        .select('customer_name, starts_at', { count: 'exact' })
+        .eq('profile_id', profileId)
+        .eq('status', 'confirmed')
+        .gt('starts_at', new Date().toISOString())
+        .lt('starts_at', endsAt)
+        .gt('ends_at', startsAt)
+        .order('starts_at')
+        .limit(1)
+    const first = data?.[0]
+    if (error || !first) return null
+    return { customerName: first.customer_name?.trim() || 'cliente', startsAt: first.starts_at, count: count ?? 1 }
+}
+
 export async function createScheduleBlock(token, userId, payload) {
     const { supabase, profileId } = await getContext(token, userId)
     const { data, error } = await supabase
@@ -34,7 +55,10 @@ export async function createScheduleBlock(token, userId, payload) {
         .select(BLOCK_COLUMNS)
         .single()
     // PT409: a confirmed appointment is inside the interval (migration 202612140001).
-    if (error?.code === 'PT409') throw new Error('BLOCK_CONFLICT', { cause: error })
+    if (error?.code === 'PT409') {
+        const conflict = await findBlockConflict(supabase, profileId, payload)
+        throw Object.assign(new Error('BLOCK_CONFLICT', { cause: error }), { conflict })
+    }
     if (error) throw new Error('SCHEDULE_BLOCK_CREATE_FAILED', { cause: error })
     return data
 }

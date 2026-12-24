@@ -1,16 +1,19 @@
 import { useState } from 'react'
+import { useIdempotencyKey } from '../../../hooks/useIdempotencyKey.js'
 import { createRefund } from '../../../services/financeApi.js'
 import {
     fortalezaInputValue,
     formatDateTime,
     formatMoney,
     getErrorMessage,
-    newIdempotencyKey,
     toFortalezaIso
 } from '../../../utils/dashboard.js'
 import { validAmount } from './financeValidation.js'
 import FormActions from './FormActions.jsx'
 import { parseMoneyInput } from '../../../utils/money.js'
+
+// Fields the server compares when a key is reused (financeService.js).
+const REFUND_IDENTITY = ['amount', 'paymentId']
 
 export default function RefundForm({ payments, initialPaymentId, onCancel, onSaved }) {
     const [form, setForm] = useState({
@@ -21,13 +24,13 @@ export default function RefundForm({ payments, initialPaymentId, onCancel, onSav
     })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
-    // One key per record: retries after a failure resend it, so a request that
-    // reached the server but lost its response is not recorded twice.
-    const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey())
+    // Retries resend the key; editing the amount or payment after a send makes a new record.
+    const idempotency = useIdempotencyKey(REFUND_IDENTITY)
 
     function change(event) {
         const { name, value } = event.target
         setForm((current) => ({ ...current, [name]: value }))
+        idempotency.fieldChanged(name)
         setError('')
     }
 
@@ -45,14 +48,15 @@ export default function RefundForm({ payments, initialPaymentId, onCancel, onSav
         setSaving(true)
         setError('')
         try {
+            idempotency.markSent()
             await createRefund({
                 paymentId: form.paymentId,
                 amount: parseMoneyInput(form.amount),
                 refundedAt: toFortalezaIso(form.refundedAt),
                 reason: form.reason.trim() || null,
-                idempotencyKey
+                idempotencyKey: idempotency.key
             })
-            setIdempotencyKey(newIdempotencyKey())
+            idempotency.saved()
             onSaved('Estorno registrado. O pagamento original foi mantido.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível registrar o estorno.'))

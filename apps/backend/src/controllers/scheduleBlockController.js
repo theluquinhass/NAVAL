@@ -8,7 +8,24 @@ const KNOWN_ERRORS = {
     BLOCK_CONFLICT: [409, 'Já tem cliente marcado nesse intervalo. Cancele ou remarque o horário antes de bloquear.']
 }
 
+const TIME_ZONE = 'America/Fortaleza'
+
+function formatWhen(iso) {
+    const date = new Date(iso)
+    const part = (options) => new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, ...options }).format(date)
+    return `${part({ weekday: 'short' })} ${part({ day: '2-digit', month: '2-digit' })} às ${part({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
+}
+
+/** "Bia, sex. 26/12 às 14:00 (e mais 2)" — tells the owner which booking is in the way. */
+function conflictMessage({ customerName, startsAt, count }) {
+    const others = count > 1 ? ` (e mais ${count - 1})` : ''
+    return `Já tem cliente marcado nesse intervalo: ${customerName}, ${formatWhen(startsAt)}${others}. Cancele ou remarque antes de bloquear.`
+}
+
 function respondError(res, error) {
+    if (error.message === 'BLOCK_CONFLICT' && error.conflict) {
+        return res.status(409).json({ error: conflictMessage(error.conflict), code: 'BLOCK_CONFLICT' })
+    }
     const known = KNOWN_ERRORS[error.message]
     if (known) return res.status(known[0]).json({ error: known[1], code: error.message })
     console.error(`[schedule-blocks] ${error.message}`, error.cause?.code ?? '', error.cause?.message ?? '')

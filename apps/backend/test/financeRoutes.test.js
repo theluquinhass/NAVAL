@@ -197,6 +197,21 @@ test('maps an invalid refund to HTTP 409 and validates ids on parameterized rout
     assert.equal(calls.length, 1)
 })
 
+test('a reused idempotency key with other data answers 409 with a clear message', async () => {
+    reset()
+    implementation = { createPayment: () => { throw new Error('IDEMPOTENCY_KEY_REUSED') } }
+    const response = await request('/finance/payments', {
+        method: 'POST',
+        body: { amount: '5.00', paidAt: RECENT, method: 'Pix', idempotencyKey: ID }
+    })
+
+    assert.equal(response.status, 409)
+    assert.deepEqual(await response.json(), {
+        error: 'Esse registro já foi salvo com outros dados. Recarregue a página e confira antes de registrar de novo.',
+        code: 'IDEMPOTENCY_KEY_REUSED'
+    })
+})
+
 test('deletes a category with HTTP 204 and maps a missing record to HTTP 404', async () => {
     reset()
     implementation = { deleteCategory: () => ({ id: ID }) }

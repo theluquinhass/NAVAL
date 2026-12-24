@@ -194,6 +194,8 @@ test('checkout novo cria cliente e assinatura de R$ 35 vencendo hoje e devolve o
     assert.equal(subscription.cycle, 'MONTHLY')
     assert.equal(subscription.billingType, 'PIX')
     assert.equal(subscription.nextDueDate, service.fortalezaToday())
+    // NAVAL charges Pix one invoice at a time; the Pix Automático offer stays off.
+    assert.equal(subscription.pixAutomaticAuthorizationMode, 'DISABLED')
     assert.deepEqual(called('store.replace')[0], ['store.replace', SHOP, null, {
         status: 'pending', asaas_customer_id: 'cus_new', asaas_subscription_id: 'sub_new', billing_type: 'PIX', plan: 'monthly', canceled_at: null
     }])
@@ -272,6 +274,8 @@ test('refazer checkout pendente apaga a assinatura antiga e reaproveita o client
     assert.deepEqual(called('asaas.deleteSubscription')[0][1], 'sub_old')
     assert.equal(called('asaas.createCustomer').length, 0)
     assert.equal(called('asaas.createSubscription')[0][1].customer, 'cus_old')
+    // Card subscriptions never get the Pix Automático offer: the field is not sent.
+    assert.equal('pixAutomaticAuthorizationMode' in called('asaas.createSubscription')[0][1], false)
     // A customer created before (e.g. with the barbershop name) gets the barber's name.
     // ...and the e-mail, without which Asaas cannot send the Pix charges.
     assert.deepEqual(called('asaas.updateCustomer')[0].slice(1), ['cus_old', { name: 'José da Silva', cpfCnpj: '52998224725', email: 'dono@example.com' }])

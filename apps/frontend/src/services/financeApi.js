@@ -12,8 +12,14 @@ export async function getFinanceSummary(from, to) {
     return (await api.get('/finance/summary', params(from, to))).data.summary
 }
 
-export async function listPayments(from, to) {
-    return (await api.get('/finance/payments', params(from, to))).data.payments
+// A page of the period's list (newest first) and how many rows it has in all.
+async function listPage(path, key, from, to, offset) {
+    const response = await api.get(path, { params: { from, to, offset } })
+    return { rows: response.data[key], total: Number(response.headers?.['x-total-count'] ?? response.data[key].length) }
+}
+
+export async function listPayments(from, to, { offset = 0 } = {}) {
+    return listPage('/finance/payments', 'payments', from, to, offset)
 }
 
 export async function createPayment(payload) {
@@ -24,8 +30,8 @@ export async function createRefund(payload) {
     return (await api.post('/finance/refunds', payload)).data.refund
 }
 
-export async function listExpenses(from, to) {
-    return (await api.get('/finance/expenses', params(from, to))).data.expenses
+export async function listExpenses(from, to, { offset = 0 } = {}) {
+    return listPage('/finance/expenses', 'expenses', from, to, offset)
 }
 
 export async function createExpense(payload) {
