@@ -112,6 +112,26 @@ describe('Financeiro', () => {
         expect(screen.queryByText(/Mostrando/)).toBeNull()
     })
 
+    it('enquanto os dados recarregam, "Carregar mais" fica desativado', async () => {
+        financeApi.getFinanceOverview.mockResolvedValue({ ...OVERVIEW, paymentsTotal: 5 })
+        schedulingApi.getAppointments.mockResolvedValue([])
+        render(<Finance />)
+        await screen.findByRole('heading', { name: 'Pagamentos' })
+        expect(screen.getByRole('button', { name: 'Carregar mais pagamentos' }).disabled).toBe(false)
+
+        let finishReload
+        financeApi.getFinanceOverview.mockReturnValueOnce(new Promise((resolve) => { finishReload = resolve }))
+        financeApi.createCategory.mockResolvedValue({ id: 'c1', name: 'Aluguel' })
+        fireEvent.change(screen.getByLabelText('Nova categoria'), { target: { value: 'Aluguel' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+        await screen.findByText('Atualizando dados financeiros...')
+
+        expect(screen.getByRole('button', { name: 'Carregar mais pagamentos' }).disabled).toBe(true)
+        finishReload({ ...OVERVIEW, paymentsTotal: 5 })
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Carregar mais pagamentos' }).disabled).toBe(false))
+        expect(financeApi.listPayments).not.toHaveBeenCalled()
+    })
+
     it('se carregar mais falhar, avisa e mantém o botão', async () => {
         financeApi.getFinanceOverview.mockResolvedValue({ ...OVERVIEW, paymentsTotal: 5 })
         schedulingApi.getAppointments.mockResolvedValue([])
