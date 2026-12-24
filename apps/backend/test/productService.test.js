@@ -293,7 +293,9 @@ test('movimentações são paginadas no banco pela data informada, não pela do 
     assert.match(calls[1].selected, /\boccurred_at\b/)
     assert.deepEqual(calls[1].orders, [
         { column: 'occurred_at', options: { ascending: false } },
-        { column: 'created_at', options: { ascending: false } }
+        { column: 'created_at', options: { ascending: false } },
+        // A sale writes all its movements in one transaction (same created_at).
+        { column: 'id', options: { ascending: false } }
     ])
     assert.deepEqual(calls[1].range, [50, 99])
     assert.deepEqual(movements, rows)

@@ -145,6 +145,8 @@ export async function listPayments(token, userId, from, to, pagination = DEFAULT
         .gte('paid_at', from)
         .lt('paid_at', to)
         .order('paid_at', { ascending: false })
+        // Tie-break so offset pages never skip or repeat rows with the same date.
+        .order('id', { ascending: false })
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
 
     if (error) throw new Error('PAYMENTS_READ_FAILED', { cause: error })
@@ -206,6 +208,8 @@ export async function listExpenses(token, userId, from, to, pagination = DEFAULT
         .gte('spent_at', from)
         .lt('spent_at', to)
         .order('spent_at', { ascending: false })
+        // Tie-break so offset pages never skip or repeat rows with the same date.
+        .order('id', { ascending: false })
         .range(pagination.offset, pagination.offset + pagination.limit - 1)
 
     if (error) throw new Error('EXPENSES_READ_FAILED', { cause: error })

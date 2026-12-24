@@ -62,8 +62,9 @@ const supabase = {
                 call.filters.push([`${column} <`, value])
                 return this
             },
-            order(column) {
+            order(column, options) {
                 call.order = column
+                call.orders = [...(call.orders ?? []), { column, options }]
                 return this
             },
             limit(count) {
@@ -455,6 +456,21 @@ test('ranges list queries and reports the exact count on request', async () => {
     const call = calls.find((entry) => entry.table === 'payments')
     assert.deepEqual(result, { rows: [{ id: 'p1' }], count: 120 })
     assert.deepEqual(call.range, [50, 74])
+})
+
+test('payment and expense pages break ties by id so "Carregar mais" never skips or repeats a row', async () => {
+    reset()
+    await financeService.listPayments('token-1', 'user-1', FROM, TO, { limit: 50, offset: 50 })
+    await financeService.listExpenses('token-1', 'user-1', FROM, TO, { limit: 50, offset: 50 })
+
+    assert.deepEqual(calls.find((call) => call.table === 'payments').orders, [
+        { column: 'paid_at', options: { ascending: false } },
+        { column: 'id', options: { ascending: false } }
+    ])
+    assert.deepEqual(calls.find((call) => call.table === 'expenses').orders, [
+        { column: 'spent_at', options: { ascending: false } },
+        { column: 'id', options: { ascending: false } }
+    ])
 })
 
 test('scopes expense updates and category deletion to the resolved profile', async () => {
