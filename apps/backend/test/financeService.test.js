@@ -250,7 +250,7 @@ test('maps refund validation failures without deleting the original payment', as
 
 test('returns the original payment when the idempotency key was already used', async () => {
     reset()
-    const original = { id: 'pay-existing', amount: '12.35' }
+    const original = { id: 'pay-existing', amount: '12.35', appointment_id: null, method: 'Pix' }
     results.set('payments:idempotency', { data: original, error: null })
 
     const payment = await financeService.createPayment('token-1', 'user-1', {
@@ -265,7 +265,7 @@ test('returns the original payment when the idempotency key was already used', a
 
 test('re-reads the original record after a uniqueness race on payments and refunds', async () => {
     reset()
-    const originalPayment = { id: 'pay-existing', amount: '12.35' }
+    const originalPayment = { id: 'pay-existing', amount: '12.35', appointment_id: null, method: 'Pix' }
     results.set('payments:insert', { data: null, error: { code: '23505', message: 'duplicate' } })
     // The first lookup happens before the insert (no row yet); the second one
     // races with it and sees the row created by the other request.
@@ -281,7 +281,7 @@ test('re-reads the original record after a uniqueness race on payments and refun
     assert.equal(calls.filter((call) => call.table === 'payments' && call.mutation !== 'insert').length, 2)
 
     reset()
-    const originalRefund = { id: 'refund-existing', amount: '5.00' }
+    const originalRefund = { id: 'refund-existing', amount: '5.00', payment_id: ID }
     results.set('payment_refunds:insert', { data: null, error: { code: '23505', message: 'duplicate' } })
     results.set('payment_refunds:idempotency', [
         { data: null, error: null },
@@ -293,6 +293,77 @@ test('re-reads the original record after a uniqueness race on payments and refun
     })
     assert.deepEqual(refund, originalRefund)
     assert.equal(calls.filter((call) => call.table === 'payment_refunds' && call.mutation !== 'insert').length, 2)
+})
+
+test('refuses a reused idempotency key that arrives with different data', async () => {
+    reset()
+    results.set('payments:idempotency', { data: { id: 'pay-existing', amount: 12.35, appointment_id: null, method: 'Pix' }, error: null })
+    await assert.rejects(
+        financeService.createPayment('token-1', 'user-1', { amount: '15.00', paidAt: FROM, method: 'Pix', idempotencyKey: KEY }),
+        { message: 'IDEMPOTENCY_KEY_REUSED' }
+    )
+    assert.equal(calls.some((call) => call.mutation === 'insert'), false)
+
+    // Same amount written differently (12.35 vs "12.35") is still the same payment.
+    reset()
+    const same = { id: 'pay-existing', amount: 12.35, appointment_id: null, method: 'Pix' }
+    results.set('payments:idempotency', { data: same, error: null })
+    assert.deepEqual(
+        await financeService.createPayment('token-1', 'user-1', { amount: '12.35', paidAt: FROM, method: 'Pix', idempotencyKey: KEY }),
+        same
+    )
+
+    reset()
+    results.set('payment_refunds:idempotency', { data: { id: 'refund-existing', amount: '5.00', payment_id: 'other-payment' }, error: null })
+    await assert.rejects(
+        financeService.createRefund('token-1', 'user-1', { paymentId: ID, amount: '5.00', refundedAt: TO, idempotencyKey: KEY }),
+        { message: 'IDEMPOTENCY_KEY_REUSED' }
+    )
+
+    // The race path checks too: the row another request saved must match.
+    reset()
+    results.set('payments:insert', { data: null, error: { code: '23505', message: 'duplicate' } })
+    results.set('payments:idempotency', [
+        { data: null, error: null },
+        { data: { id: 'pay-existing', amount: '99.00', appointment_id: null, method: 'Pix' }, error: null }
+    ])
+    await assert.rejects(
+        financeService.createPayment('token-1', 'user-1', { amount: '12.35', paidAt: FROM, method: 'Pix', idempotencyKey: KEY }),
+        { message: 'IDEMPOTENCY_KEY_REUSED' }
+    )
+})
+
+test('expenses are idempotent: a retry returns the saved expense instead of a duplicate', async () => {
+    const payload = { categoryId: null, description: 'Café', amount: '18.90', spentAt: FROM, paymentMethod: null, note: null, idempotencyKey: KEY }
+
+    reset()
+    results.set('expenses:insert', { data: { id: 'exp-new' }, error: null })
+    await financeService.createExpense('token-1', 'user-1', payload)
+    const insert = calls.find((call) => call.table === 'expenses' && call.mutation === 'insert')
+    assert.equal(insert.record.idempotency_key, KEY)
+    assert.equal(insert.record.profile_id, 'shop-1')
+
+    reset()
+    const saved = { id: 'exp-existing', amount: '18.90', description: 'Café', category_id: null }
+    results.set('expenses:idempotency', { data: saved, error: null })
+    assert.deepEqual(await financeService.createExpense('token-1', 'user-1', payload), saved)
+    assert.equal(calls.some((call) => call.mutation === 'insert'), false)
+
+    reset()
+    results.set('expenses:idempotency', { data: { ...saved, amount: '20.00' }, error: null })
+    await assert.rejects(financeService.createExpense('token-1', 'user-1', payload), { message: 'IDEMPOTENCY_KEY_REUSED' })
+
+    reset()
+    results.set('expenses:insert', { data: null, error: { code: '23505', message: 'duplicate' } })
+    results.set('expenses:idempotency', [{ data: null, error: null }, { data: saved, error: null }])
+    assert.deepEqual(await financeService.createExpense('token-1', 'user-1', payload), saved)
+
+    // Editing an expense never touches its idempotency key.
+    reset()
+    results.set('expenses:update', { data: { id: ID }, error: null })
+    await financeService.updateExpense('token-1', 'user-1', ID, payload)
+    const update = calls.find((call) => call.mutation === 'update')
+    assert.equal('idempotency_key' in update.record, false)
 })
 
 test('exposes stock-purchase expenses and never accepts source fields from clients', async () => {

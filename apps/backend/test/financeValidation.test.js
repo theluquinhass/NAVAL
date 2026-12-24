@@ -115,6 +115,10 @@ test('validates expenses and editable categories', () => {
     assert.equal(expense.error, undefined)
     assert.equal(expense.payload.categoryId, ID)
 
+    assert.equal(expense.payload.idempotencyKey, null)
+    const keyed = validateExpensePayload({ description: 'Cafeina', amount: '1.00', spentAt: RECENT, idempotencyKey: ID })
+    assert.equal(keyed.payload.idempotencyKey, ID)
+    assert.match(validateExpensePayload({ description: 'Cafeina', amount: '1.00', spentAt: RECENT, idempotencyKey: 'x' }).error, /idempotencyKey/)
     assert.match(validateExpensePayload({ amount: '1.00', spentAt: RECENT }).error, /descrição/)
     assert.deepEqual(validateCategoryPayload({ name: 'Insumos' }).payload, { name: 'Insumos', isActive: true })
     assert.match(validateCategoryPayload({ name: 'Insumos', isActive: 'sim' }).error, /booleano/)

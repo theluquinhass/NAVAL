@@ -9,7 +9,7 @@ import {
 
 const PAYMENT_FIELDS = new Set(['appointmentId', 'amount', 'paidAt', 'method', 'note', 'idempotencyKey'])
 const REFUND_FIELDS = new Set(['paymentId', 'amount', 'refundedAt', 'reason', 'idempotencyKey'])
-const EXPENSE_FIELDS = new Set(['categoryId', 'description', 'amount', 'spentAt', 'paymentMethod', 'note'])
+const EXPENSE_FIELDS = new Set(['categoryId', 'description', 'amount', 'spentAt', 'paymentMethod', 'note', 'idempotencyKey'])
 const CATEGORY_FIELDS = new Set(['name', 'isActive'])
 
 function validateOptionalIdempotencyKey(value) {
@@ -106,9 +106,12 @@ export function validateExpensePayload(body) {
     if (paymentMethod.error) return paymentMethod
     const note = validateOptionalText(body.note, 'note', 500)
     if (note.error) return note
+    const idempotencyKey = validateOptionalIdempotencyKey(body.idempotencyKey)
+    if (idempotencyKey.error) return idempotencyKey
 
     return {
         payload: {
+            idempotencyKey: idempotencyKey.key,
             categoryId,
             description: description.text,
             amount: money.amount,
