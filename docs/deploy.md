@@ -125,9 +125,8 @@ O `.env` da raiz é lido pelo Docker Compose: `NAVAL_PUBLIC_ORIGIN` vira o `CORS
    ```sql
    select indexname from pg_indexes where tablename = 'barbershops' and indexname = 'barbershops_slug_key';
    ```
-4. **(humano)** Aplique, em ordem, as migrations pendentes de `supabase/migrations/`. As últimas são:
-   `202611290001` → `0002` → `0003` → `0004` → `0005` → `0006` → `0007` → `202611300001` → `202612010001` → `202612020001` → `202612030001` → `0002` → `202612040001` → `0002` → `0003` → `0004`.
-   As três últimas (`202612040002` a `0004`) trazem a recusa de avisos registrada, a exclusão de cliente, a exportação, a exclusão de conta e o aceite dos Termos (ver `docs/compliance/diagnostico.md`).
+4. **(humano)** Aplique, em ordem de prefixo, as migrations que o `verify_migrations.sql` mostrou como `PENDENTE` (ele lista todas as de `supabase/migrations/`; não há lista mantida à mão aqui). Leia o cabeçalho de cada arquivo: alguns pedem para ser aplicados **antes** do backend novo.
+   As `202612040002` a `0004` trazem a recusa de avisos registrada, a exclusão de cliente, a exportação, a exclusão de conta e o aceite dos Termos (ver `docs/compliance/diagnostico.md`).
    **Antes de liberar a exclusão de conta em produção**, teste num projeto de homologação: ela apaga o usuário em `auth.users` com uma função `security definer`, e o teste local usa um `auth` simplificado.
 5. Rode o `verify_migrations.sql` de novo: tudo deve aparecer `APLICADA`.
 6. Localmente, antes de aplicar, a suíte `supabase/run_rls_tests.sh` deve terminar em `TODOS OS TESTES DE RLS PASSARAM`.
