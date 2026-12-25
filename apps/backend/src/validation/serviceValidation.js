@@ -1,3 +1,7 @@
+// Same limits as the services table check (name) and the product form (description).
+const MAX_SERVICE_NAME_LENGTH = 120
+const MAX_SERVICE_DESCRIPTION_LENGTH = 500
+
 export function validateServicePayload(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return { error: 'O corpo da requisição deve ser um objeto.' }
@@ -11,9 +15,15 @@ export function validateServicePayload(body) {
     if (!name.trim()) {
         return { error: 'O campo name não pode estar vazio.' }
     }
+    if (name.trim().length > MAX_SERVICE_NAME_LENGTH) {
+        return { error: `O campo name deve ter no máximo ${MAX_SERVICE_NAME_LENGTH} caracteres.` }
+    }
 
     if (description !== undefined && description !== null && typeof description !== 'string') {
         return { error: 'O campo description deve ser um texto ou null.' }
+    }
+    if (typeof description === 'string' && description.trim().length > MAX_SERVICE_DESCRIPTION_LENGTH) {
+        return { error: `O campo description deve ter no máximo ${MAX_SERVICE_DESCRIPTION_LENGTH} caracteres.` }
     }
 
     if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {

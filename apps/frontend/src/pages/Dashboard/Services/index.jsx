@@ -153,6 +153,7 @@ export default function Services() {
                     id="service-name"
                     name="name"
                     type="text"
+                    maxLength={120}
                     value={form.name}
                     onChange={handleChange}
                     placeholder="Ex.: Corte degradê"
@@ -164,6 +165,7 @@ export default function Services() {
                 <textarea
                     id="service-description"
                     name="description"
+                    maxLength={500}
                     value={form.description}
                     onChange={handleChange}
                     placeholder="Ex.: Máquina e tesoura, com acabamento na navalha"

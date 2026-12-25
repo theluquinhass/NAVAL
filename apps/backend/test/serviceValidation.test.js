@@ -53,3 +53,19 @@ test('rejects a non-object request body', () => {
         assert.ok(validateServicePayload(body).error)
     }
 })
+
+test('limits the name to 120 characters, like the services table check', () => {
+    assert.equal(validateServicePayload({ ...validPayload, name: ` ${'a'.repeat(120)} ` }).payload.name, 'a'.repeat(120))
+    assert.equal(
+        validateServicePayload({ ...validPayload, name: 'a'.repeat(121) }).error,
+        'O campo name deve ter no máximo 120 caracteres.'
+    )
+})
+
+test('limits the description to 500 characters', () => {
+    assert.equal(validateServicePayload({ ...validPayload, description: 'b'.repeat(500) }).payload.description, 'b'.repeat(500))
+    assert.equal(
+        validateServicePayload({ ...validPayload, description: 'b'.repeat(501) }).error,
+        'O campo description deve ter no máximo 500 caracteres.'
+    )
+})
