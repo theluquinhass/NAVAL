@@ -83,6 +83,40 @@ describe('Customers – busca', () => {
     })
 })
 
+describe('Customers – lista longa', () => {
+    const BRUNO = { ...ANA, id: '22222222-2222-4222-8222-222222222222', name: 'Bruno Lima', phone: '(84) 99999-5678', returnStatus: 'ok' }
+
+    it('mostra o total real e busca o resto da carteira em "Carregar mais clientes"', async () => {
+        customersApi.listCustomers
+            .mockResolvedValueOnce({ customers: [ANA], dueCount: 1, total: 2 })
+            .mockResolvedValueOnce({ customers: [ANA, BRUNO], dueCount: 1, total: 2 })
+        renderPage()
+
+        expect(await screen.findByText('Ana Souza')).toBeTruthy()
+        expect(screen.getByText('2 clientes')).toBeTruthy()
+        expect(screen.getByText('Mostrando 1 de 2.')).toBeTruthy()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Carregar mais clientes' }))
+
+        expect(await screen.findByText('Bruno Lima')).toBeTruthy()
+        expect(customersApi.listCustomers).toHaveBeenLastCalledWith('', { returnStatus: undefined, offset: 1 })
+        expect(screen.getAllByText('Ana Souza')).toHaveLength(1)
+        expect(screen.queryByRole('button', { name: 'Carregar mais clientes' })).toBeNull()
+    })
+
+    it('mostra o erro de "Carregar mais" sem apagar a lista', async () => {
+        customersApi.listCustomers
+            .mockResolvedValueOnce({ customers: [ANA], dueCount: 1, total: 2 })
+            .mockRejectedValueOnce({ response: { status: 500, data: {} } })
+        renderPage()
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Carregar mais clientes' }))
+
+        expect(await screen.findByText('Não foi possível concluir a solicitação agora. Tente novamente.')).toBeTruthy()
+        expect(screen.getByText('Ana Souza')).toBeTruthy()
+    })
+})
+
 describe('Customers – aviso de retorno', () => {
     it('filtra quem está para chamar, mostra o total e o selo dourado', async () => {
         customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })

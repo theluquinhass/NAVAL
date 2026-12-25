@@ -1,13 +1,19 @@
 import api from './api.js'
 
-// Returns the page of customers (with their return status) and the size of
-// the "Para chamar" queue for the same search.
-export async function listCustomers(search = '', { returnStatus } = {}) {
+// Returns one page of customers (with their return status), the total for
+// the search (X-Total-Count) and the size of the "Para chamar" queue.
+export async function listCustomers(search = '', { returnStatus, offset } = {}) {
     const params = {}
     if (search) params.search = search
     if (returnStatus) params.returnStatus = returnStatus
-    const { data } = await api.get('/customers', { params })
-    return { customers: data.customers, dueCount: data.dueCount ?? 0 }
+    if (offset) params.offset = offset
+    const response = await api.get('/customers', { params })
+    const customers = response.data.customers
+    return {
+        customers,
+        dueCount: response.data.dueCount ?? 0,
+        total: Number(response.headers?.['x-total-count'] ?? customers.length)
+    }
 }
 
 export async function createCustomer(payload) {

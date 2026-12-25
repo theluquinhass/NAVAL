@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { createCustomer, deleteCustomer, getCustomerDetails, listCustomers, setCustomerOptOut, updateCustomer } from '../../../services/customersApi.js'
 import { formatDateTime, getErrorMessage } from '../../../utils/dashboard.js'
 import { useLatestRequest } from '../../../hooks/useLatestRequest.js'
 import Icon from '../../../components/ui/Icon.jsx'
 import EmptyState from '../../../components/ui/EmptyState.jsx'
+import LoadMore from '../../../components/ui/LoadMore.jsx'
 import { useConfirm, useToast } from '../../../components/ui/feedbackContext.js'
 import ReturnInfoBlock from './ReturnInfoBlock.jsx'
 import ReminderDialog from './ReminderDialog.jsx'
@@ -47,6 +48,11 @@ function CustomerListEmpty({ filter, search, onCreate }) {
 export default function Customers() {
     const [customers, setCustomers] = useState([])
     const [dueCount, setDueCount] = useState(0)
+    const [total, setTotal] = useState(0)
+    const [loadingMore, setLoadingMore] = useState(false)
+    const [loadMoreError, setLoadMoreError] = useState('')
+    // Bumped on every list (re)load, so a "Carregar mais" page from an older list is dropped.
+    const listGeneration = useRef(0)
     const [searchParams] = useSearchParams()
     // `?filtro=chamar` (link from the home page) opens the "Para chamar" queue.
     const [filter, setFilter] = useState(() => (searchParams.get('filtro') === 'chamar' ? 'due' : 'all'))
@@ -73,19 +79,47 @@ export default function Customers() {
 
     const loadCustomers = useCallback(async (term = search, activeFilter = filter) => {
         const isCurrent = beginCustomersRequest()
+        listGeneration.current += 1
         setLoading(true)
         setLoadError('')
+        setLoadMoreError('')
         try {
             const result = await listCustomers(term.trim(), { returnStatus: activeFilter === 'due' ? 'due' : undefined })
             if (!isCurrent()) return
             setCustomers(result.customers)
             setDueCount(result.dueCount)
+            setTotal(result.total ?? result.customers.length)
         } catch (error) {
             if (isCurrent()) setLoadError(getErrorMessage(error, 'Não foi possível carregar os clientes.'))
         } finally {
             if (isCurrent()) setLoading(false)
         }
     }, [search, filter, beginCustomersRequest])
+
+    async function loadMoreCustomers() {
+        const startedFor = listGeneration.current
+        setLoadingMore(true)
+        setLoadMoreError('')
+        try {
+            const page = await listCustomers(search.trim(), {
+                returnStatus: filter === 'due' ? 'due' : undefined,
+                offset: customers.length
+            })
+            // The search, filter or list changed meanwhile: this page is stale.
+            if (listGeneration.current !== startedFor) return
+            setCustomers((current) => {
+                const known = new Set(current.map((customer) => customer.id))
+                return [...current, ...page.customers.filter((customer) => !known.has(customer.id))]
+            })
+            setDueCount(page.dueCount)
+            setTotal(page.total ?? total)
+        } catch (error) {
+            if (listGeneration.current !== startedFor) return
+            setLoadMoreError(getErrorMessage(error, 'Não foi possível carregar mais clientes.'))
+        } finally {
+            setLoadingMore(false)
+        }
+    }
 
     useEffect(() => {
         const timeout = window.setTimeout(() => loadCustomers(search, filter), 220)
@@ -287,7 +321,7 @@ export default function Customers() {
                 <section className="dashboard-management__panel customers__list-panel" aria-labelledby="customers-list-title">
                     <div className="dashboard-management__panel-heading">
                         <h2 id="customers-list-title">Sua carteira</h2>
-                        <p>{customers.length} {customers.length === 1 ? 'cliente' : 'clientes'}{filter === 'due' ? ' para chamar de volta' : ''}</p>
+                        <p>{total} {total === 1 ? 'cliente' : 'clientes'}{filter === 'due' ? ' para chamar de volta' : ''}</p>
                     </div>
                     <div className="customers__filter" role="group" aria-label="Filtrar clientes">
                         <button type="button" aria-pressed={filter === 'all'} className={`customers__filter-option${filter === 'all' ? ' customers__filter-option--active' : ''}`} onClick={() => changeFilter('all')}>
@@ -332,6 +366,16 @@ export default function Customers() {
                                 )
                             })}
                         </ul>
+                    )}
+                    {!loading && !loadError && (
+                        <LoadMore
+                            shown={customers.length}
+                            total={total}
+                            loading={loadingMore}
+                            error={loadMoreError}
+                            label="Carregar mais clientes"
+                            onLoadMore={loadMoreCustomers}
+                        />
                     )}
                 </section>
 

@@ -38,6 +38,15 @@ afterEach(() => {
 })
 
 describe('Services – listagem', () => {
+    it('limita nome e descrição aos tamanhos aceitos pela API', async () => {
+        servicesApi.listServices.mockResolvedValue([])
+        render(<Services />)
+        await screen.findByText('Nenhum serviço cadastrado ainda')
+
+        expect(screen.getByLabelText('Nome do serviço').maxLength).toBe(120)
+        expect(screen.getByLabelText('Descrição (opcional)').maxLength).toBe(500)
+    })
+
     it('mostra os serviços com preço em BRL, duração e descrição padrão', async () => {
         servicesApi.listServices.mockResolvedValue([CORTE, BARBA])
         render(<Services />)
