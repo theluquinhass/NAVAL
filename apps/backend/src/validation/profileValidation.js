@@ -38,6 +38,9 @@ export function validateProfilePayload(body) {
     }
 
     const slug = normalizeSlug(body.slug)
+    if (slug.length > MAX_SLUG_LENGTH) {
+        return { error: `O endereço do perfil deve ter no máximo ${MAX_SLUG_LENGTH} caracteres.` }
+    }
     if (!isSlug(slug)) {
         return { error: 'O endereço do perfil deve conter apenas letras, números e hífens.' }
     }
