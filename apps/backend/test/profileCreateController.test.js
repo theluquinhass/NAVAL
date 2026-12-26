@@ -49,6 +49,39 @@ test('creating a profile with a slug already in use answers 409 instead of 500',
     assert.deepEqual(res.body, { error: 'Este endereço de perfil já está em uso.', code: 'PROFILE_SLUG_CONFLICT' })
 })
 
+test('creating a second profile for the same owner answers PROFILE_ALREADY_EXISTS, not a slug conflict', async () => {
+    createError = new Error('PROFILE_CREATE_FAILED', {
+        cause: {
+            code: '23505',
+            message: 'duplicate key value violates unique constraint "barbershops_user_id_key"',
+            details: 'Key (user_id)=(user-1) already exists.'
+        }
+    })
+    const res = fakeResponse()
+    await createProfile({ body: BODY, user: { id: 'user-1' }, accessToken: 'token-1' }, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.deepEqual(res.body, {
+        error: 'Sua barbearia já está cadastrada. Abra o painel para continuar.',
+        code: 'PROFILE_ALREADY_EXISTS'
+    })
+})
+
+test('a slug taken by another shop still answers PROFILE_SLUG_CONFLICT', async () => {
+    createError = new Error('PROFILE_CREATE_FAILED', {
+        cause: {
+            code: '23505',
+            message: 'duplicate key value violates unique constraint "barbershops_slug_key"',
+            details: 'Key (slug)=(barbearia-do-ze) already exists.'
+        }
+    })
+    const res = fakeResponse()
+    await createProfile({ body: BODY, user: { id: 'user-1' }, accessToken: 'token-1' }, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.equal(res.body.code, 'PROFILE_SLUG_CONFLICT')
+})
+
 test('creating a profile still answers 201 on success', async () => {
     createError = null
     const res = fakeResponse()

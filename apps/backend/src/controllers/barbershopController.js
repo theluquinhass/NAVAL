@@ -3,6 +3,12 @@ import { clearBillingAccessCache } from '../services/billingAccessService.js'
 import createProfileService, { updateProfileForUser } from '../services/barbershopService.js'
 import { validateProfilePayload, validateProfileUpdatePayload } from '../validation/profileValidation.js'
 
+// barbershops has two unique keys: slug and user_id (one shop per owner).
+function isOwnerAlreadyRegistered(cause) {
+    const text = `${cause?.message ?? ''} ${cause?.details ?? ''}`
+    return text.includes('barbershops_user_id_key') || text.includes('(user_id)')
+}
+
 export async function createProfile(req, res) {
     const { payload: validatedPayload, error: validationError } = validateProfilePayload({
         ...req.body,
@@ -27,6 +33,12 @@ export async function createProfile(req, res) {
             profile: data
         })
     } catch (error) {
+        if (error.cause?.code === '23505' && isOwnerAlreadyRegistered(error.cause)) {
+            return res.status(409).json({
+                error: 'Sua barbearia já está cadastrada. Abra o painel para continuar.',
+                code: 'PROFILE_ALREADY_EXISTS'
+            })
+        }
         if (error.cause?.code === '23505') {
             return res.status(409).json({ error: 'Este endereço de perfil já está em uso.', code: 'PROFILE_SLUG_CONFLICT' })
         }
