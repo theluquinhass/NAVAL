@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react'
+import { useIdempotencyKey } from '../../../../hooks/useIdempotencyKey.js'
 import { createSale } from '../../../../services/productsApi.js'
 import {
     fortalezaInputValue,
     formatMoney,
     getErrorMessage,
-    newIdempotencyKey,
     toFortalezaIso
 } from '../../../../utils/dashboard.js'
 import { NOTE_PRIVACY_HINT } from '../../../../utils/notePrivacy.js'
 
 let saleRowSequence = 0
+
+// Same rule as the Finance forms: changing what is sold or how it is paid after
+// a send makes it a new sale with a new key; date and note keep the key.
+const SALE_IDENTITY = ['items', 'paymentMethod']
 
 function newSaleRow(productId = '') {
     saleRowSequence += 1
@@ -25,8 +29,7 @@ export default function SaleForm({ products, productsError, onCancel, onSaved })
     const [form, setForm] = useState({ paymentMethod: 'Pix', soldAt: fortalezaInputValue(), note: '' })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
-    // useState (not useMemo) so the key is guaranteed stable across retries of the same sale.
-    const [idempotencyKey] = useState(() => newIdempotencyKey())
+    const idempotency = useIdempotencyKey(SALE_IDENTITY)
 
     const total = useMemo(() => items.reduce((sum, item) => {
         const product = products.find((entry) => entry.id === item.productId)
@@ -37,6 +40,7 @@ export default function SaleForm({ products, productsError, onCancel, onSaved })
     function changeForm(event) {
         const { name, value } = event.target
         setForm((current) => ({ ...current, [name]: value }))
+        idempotency.fieldChanged(name)
         setError('')
     }
 
@@ -44,16 +48,19 @@ export default function SaleForm({ products, productsError, onCancel, onSaved })
         setItems((current) => current.map((item) => (
             item.rowId === rowId ? { ...item, [field]: value } : item
         )))
+        idempotency.fieldChanged('items')
         setError('')
     }
 
     function addItem() {
         if (items.length >= availableProducts.length) return
         setItems((current) => [...current, newSaleRow()])
+        idempotency.fieldChanged('items')
     }
 
     function removeItem(rowId) {
         setItems((current) => current.filter((item) => item.rowId !== rowId))
+        idempotency.fieldChanged('items')
         setError('')
     }
 
@@ -93,13 +100,15 @@ export default function SaleForm({ products, productsError, onCancel, onSaved })
         setSaving(true)
         setError('')
         try {
+            idempotency.markSent()
             await createSale({
                 items: items.map((item) => ({ productId: item.productId, quantity: Number(item.quantity) })),
                 paymentMethod: form.paymentMethod.trim(),
                 soldAt: toFortalezaIso(form.soldAt),
                 note: form.note.trim() || null,
-                idempotencyKey
+                idempotencyKey: idempotency.key
             })
+            idempotency.saved()
             onSaved('Venda registrada. Receita e estoque atualizados.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível registrar a venda.'))
