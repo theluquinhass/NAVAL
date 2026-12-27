@@ -412,4 +412,19 @@ describe('Agenda – agendamento novo pelo link', () => {
 
         expect(scheduling.getAppointments.mock.calls.length).toBe(calls + 1)
     })
+
+    it('tira o erro de uma falha anterior quando a recarga dá certo', async () => {
+        const today = fortalezaToday()
+        scheduling.getAppointments.mockRejectedValueOnce(new Error('offline'))
+        renderAgenda()
+        expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeTruthy()
+
+        scheduling.getAppointments.mockResolvedValue([
+            { id: 'n1', customer_name: 'Ana', status: 'confirmed', starts_at: `${today}T23:00:00.000Z`, ends_at: `${today}T23:30:00.000Z` }
+        ])
+        await act(async () => { window.dispatchEvent(new CustomEvent('naval:new-booking', { detail: [] })) })
+
+        expect(screen.queryByRole('button', { name: 'Tentar novamente' })).toBeNull()
+        expect(screen.getByRole('heading', { name: 'Ana' })).toBeTruthy()
+    })
 })
