@@ -142,6 +142,49 @@ describe('SaleForm', () => {
         expect(second).toBe(first)
     })
 
+    it.each([
+        ['quantidade', () => fireEvent.change(quantityInputs()[0], { target: { value: '2' } })],
+        ['produto', () => fireEvent.change(productSelects()[0], { target: { value: 'prod-2' } })],
+        ['linha adicionada', () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Adicionar produto' }))
+            fireEvent.change(productSelects()[1], { target: { value: 'prod-2' } })
+        }],
+        ['forma de pagamento', () => fireEvent.change(screen.getByLabelText('Forma de pagamento'), { target: { value: 'Dinheiro' } })]
+    ])('gera chave nova quando %s muda depois de um envio que falhou', async (_label, change) => {
+        productsApi.createSale
+            .mockRejectedValueOnce({ code: 'ERR_NETWORK', message: 'Network Error' })
+            .mockResolvedValueOnce({})
+        const { onSaved } = renderForm()
+
+        submit()
+        await screen.findByRole('alert')
+        change()
+        submit()
+        await waitFor(() => expect(onSaved).toHaveBeenCalled())
+
+        const [first, second] = productsApi.createSale.mock.calls.map(([payload]) => payload.idempotencyKey)
+        expect(first).toBeTruthy()
+        expect(second).toBeTruthy()
+        expect(second).not.toBe(first)
+    })
+
+    it('mantém a chave quando só a observação ou a data mudam depois de uma falha', async () => {
+        productsApi.createSale
+            .mockRejectedValueOnce({ code: 'ERR_NETWORK', message: 'Network Error' })
+            .mockResolvedValueOnce({})
+        const { onSaved } = renderForm()
+
+        submit()
+        await screen.findByRole('alert')
+        fireEvent.change(screen.getByLabelText(/^Observação \(opcional\)/), { target: { value: 'cliente fiel' } })
+        fireEvent.change(screen.getByLabelText('Vendido em (Fortaleza)'), { target: { value: '2026-11-25T10:30' } })
+        submit()
+        await waitFor(() => expect(onSaved).toHaveBeenCalled())
+
+        const [first, second] = productsApi.createSale.mock.calls.map(([payload]) => payload.idempotencyKey)
+        expect(second).toBe(first)
+    })
+
     it('mostra aviso quando não há produto vendável e o erro de carregamento dos produtos', () => {
         renderForm({ products: [OLEO, CERA], productsError: 'Não foi possível carregar os produtos.' })
 

@@ -81,3 +81,14 @@ test('rejects non-object payloads', () => {
     assert.match(validateProfilePayload(null).error, /inválidos/i)
     assert.match(validateProfilePayload([]).error, /inválidos/i)
 })
+
+test('a profile address longer than 80 characters gets a message about the size', () => {
+    const result = validateProfilePayload({
+        barberName: 'Zé',
+        name: 'Barbearia',
+        phone: '(85) 99999-1234',
+        slug: 'a'.repeat(90)
+    })
+
+    assert.deepEqual(result, { error: 'O endereço do perfil deve ter no máximo 80 caracteres.' })
+})

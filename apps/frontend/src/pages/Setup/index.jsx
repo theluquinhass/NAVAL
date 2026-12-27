@@ -29,6 +29,11 @@ export default function Setup() {
             await api.post('/profile', buildProfilePayload({ barberName, name, phone, slug, sellsProducts }))
             navigate('/dashboard')
         } catch (requestError) {
+            // The shop was already created (e.g. a resend after a lost response).
+            if (requestError?.response?.data?.code === 'PROFILE_ALREADY_EXISTS') {
+                navigate('/dashboard')
+                return
+            }
             setError(getErrorMessage(requestError, 'Não foi possível salvar o perfil. Tente novamente.'))
         } finally {
             setSaving(false)
