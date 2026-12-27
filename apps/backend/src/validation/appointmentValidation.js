@@ -35,10 +35,10 @@ export function validateAppointmentPayload(body, { requireAreaCode = false } = {
     }
     const normalizedName = customerName.trim()
     if (!normalizedName) {
-        return { error: 'O campo customerName não pode estar vazio.' }
+        return { error: 'Informe o nome.' }
     }
     if (normalizedName.length > MAX_CUSTOMER_NAME_LENGTH) {
-        return { error: `O campo customerName deve ter no máximo ${MAX_CUSTOMER_NAME_LENGTH} caracteres.` }
+        return { error: `O nome deve ter no máximo ${MAX_CUSTOMER_NAME_LENGTH} caracteres.` }
     }
 
     if (typeof customerPhone !== 'string') {
@@ -53,7 +53,7 @@ export function validateAppointmentPayload(body, { requireAreaCode = false } = {
         phoneDigits < MIN_PHONE_DIGITS ||
         phoneDigits > MAX_PHONE_DIGITS
     ) {
-        return { error: `O campo customerPhone deve conter entre ${MIN_PHONE_DIGITS} e ${MAX_PHONE_DIGITS} dígitos e usar somente caracteres de telefone válidos.` }
+        return { error: `Informe um telefone válido, com ${MIN_PHONE_DIGITS} a ${MAX_PHONE_DIGITS} dígitos. Ex.: (11) 98765-4321.` }
     }
     if (requireAreaCode && !hasBrAreaCode(normalizedPhone)) {
         return { error: AREA_CODE_REQUIRED_MESSAGE }

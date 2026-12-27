@@ -258,6 +258,8 @@ export default function Agenda() {
         Promise.all([getAppointments(from, to), blocksRequest])
             .then(([items, dayBlocks]) => {
                 if (!active) return
+                // Reloads triggered by a new booking do not clear the error first.
+                setError('')
                 setAppointments(items)
                 setBlocks(dayBlocks ?? [])
                 setBlocksFailed(dayBlocks === null)

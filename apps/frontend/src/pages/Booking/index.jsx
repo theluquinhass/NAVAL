@@ -347,7 +347,7 @@ export default function Booking() {
                             {formError && <p className="ui-alert" role="alert"><Icon name="alert" />{formError}</p>}
                             <div className="booking-field">
                                 <label htmlFor="booking-name">Seu nome</label>
-                                <input id="booking-name" type="text" value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" placeholder="Nome completo" required />
+                                <input id="booking-name" type="text" value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" placeholder="Nome completo" maxLength={100} required />
                             </div>
                             <div className="booking-field">
                                 <label htmlFor="booking-phone">Telefone (WhatsApp)</label>
@@ -365,6 +365,7 @@ export default function Booking() {
                                     }}
                                     autoComplete="tel"
                                     placeholder="(11) 98765-4321"
+                                    maxLength={25}
                                     aria-invalid={phoneMissingAreaCode || undefined}
                                     aria-describedby="booking-phone-hint"
                                     required
