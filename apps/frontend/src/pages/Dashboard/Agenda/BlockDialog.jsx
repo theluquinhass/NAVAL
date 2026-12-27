@@ -118,22 +118,22 @@ export default function BlockDialog({ initialDate, today, onClose, onCreated }) 
                 {isRange ? (
                     <>
                         <div className="agenda-block__times">
-                            <label className="dashboard-agenda__field" htmlFor="block-date">
-                                Primeiro dia
+                            <div className="dashboard-agenda__field">
+                                <label htmlFor="block-date">Primeiro dia</label>
                                 <DatePicker id="block-date" ariaLabel="Primeiro dia do bloqueio" min={today} max={maxDate} value={form.date} onChange={(value) => update('date', value)} required />
-                            </label>
-                            <label className="dashboard-agenda__field" htmlFor="block-last-date">
-                                Último dia
+                            </div>
+                            <div className="dashboard-agenda__field">
+                                <label htmlFor="block-last-date">Último dia</label>
                                 <DatePicker id="block-last-date" ariaLabel="Último dia do bloqueio" min={form.date || today} max={maxDate} value={form.lastDate} onChange={(value) => update('lastDate', value)} required />
-                            </label>
+                            </div>
                         </div>
                         <p className="dashboard-agenda__field-help">Fecha os dias inteiros, do primeiro ao último, até {MAX_RANGE_DAYS} dias.</p>
                     </>
                 ) : (
-                    <label className="dashboard-agenda__field" htmlFor="block-date">
-                        Dia
+                    <div className="dashboard-agenda__field">
+                        <label htmlFor="block-date">Dia</label>
                         <DatePicker id="block-date" ariaLabel="Dia do bloqueio" min={today} max={maxDate} value={form.date} onChange={(value) => update('date', value)} required />
-                    </label>
+                    </div>
                 )}
 
                 {form.mode === 'time' && (

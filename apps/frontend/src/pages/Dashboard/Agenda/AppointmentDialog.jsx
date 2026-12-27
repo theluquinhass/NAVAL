@@ -268,8 +268,9 @@ export default function AppointmentDialog({ open, initialDate, today, initialVal
                         {formErrors.serviceId && <span className="dashboard-agenda__field-error" id="appointment-service-error">{formErrors.serviceId}</span>}
                     </label>
 
-                    <label className="dashboard-agenda__field" htmlFor="appointment-date">
-                        Data
+                    {/* A div, not a label: a label would forward clicks inside the calendar to its toggle button. */}
+                    <div className="dashboard-agenda__field">
+                        <label htmlFor="appointment-date">Data</label>
                         <DatePicker
                             id="appointment-date"
                             ariaLabel="Data do agendamento"
@@ -282,7 +283,7 @@ export default function AppointmentDialog({ open, initialDate, today, initialVal
                             required
                         />
                         {formErrors.date && <span className="dashboard-agenda__field-error" id="appointment-date-error">{formErrors.date}</span>}
-                    </label>
+                    </div>
 
                     <label className="dashboard-agenda__field" htmlFor="appointment-time">
                         Horário
