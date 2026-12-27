@@ -80,6 +80,15 @@ describe('Booking page', () => {
         expect(container.querySelector('img')).toBeNull()
     })
 
+    it('limita nome e telefone ao que o servidor aceita', async () => {
+        getPublicAvailability.mockResolvedValue({ barbershop: { name: 'Barbearia do Tiago' }, services: [SERVICE], slots: [] })
+        renderBooking()
+
+        await screen.findByRole('radio', { name: /Corte degradê/ })
+        expect(screen.getByLabelText('Seu nome').maxLength).toBe(100)
+        expect(screen.getByLabelText('Telefone (WhatsApp)').maxLength).toBe(25)
+    })
+
     it('loads the service catalog on first render without a serviceId', async () => {
         getPublicAvailability.mockResolvedValue({
             barbershop: { name: 'Barbearia do Tiago' },

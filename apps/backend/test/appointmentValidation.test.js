@@ -32,7 +32,7 @@ test('rejects missing required fields', () => {
 
 test('rejects an empty or whitespace-only customer name', () => {
     for (const customerName of ['', '   ']) {
-        assert.match(validateAppointmentPayload({ ...validPayload, customerName }).error, /customerName não pode estar vazio/)
+        assert.match(validateAppointmentPayload({ ...validPayload, customerName }).error, /^Informe o nome\.$/)
     }
 })
 
@@ -42,7 +42,7 @@ test('rejects customer names longer than 100 characters', () => {
 
 test('rejects invalid phones and phones outside the digit limits', () => {
     for (const customerPhone of ['abc1234567', '123-456', '1234567890123456', '-------1234567', '1234567-']) {
-        assert.match(validateAppointmentPayload({ ...validPayload, customerPhone }).error, /customerPhone/)
+        assert.match(validateAppointmentPayload({ ...validPayload, customerPhone }).error, /^Informe um telefone válido/)
     }
 })
 
@@ -118,5 +118,21 @@ test('aceita telefone começando com parêntese, como sugerido na tela de agenda
     for (const customerPhone of ['(84) 99999-1234', '(011) 98765-4321']) {
         assert.equal(validateAppointmentPayload({ ...validPayload, customerPhone }).error, undefined, customerPhone)
     }
-    assert.match(validateAppointmentPayload({ ...validPayload, customerPhone: ')84 99999-1234' }).error, /customerPhone/)
+    assert.match(validateAppointmentPayload({ ...validPayload, customerPhone: ')84 99999-1234' }).error, /^Informe um telefone válido/)
+})
+
+test('mensagens que o cliente pode ver não citam o nome técnico do campo', () => {
+    const cases = [
+        { customerName: '   ' },
+        { customerName: 'a'.repeat(101) },
+        { customerPhone: 'abc 11 98765 4321' },
+        { customerPhone: '123-456' }
+    ]
+    for (const override of cases) {
+        const { error } = validateAppointmentPayload({ ...validPayload, ...override }, { requireAreaCode: true })
+        assert.ok(error, JSON.stringify(override))
+        assert.doesNotMatch(error, /customer(Name|Phone)/, error)
+    }
+    assert.equal(validateAppointmentPayload({ ...validPayload, customerName: '   ' }).error, 'Informe o nome.')
+    assert.equal(validateAppointmentPayload({ ...validPayload, customerName: 'a'.repeat(101) }).error, 'O nome deve ter no máximo 100 caracteres.')
 })
