@@ -1,18 +1,26 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AuthContext } from '../../contexts/authContext.js'
 
 vi.mock('../../services/legalApi.js', () => ({
     getLegalAcceptances: vi.fn(),
     acceptLegalDocuments: vi.fn()
 }))
 
+vi.mock('../../lib/supabase.js', () => ({ supabase: { auth: { signOut: vi.fn() } } }))
+
+const { supabase } = await import('../../lib/supabase.js')
 const legalApi = await import('../../services/legalApi.js')
 const { default: LegalGate } = await import('./LegalGate.jsx')
 const { resetLegalGateCache } = await import('./legalGateState.js')
 
-function renderGate(userId = 'user-1') {
-    return render(<LegalGate userId={userId}><p>Painel</p></LegalGate>)
+function renderGate(userId = 'user-1', signOut = vi.fn().mockResolvedValue({ error: null })) {
+    return render(
+        <AuthContext.Provider value={{ signOut }}>
+            <LegalGate userId={userId}><p>Painel</p></LegalGate>
+        </AuthContext.Provider>
+    )
 }
 
 afterEach(() => {
@@ -69,5 +77,27 @@ describe('LegalGate', () => {
         legalApi.getLegalAcceptances.mockRejectedValue(new Error('offline'))
         renderGate()
         await waitFor(() => expect(screen.getByText('Painel')).toBeTruthy())
+    })
+
+    it('deixa sair da conta sem aceitar os documentos', async () => {
+        legalApi.getLegalAcceptances.mockResolvedValue({ required: { terms: '2026-12-15' }, pending: ['terms'] })
+        const signOut = vi.fn().mockResolvedValue({ error: null })
+        renderGate('user-1', signOut)
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Sair da conta' }))
+
+        await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1))
+        expect(legalApi.acceptLegalDocuments).not.toHaveBeenCalled()
+        expect(supabase.auth.signOut).not.toHaveBeenCalled()
+    })
+
+    it('encerra a sessão neste aparelho quando a saída não chega ao servidor', async () => {
+        legalApi.getLegalAcceptances.mockResolvedValue({ required: { terms: '2026-12-15' }, pending: ['terms'] })
+        supabase.auth.signOut.mockResolvedValue({ error: null })
+        renderGate('user-1', vi.fn().mockResolvedValue({ error: new Error('offline') }))
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Sair da conta' }))
+
+        await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' }))
     })
 })

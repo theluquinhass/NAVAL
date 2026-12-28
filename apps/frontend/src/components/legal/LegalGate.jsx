@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useAuth } from '../../hooks/useAuth.js'
+import { supabase } from '../../lib/supabase.js'
 import { acceptLegalDocuments, getLegalAcceptances } from '../../services/legalApi.js'
 import { getErrorMessage } from '../../utils/dashboard.js'
 import { LEGAL_DOCUMENT_LINKS, clearedUsers } from './legalGateState.js'
@@ -10,9 +12,11 @@ import '../../styles/auth.css'
 // renders the page directly. A failed check does not lock the owner out: it is
 // asked again on the next visit.
 export default function LegalGate({ userId, children }) {
+    const { signOut } = useAuth()
     const [status, setStatus] = useState(() => (clearedUsers.has(userId) ? { pending: [] } : null))
     const [checked, setChecked] = useState(false)
     const [saving, setSaving] = useState(false)
+    const [signingOut, setSigningOut] = useState(false)
     const [error, setError] = useState('')
 
     useEffect(() => {
@@ -54,6 +58,15 @@ export default function LegalGate({ userId, children }) {
         }
     }
 
+    // Same as the sidebar: leaving must work even if Supabase is unreachable.
+    // Without a session, ProtectedRoute goes to /login.
+    async function handleSignOut() {
+        setSigningOut(true)
+        const { error: signOutError } = await signOut()
+        if (signOutError) await supabase.auth.signOut({ scope: 'local' })
+        setSigningOut(false)
+    }
+
     const documents = status.pending.map((document) => LEGAL_DOCUMENT_LINKS[document]).filter(Boolean)
 
     return (
@@ -85,6 +98,9 @@ export default function LegalGate({ userId, children }) {
                         {saving ? 'Registrando...' : 'Continuar'}
                     </button>
                 </form>
+                <button className="ui-button ui-button--ghost legal-gate__signout" type="button" disabled={saving || signingOut} onClick={handleSignOut}>
+                    {signingOut ? 'Saindo...' : 'Sair da conta'}
+                </button>
             </section>
         </main>
     )

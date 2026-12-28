@@ -127,3 +127,4 @@
 .legal-gate__links a { color: var(--color-primary); font-weight: var(--font-weight-medium); }
 .legal-gate__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-base); line-height: var(--line-height-normal); }
 .legal-gate__check input { width: 1.125rem; height: 1.125rem; margin-top: 0.2rem; flex-shrink: 0; }
+.legal-gate__signout { width: 100%; margin-top: var(--space-3); }
