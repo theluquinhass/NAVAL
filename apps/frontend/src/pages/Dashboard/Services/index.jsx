@@ -14,6 +14,9 @@ import '../management.css'
 import './services.css'
 import { parseMoneyInput } from '../../../utils/money.js'
 
+// Same limit as the backend (serviceValidation.js).
+const MAX_SERVICE_DURATION_MINUTES = 1440
+
 const emptyForm = { name: '', description: '', price: '', duration: '' }
 
 export default function Services() {
@@ -191,6 +194,7 @@ export default function Services() {
                     name="duration"
                     type="number"
                     min="1"
+                    max={MAX_SERVICE_DURATION_MINUTES}
                     step="1"
                     value={form.duration}
                     onChange={handleChange}

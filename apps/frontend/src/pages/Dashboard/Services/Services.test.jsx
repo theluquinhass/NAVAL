@@ -131,6 +131,14 @@ describe('Services – cadastro', () => {
         expect(screen.getByRole('button', { name: 'Cadastrar serviço' }).disabled).toBe(false)
     })
 
+    it('limita a duração a um dia, como o backend', async () => {
+        servicesApi.listServices.mockResolvedValue([])
+        render(<Services />)
+        await screen.findByText('Nenhum serviço cadastrado ainda')
+
+        expect(screen.getByLabelText('Duração (minutos)').max).toBe('1440')
+    })
+
     it('desabilita o botão enquanto salva', async () => {
         const pending = deferred()
         servicesApi.listServices.mockResolvedValue([])

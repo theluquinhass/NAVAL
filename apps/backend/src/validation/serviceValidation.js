@@ -1,6 +1,8 @@
 // Same limits as the services table check (name) and the product form (description).
 const MAX_SERVICE_NAME_LENGTH = 120
 const MAX_SERVICE_DESCRIPTION_LENGTH = 500
+// One day: opening periods never cross midnight, so a longer service has no slot.
+const MAX_SERVICE_DURATION_MINUTES = 1440
 
 export function validateServicePayload(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -41,6 +43,9 @@ export function validateServicePayload(body) {
 
     if (typeof duration !== 'number' || !Number.isInteger(duration) || duration <= 0) {
         return { error: 'O campo duration deve ser um número inteiro maior que zero.' }
+    }
+    if (duration > MAX_SERVICE_DURATION_MINUTES) {
+        return { error: `A duração deve ser de no máximo ${MAX_SERVICE_DURATION_MINUTES} minutos (24 horas).` }
     }
 
     return {
