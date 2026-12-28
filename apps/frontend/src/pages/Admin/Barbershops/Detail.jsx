@@ -27,6 +27,12 @@ const ACTIONS = [
     },
 ]
 
+// One-to-one embed (barbershop_id is unique); accept a list too.
+function referralLinkOf(shop) {
+    const signup = Array.isArray(shop.referral_signups) ? shop.referral_signups[0] : shop.referral_signups
+    return signup?.referral_links ?? null
+}
+
 const FREE_DAYS_PENDING = 'free-days'
 
 // Warnings for actions that change Asaas too (same rules as the API):
@@ -205,6 +211,7 @@ function BarbershopDetail({ id }) {
     }
 
     const sub = subscriptionOf(barbershop)
+    const referralLink = referralLinkOf(barbershop)
 
     return (
         <div className="admin-page">
@@ -223,6 +230,9 @@ function BarbershopDetail({ id }) {
                         <InfoRow label="Slug">{barbershop.slug}</InfoRow>
                         <InfoRow label="Cadastro">{formatTimestampDate(barbershop.created_at)}</InfoRow>
                         <InfoRow label="Vende produtos">{barbershop.sells_products ? 'Sim' : 'Não'}</InfoRow>
+                        <InfoRow label="Veio por">
+                            {referralLink ? <Link to={`/admin/referrals/${referralLink.id}`} className="admin-link">{referralLink.name}</Link> : 'Sem indicação'}
+                        </InfoRow>
                     </dl>
                 </section>
 

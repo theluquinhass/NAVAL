@@ -23,3 +23,19 @@ export async function removeBookingImage(barbershopId, kind) {
     const { data } = await api.delete(`/admin/barbershops/${barbershopId}/images/${kind}`)
     return data
 }
+
+export async function listReferrals() {
+    return (await api.get('/admin/referrals')).data.links
+}
+
+export async function createReferral(name) {
+    return (await api.post('/admin/referrals', { name })).data.link
+}
+
+export async function getReferral(id) {
+    return (await api.get(`/admin/referrals/${id}`)).data
+}
+
+export async function setReferralActive(id, active) {
+    return (await api.patch(`/admin/referrals/${id}`, { active })).data.link
+}

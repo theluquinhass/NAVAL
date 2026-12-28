@@ -1,13 +1,26 @@
-import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import PasswordField from '../../components/PasswordField.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { getAuthErrorMessage } from '../../utils/authErrors.js'
 import '../../styles/auth.css'
+import { REFERRAL_PARAM, referralCodeFor } from '../../utils/referral.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
 
 export default function Register() {
     usePageTitle('Criar conta')
+    const navigate = useNavigate()
+    const { search } = useLocation()
+    const referralCode = referralCodeFor(search)
+
+    // Keeps the code in the address, so reloading this page does not lose it.
+    useEffect(() => {
+        const params = new URLSearchParams(search)
+        if (!referralCode || params.has(REFERRAL_PARAM)) return
+        params.set(REFERRAL_PARAM, referralCode)
+        navigate({ search: params.toString() }, { replace: true })
+    }, [navigate, referralCode, search])
+
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
@@ -34,7 +47,7 @@ export default function Register() {
             const { error: signUpError } = await supabase.auth.signUp({
                 email,
                 password,
-                options: { data: { name } }
+                options: { data: { name, ...(referralCode ? { referral_code: referralCode } : {}) } }
             })
             if (signUpError) throw signUpError
             setMessage('Cadastro realizado! Verifique seu e-mail para confirmar sua conta.')

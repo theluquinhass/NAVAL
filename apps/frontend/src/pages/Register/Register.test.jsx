@@ -10,8 +10,8 @@ vi.mock('../../lib/supabase.js', () => ({
 const { supabase } = await import('../../lib/supabase.js')
 const { default: Register } = await import('./index.jsx')
 
-function submitRegister({ password = 'senha-forte-123', confirmation = password } = {}) {
-    render(<MemoryRouter><Register /></MemoryRouter>)
+function submitRegister({ password = 'senha-forte-123', confirmation = password, path = '/register' } = {}) {
+    render(<MemoryRouter initialEntries={[path]}><Register /></MemoryRouter>)
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Zé' } })
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ze@barbearia.com' } })
     fireEvent.change(screen.getByLabelText('Senha'), { target: { value: password } })
@@ -40,6 +40,22 @@ describe('Cadastro', () => {
 
         expect((await screen.findByRole('status')).textContent).toMatch(/^Cadastro realizado/)
         expect(supabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({ email: 'ze@barbearia.com', password: 'senha-forte-123' }))
+    })
+
+    it('envia o código de indicação do link junto com a conta', async () => {
+        supabase.auth.signUp.mockResolvedValue({ data: {}, error: null })
+        submitRegister({ path: '/register?ref=joao-7k2m' })
+
+        await screen.findByRole('status')
+        expect(supabase.auth.signUp.mock.calls[0][0].options.data).toEqual({ name: 'Zé', referral_code: 'joao-7k2m' })
+    })
+
+    it('sem indicação, ou com código inválido, cadastra normalmente', async () => {
+        supabase.auth.signUp.mockResolvedValue({ data: {}, error: null })
+        submitRegister({ path: '/register?ref=%3Cx%3E' })
+
+        await screen.findByRole('status')
+        expect(supabase.auth.signUp.mock.calls[0][0].options.data).toEqual({ name: 'Zé' })
     })
 
     it('avisa em pt-BR quando o e-mail já tem conta', async () => {

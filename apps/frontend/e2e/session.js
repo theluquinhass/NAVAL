@@ -10,14 +10,14 @@ function base64Url(value) {
 // Default: an active subscription, so dashboard specs are not redirected to /assinatura.
 export const ACTIVE_BILLING = { status: 'active', hasAccess: true }
 
-export async function signInWithFakeSession(page, profile, billing = ACTIVE_BILLING) {
+export async function signInWithFakeSession(page, profile, billing = ACTIVE_BILLING, appMetadata = {}) {
     const exp = Math.floor(Date.now() / 1000) + 3600
     const user = {
         id: '11111111-1111-4111-8111-111111111111',
         aud: 'authenticated',
         role: 'authenticated',
         email: 'dono@example.com',
-        app_metadata: {},
+        app_metadata: appMetadata,
         user_metadata: {},
         created_at: new Date().toISOString()
     }

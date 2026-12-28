@@ -6,10 +6,12 @@ import { ThemeProvider } from './contexts/ThemeContext.jsx'
 import FeedbackProvider from './components/ui/FeedbackProvider.jsx'
 import ErrorBoundary from './components/errors/ErrorBoundary.jsx'
 import { startInstallCapture } from './utils/installApp.js'
+import { captureReferral } from './utils/referral.js'
 import './styles/global.css'
 import App from './App.jsx'
 
 startInstallCapture()
+captureReferral()
 
 
 createRoot(document.getElementById('root')).render(

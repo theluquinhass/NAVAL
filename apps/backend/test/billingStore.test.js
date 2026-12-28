@@ -20,7 +20,7 @@ function query(table) {
 }
 
 mock.module('../src/config/supabaseAdmin.js', {
-    namedExports: { getAdminClient: () => ({ from: (table) => query(table) }) }
+    namedExports: { getAdminClient: () => ({ from: (table) => query(table), rpc: async (name, args) => { calls.push(['rpc', name, args]); return result } }) }
 })
 
 const {
@@ -29,8 +29,10 @@ const {
     hasProcessedEvent,
     listTrialsEndingBetween,
     recordEvent,
+    recordReferralPayment,
     replaceCheckoutIfUnchanged,
     replaceSubscriptionIfUnchanged,
+    reverseReferralPayment,
     updateSubscription,
     updateSubscriptionIfStatus
 } = await import('../src/services/billingStore.js')
@@ -196,4 +198,17 @@ test('updateSubscriptionIfStatus só grava se o status ainda for o lido (webhook
 
     result = { data: null, error: FAILURE }
     await assert.rejects(updateSubscriptionIfStatus('shop-1', 'pending', {}), (error) => error.message === 'BILLING_WRITE_FAILED' && error.cause === FAILURE)
+})
+
+test('pagamento e estorno de indicação usam as funções do banco', async () => {
+    await recordReferralPayment('shop-1', 'pay_1', 35)
+    await reverseReferralPayment('pay_1')
+    assert.deepEqual(callNames('rpc'), [
+        ['rpc', 'referral_record_payment', { p_barbershop_id: 'shop-1', p_payment_id: 'pay_1', p_amount: 35 }],
+        ['rpc', 'referral_reverse_payment', { p_payment_id: 'pay_1' }]
+    ])
+
+    result = { data: null, error: FAILURE }
+    await assert.rejects(recordReferralPayment('shop-1', 'pay_1', 35), { message: 'BILLING_WRITE_FAILED' })
+    await assert.rejects(reverseReferralPayment('pay_1'), { message: 'BILLING_WRITE_FAILED' })
 })

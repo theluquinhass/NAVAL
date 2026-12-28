@@ -108,3 +108,20 @@ export async function updateSubscriptionIfStatus(barbershopId, expectedStatus, p
     if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
     return (data?.length ?? 0) > 0
 }
+
+/**
+ * Keeps the amount paid by a barbershop that came from a referral link (no-op
+ * for the others; one row per Asaas payment, so CONFIRMED + RECEIVED count once).
+ */
+export async function recordReferralPayment(barbershopId, paymentId, amount) {
+    const { error } = await getAdminClient().rpc('referral_record_payment', {
+        p_barbershop_id: barbershopId, p_payment_id: paymentId, p_amount: amount
+    })
+    if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+}
+
+/** Refund or chargeback: the payment leaves the total of its referral link. */
+export async function reverseReferralPayment(paymentId) {
+    const { error } = await getAdminClient().rpc('referral_reverse_payment', { p_payment_id: paymentId })
+    if (error) throw new Error('BILLING_WRITE_FAILED', { cause: error })
+}

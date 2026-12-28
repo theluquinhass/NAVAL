@@ -19,6 +19,8 @@ preloadPages(window.location.pathname)
 
 const AdminBarbershops = lazy(() => import('./pages/Admin/Barbershops'))
 const AdminBarbershopDetail = lazy(() => import('./pages/Admin/Barbershops/Detail.jsx'))
+const AdminReferrals = lazy(() => import('./pages/Admin/Referrals'))
+const AdminReferralDetail = lazy(() => import('./pages/Admin/Referrals/Detail.jsx'))
 
 const Services = lazy(() => import('./pages/Dashboard/Services'))
 const WorkingHours = lazy(() => import('./pages/Dashboard/WorkingHours'))
@@ -80,6 +82,8 @@ function App() {
             </Route>
             <Route path='/admin/barbershops' element={<AdminPage><AdminBarbershops /></AdminPage>} />
             <Route path='/admin/barbershops/:id' element={<AdminPage><AdminBarbershopDetail /></AdminPage>} />
+            <Route path='/admin/referrals' element={<AdminPage><AdminReferrals /></AdminPage>} />
+            <Route path='/admin/referrals/:id' element={<AdminPage><AdminReferralDetail /></AdminPage>} />
             <Route path={FORGOT_PASSWORD_PATH} element={<GuestRoute><ForgotPassword /></GuestRoute>} />
             {/* Not a GuestRoute: the e-mail link arrives with a recovery session. */}
             <Route path={RESET_PASSWORD_PATH} element={<ResetPassword />} />

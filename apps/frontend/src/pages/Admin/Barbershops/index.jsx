@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { listBarbershops } from '../../../services/adminApi.js'
 import { getErrorMessage } from '../../../utils/dashboard.js'
 import { formatTimestampDate, subscriptionOf } from '../../../utils/billing.js'
+import AdminTabs from '../AdminTabs.jsx'
 import StatusBadge from '../StatusBadge.jsx'
 import '../admin.css'
 
@@ -22,6 +23,7 @@ export default function AdminBarbershops() {
 
     return (
         <div className="admin-page">
+            <AdminTabs />
             <header className="admin-page__header">
                 <h1>Barbearias</h1>
                 <p>{loading ? 'Carregando…' : `${barbershops.length} cadastradas`}</p>

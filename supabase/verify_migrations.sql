@@ -551,7 +551,17 @@ markers as (
              where proname = 'products_record_movement'
                and args like '%p_idempotency_key text%'
         )
-            as m202612280001
+            as m202612280001,
+
+        -- 202612280002_referral_links.sql
+        to_regclass('public.referral_links') is not null
+        and to_regclass('public.referral_signups') is not null
+        and to_regclass('public.referral_payments') is not null
+        and to_regprocedure('public.referral_links_summary()') is not null
+        and (select count(*) from functions_
+              where proname = 'account_export'
+                and def ilike '%referral_signups%') = 1
+            as m202612280002
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -603,7 +613,8 @@ expected(version, file_name, applied) as (
         ('202612150001', '202612150001_export_schedule_blocks.sql', (select m202612150001 from markers)),
         ('202612170001', '202612170001_booking_page.sql', (select m202612170001 from markers)),
         ('202612240001', '202612240001_expense_idempotency.sql', (select m202612240001 from markers)),
-        ('202612280001', '202612280001_stock_movement_idempotency.sql', (select m202612280001 from markers))
+        ('202612280001', '202612280001_stock_movement_idempotency.sql', (select m202612280001 from markers)),
+        ('202612280002', '202612280002_referral_links.sql', (select m202612280002 from markers))
     ) as v(version, file_name, applied)
 )
 select

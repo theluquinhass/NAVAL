@@ -22,10 +22,13 @@ Como agente de tratamento de pequeno porte, o NAVAL não indicou um encarregado 
 | Cor e mensagem de boas-vindas, se você escolher | Personalizar a sua página pública de agendamento | Execução de contrato (art. 7º, V) |
 | CPF ou CNPJ do responsável | Emitir a cobrança da assinatura, pelo Asaas | Execução de contrato (art. 7º, V) e obrigações fiscais (art. 7º, II) |
 | Situação da assinatura e forma de pagamento (cartão ou Pix, sem os dados do cartão) | Liberar ou bloquear o acesso conforme o pagamento ou o teste grátis, e avisar por e-mail quando o teste estiver acabando | Execução de contrato (art. 7º, V) |
+| Código do link de indicação, se você se cadastrou por um, e o valor das assinaturas pagas por quem veio por ele | Saber quantos cadastros e quanto em assinaturas cada indicação trouxe | Legítimo interesse (art. 7º, IX) |
 | Endereço de notificação de cada aparelho em que você ativar as notificações (criado pelo navegador) e o tipo de navegador | Avisar no celular quando um cliente agendar pelo seu link | Execução de contrato (art. 7º, V) |
 | Versão dos Termos e desta Política que você aceitou, data, IP e navegador | Provar o que foi combinado | Exercício regular de direitos (art. 7º, VI) |
 | Data, hora, IP, porta, página acessada e conta | Registros de acesso, para segurança e para responder a ordens judiciais | Legítimo interesse (art. 7º, IX) e exercício regular de direitos (art. 7º, VI) |
 | Mensagens que você nos envia pelo suporte | Responder você | Execução de contrato (art. 7º, V) |
+
+**Links de indicação.** Se você abriu o NAVAL por um link de indicação, o código dele aparece no endereço da página e só é registrado se você criar a conta. Quem indicou não recebe os seus dados. Você pode se opor a esse registro pelo canal de privacidade, sem perder nada no seu acesso.
 
 **As fotos são públicas.** Qualquer pessoa com o link da sua página pode ver e copiar a foto de capa e o logo. Antes de guardar, apagamos as informações escondidas no arquivo, como o local onde a foto foi tirada.
 
@@ -69,6 +72,7 @@ O banco de dados e o servidor ficam no Brasil. Saem do país só os e-mails e, s
 - **Conta e dados da barbearia:** enquanto a sua conta existir. Você pode excluir a conta a qualquer momento, em Configurações → Seus dados, e tudo é apagado na hora. Se você só cancelar o plano, os dados continuam guardados para quando você voltar, até você excluir a conta.
 - **Foto de capa, logo, cor e mensagem da página:** até você trocar, remover ou excluir a conta. A foto trocada ou removida é apagada do NAVAL na hora, mas pode continuar guardada por até 1 dia no navegador de quem já abriu a página. Prévias que já foram enviadas em conversas ficam no aplicativo de mensagens, e o NAVAL não consegue apagá-las.
 - **Aparelhos com notificação no celular:** até você desativar no aparelho, excluir a conta ou o navegador avisar que a inscrição acabou. Nesse último caso, o endereço é apagado sozinho.
+- **Origem por link de indicação:** enquanto a sua conta existir. Se você excluir a conta, ficam só o mês do cadastro e o valor total pago, sem nada que identifique você ou a barbearia.
 - **Registros de acesso:** 186 dias (6 meses e alguns dias de margem). Depois são apagados automaticamente.
 - **Dados de cobrança no Asaas:** pelo prazo das obrigações fiscais e contábeis, sob responsabilidade também do Asaas.
 

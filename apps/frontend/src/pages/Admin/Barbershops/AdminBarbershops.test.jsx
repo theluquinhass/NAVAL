@@ -68,6 +68,12 @@ function renderDetail(initialId = SHOP_A.id) {
 }
 
 describe('Detalhe da barbearia (admin)', () => {
+    it('mostra por qual indicação a barbearia veio', async () => {
+        adminApi.getBarbershop.mockResolvedValue({ barbershop: { ...SHOP_A, referral_signups: { referral_links: { id: 'link-1', name: 'João' } } }, events: [] })
+        renderDetail()
+        expect((await screen.findByRole('link', { name: 'João' })).getAttribute('href')).toBe('/admin/referrals/link-1')
+    })
+
     it('pede confirmação antes de cancelar a assinatura', async () => {
         adminApi.getBarbershop.mockResolvedValue({ barbershop: SHOP_A, events: [] })
         adminApi.updateBillingStatus.mockResolvedValue({

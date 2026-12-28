@@ -2154,6 +2154,115 @@ begin
     raise notice 'OK proteções de histórico voltam a valer depois da exclusão';
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- Referral links (202612280002): admin only, attribution, payments, erasure.
+-- ---------------------------------------------------------------------------
+set local role postgres;
+insert into public.referral_links (id, code, name, active) values
+    ('99999999-0000-4000-8000-000000000001', 'joao-7k2m', 'João', true),
+    ('99999999-0000-4000-8000-000000000002', 'velho-7k2m', 'Desativado', false);
+insert into auth.users (id, email, raw_user_meta_data) values
+    ('33333333-3333-4333-8333-333333333331', 'ref-1@example.test', '{"referral_code": "JOAO-7k2m"}'),
+    ('33333333-3333-4333-8333-333333333332', 'ref-2@example.test', '{"referral_code": "velho-7k2m"}'),
+    ('33333333-3333-4333-8333-333333333333', 'ref-3@example.test', '{"referral_code": {"a": 1}}');
+
+-- The owner creates the barbershop with the own token, like the API does.
+set local role authenticated;
+select rls_test.actor('33333333-3333-4333-8333-333333333331');
+insert into public.barbershops (user_id, barber_name, name, slug, phone)
+values ('33333333-3333-4333-8333-333333333331', 'R1', 'Ref 1', 'ref-1', '+55 85 99999-0001');
+select rls_test.actor('33333333-3333-4333-8333-333333333332');
+insert into public.barbershops (user_id, barber_name, name, slug, phone)
+values ('33333333-3333-4333-8333-333333333332', 'R2', 'Ref 2', 'ref-2', '+55 85 99999-0002');
+select rls_test.actor('33333333-3333-4333-8333-333333333333');
+insert into public.barbershops (user_id, barber_name, name, slug, phone)
+values ('33333333-3333-4333-8333-333333333333', 'R3', 'Ref 3', 'ref-3', '+55 85 99999-0003');
+
+do $$
+declare
+    v_table text;
+    v_call text;
+begin
+    foreach v_table in array array['referral_links', 'referral_signups', 'referral_payments'] loop
+        perform rls_test.expect_blocked('dono lê ' || v_table, format('select * from public.%I', v_table),
+            '33333333-3333-4333-8333-333333333331');
+        perform rls_test.expect_blocked('dono apaga ' || v_table, format('delete from public.%I', v_table),
+            '33333333-3333-4333-8333-333333333331');
+    end loop;
+    foreach v_call in array array[
+        'public.referral_links_summary()',
+        'public.referral_link_signups(''99999999-0000-4000-8000-000000000001'')',
+        'public.referral_signup_rows(null)',
+        'public.referral_reverse_payment(''x'')',
+        'public.referral_record_payment(null, ''x'', 1)'
+    ] loop
+        perform rls_test.expect_blocked('dono chama ' || v_call, 'select ' || v_call, '33333333-3333-4333-8333-333333333331');
+    end loop;
+    if public.account_export() -> 'referral' ->> 'code' is distinct from 'joao-7k2m' then
+        raise exception 'FALHOU exportação sem a origem do cadastro';
+    end if;
+    raise notice 'OK indicações fechadas para o dono e presentes na exportação';
+end $$;
+
+set local role anon;
+select rls_test.expect_blocked('anon lê referral_links', 'select * from public.referral_links', null);
+select rls_test.expect_blocked('anon chama referral_links_summary', 'select public.referral_links_summary()', null);
+
+set local role service_role;
+do $$
+declare
+    v_link constant uuid := '99999999-0000-4000-8000-000000000001';
+    v_shop uuid;
+    v_other uuid;
+    v_row jsonb;
+begin
+    select id into v_shop from public.barbershops where slug = 'ref-1';
+    select id into v_other from public.barbershops where slug = 'ref-2';
+    if (select count(*) from public.referral_signups) <> 1
+       or not exists (select 1 from public.referral_signups where barbershop_id = v_shop and link_id = v_link) then
+        raise exception 'FALHOU só o cadastro com código ativo é indicação';
+    end if;
+
+    v_row := jsonb_path_query_first(public.referral_links_summary(), '$[*] ? (@.code == "joao-7k2m")');
+    if (v_row ->> 'signups', v_row ->> 'trial', v_row ->> 'paying') is distinct from ('1', '1', '0') then
+        raise exception 'FALHOU resumo no teste grátis: %', v_row;
+    end if;
+
+    update public.billing_subscriptions set status = 'active' where barbershop_id = v_shop;
+    perform public.referral_record_payment(v_shop, 'pay_ref_1', 35);
+    perform public.referral_record_payment(v_shop, 'pay_ref_1', 35);
+    perform public.referral_record_payment(v_shop, 'pay_ref_2', 35);
+    perform public.referral_record_payment(v_other, 'pay_ref_3', 35);
+    v_row := public.referral_link_signups(v_link) -> 0;
+    if (v_row ->> 'paid_total')::numeric <> 70 or v_row ->> 'stage' <> 'paying' then
+        raise exception 'FALHOU cada cobrança conta uma vez: %', v_row;
+    end if;
+
+    perform public.referral_reverse_payment('pay_ref_2');
+    v_row := public.referral_link_signups(v_link) -> 0;
+    if (v_row ->> 'paid_total')::numeric <> 35 then
+        raise exception 'FALHOU estorno não saiu do total: %', v_row;
+    end if;
+    raise notice 'OK indicação: atribuição, pagamento único e estorno';
+end $$;
+
+set local role authenticated;
+select rls_test.actor('33333333-3333-4333-8333-333333333331');
+select public.account_delete();
+set local role postgres;
+do $$
+declare
+    v_row jsonb;
+begin
+    v_row := public.referral_link_signups('99999999-0000-4000-8000-000000000001') -> 0;
+    if (v_row ->> 'paid_total')::numeric <> 35 or v_row ->> 'stage' <> 'canceled'
+       or v_row ->> 'barbershop_id' is not null or v_row ->> 'name' is not null
+       or exists (select 1 from public.referral_payments) then
+        raise exception 'FALHOU conta indicada excluída: %', v_row;
+    end if;
+    raise notice 'OK conta indicada excluída deixa só o valor';
+end $$;
+
 set local role postgres;
 -- Nothing is persisted: the whole suite is a transaction that is always
 -- rolled back, so it can be rerun against the same local database.

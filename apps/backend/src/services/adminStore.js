@@ -24,7 +24,7 @@ export async function listBarbershops() {
 export async function getBarbershopDetail(barbershopId) {
     const { data, error } = await getAdminClient()
         .from('barbershops')
-        .select(`*, billing_subscriptions(*), booking_page_images(kind, updated_at)`)
+        .select(`*, billing_subscriptions(*), booking_page_images(kind, updated_at), referral_signups(referral_links(id, name))`)
         .eq('id', barbershopId)
         .maybeSingle()
     if (error) throw new Error('ADMIN_READ_FAILED', { cause: error })

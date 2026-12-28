@@ -3,8 +3,8 @@ import { getAsaasConfig, getCheckoutReturnUrl, isBillingConfigured } from '../co
 import { createAsaasClient } from './asaasClient.js'
 import { clearBillingAccessCache, getOwnerBillingRow } from './billingAccessService.js'
 import { sendContractConfirmation } from './contractEmail.js'
-import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, replaceCheckoutIfUnchanged, replaceSubscriptionIfUnchanged, updateSubscription, updateSubscriptionIfStatus } from './billingStore.js'
-import { DEFAULT_PLAN, PLANS, addDays, addMonths, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, isCheckoutOpen, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl, planOf, refundOutcome } from './billingRules.js'
+import { findSubscriptionByAsaasId, findSubscriptionByCheckoutId, hasProcessedEvent, recordEvent, recordReferralPayment, replaceCheckoutIfUnchanged, replaceSubscriptionIfUnchanged, reverseReferralPayment, updateSubscription, updateSubscriptionIfStatus } from './billingStore.js'
+import { DEFAULT_PLAN, PAID_EVENTS, PLANS, REVERSED_EVENTS, addDays, addMonths, buildReactivationCheckout, checkoutLinkPatch, firstPaymentCandidate, isCheckoutOpen, missedPaymentEvent, nextStateForEvent, paymentSuccessUrl, planOf, refundOutcome } from './billingRules.js'
 
 const TIME_ZONE = 'America/Fortaleza'
 const OPEN_PAYMENT_STATUSES = ['PENDING', 'OVERDUE']
@@ -822,6 +822,8 @@ export async function refundFirstPayment(token, userId) {
 
     // billing_has_access() keeps a canceled plan only while current_period_end > today.
     await updateSubscription(row.barbershop_id, { current_period_end: fortalezaToday() })
+    // Now, not only on the webhook: the owner may delete the account before it.
+    await trackReferralPayment(row.barbershop_id, { event: 'PAYMENT_REFUNDED', paymentId: refund.paymentId })
     await recordEvent({
         id: `naval-refund:${refund.paymentId}`,
         event: 'NAVAL_FIRST_PAYMENT_REFUND',
@@ -923,11 +925,24 @@ export function sendForgivenContractConfirmation({ customerId, billingType, plan
     sendContractEmailsLater([{ customerId, billingType, plan, nextChargeOn }])
 }
 
+// Totals of the referral links in the admin panel. Best effort: a report must
+// never make Asaas redeliver an event that already changed the subscription.
+async function trackReferralPayment(barbershopId, { event, paymentId, value }) {
+    if (!paymentId) return
+    try {
+        if (REVERSED_EVENTS.includes(event)) await reverseReferralPayment(paymentId)
+        else if (PAID_EVENTS.includes(event) && barbershopId && value > 0) await recordReferralPayment(barbershopId, paymentId, value)
+    } catch (error) {
+        console.error('[billing] referral payment not recorded', paymentId, error.message, error.cause?.message ?? '')
+    }
+}
+
 /** Applies an Asaas webhook event once. Unknown subscriptions/events are recorded and ignored. */
 export async function handleWebhookEvent(event) {
     if (await hasProcessedEvent(event.id)) return { duplicate: true, applied: false }
 
     let applied = false
+    let barbershopId = null
     const contractEmails = []
     if (event.subscriptionId) {
         let row = await findSubscriptionByAsaasId(event.subscriptionId)
@@ -935,6 +950,7 @@ export async function handleWebhookEvent(event) {
             row = await linkCheckoutSubscription(event.subscriptionId, contractEmails)
             applied = Boolean(row)
         }
+        barbershopId = row?.barbershop_id ?? null
         let patch = row ? nextStateForEvent(row, event) : null
         // A status change is saved only if the row still has the status read
         // (the status poll or the admin may change it at the same time); on a
@@ -965,6 +981,7 @@ export async function handleWebhookEvent(event) {
             }
         }
     }
+    await trackReferralPayment(barbershopId, event)
     await recordEvent(event)
     sendContractEmailsLater(contractEmails)
     return { duplicate: false, applied }

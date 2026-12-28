@@ -151,7 +151,12 @@ mock.module('../src/services/billingStore.js', {
             return true
         },
         hasProcessedEvent: async (id) => { calls.push(['store.hasEvent', id]); return state.processed instanceof Set ? state.processed.has(id) : state.processed },
-        recordEvent: async (event) => { calls.push(['store.record', event.id]) }
+        recordEvent: async (event) => { calls.push(['store.record', event.id]) },
+        recordReferralPayment: async (...args) => {
+            calls.push(['store.referralPayment', ...args])
+            if (state.referralError) throw state.referralError
+        },
+        reverseReferralPayment: async (id) => { calls.push(['store.referralReversal', id]) }
     }
 })
 
@@ -726,6 +731,7 @@ test('reembolso: para a cobrança, cancela, devolve o pagamento e encerra o aces
     state.customerPayments = [paidToday()]
 
     const result = await service.refundFirstPayment('token', 'user-1')
+    assert.deepEqual(called('store.referralReversal'), [['store.referralReversal', 'pay_1']])
 
     assert.equal(result.refundStatus, 'done')
     const order = calls.map(([name]) => name).filter((name) => /asaas\.(cancelCheckout|deleteSubscription|refundPayment)|store\.(update|record)/.test(name))
@@ -1556,4 +1562,26 @@ test('reativação no cartão: se o checkout antigo não pôde ser esquecido (ca
 
     await assert.rejects(service.startCheckout('token', { id: 'user-1' }, { cpfCnpj: '52998224725', billingType: 'CREDIT_CARD' }), { message: 'CHECKOUT_IN_PROGRESS' })
     assert.equal(called('asaas.createCheckout').length, 0)
+})
+
+test('indicação: pagamento guarda o valor, estorno tira, e falha nunca derruba o webhook', async () => {
+    const paid = { id: 'evt_ref', event: 'PAYMENT_CONFIRMED', paymentId: 'pay_ref', subscriptionId: 'sub_1', dueDate: '2026-12-10', billingType: 'PIX', value: 35 }
+    state.storedRow = { barbershop_id: 'shop-1', status: 'active', current_period_end: '2026-12-10', plan: 'monthly' }
+
+    await service.handleWebhookEvent(paid)
+    assert.deepEqual(called('store.referralPayment'), [['store.referralPayment', 'shop-1', 'pay_ref', 35]])
+
+    await service.handleWebhookEvent({ ...paid, id: 'evt_none', value: null })
+    await service.handleWebhookEvent({ ...paid, id: 'evt_due', event: 'PAYMENT_OVERDUE' })
+    assert.equal(called('store.referralPayment').length, 1)
+
+    // The subscription may already have been replaced: the payment id is enough.
+    state.storedRow = null
+    await service.handleWebhookEvent({ ...paid, id: 'evt_back', event: 'PAYMENT_REFUNDED' })
+    assert.deepEqual(called('store.referralReversal'), [['store.referralReversal', 'pay_ref']])
+
+    state.storedRow = { barbershop_id: 'shop-1', status: 'active', current_period_end: '2026-12-10', plan: 'monthly' }
+    state.referralError = new Error('BILLING_WRITE_FAILED')
+    assert.equal((await service.handleWebhookEvent({ ...paid, id: 'evt_fail' })).duplicate, false)
+    assert.deepEqual(called('store.record').at(-1), ['store.record', 'evt_fail'])
 })

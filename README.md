@@ -56,6 +56,7 @@ O projeto tem foco inicial em barbearias de Parelhas/RN e região, buscando vali
 - [x] Bloqueio de horário em Barbearia → Bloqueios (almoço, folga, compromisso; a Agenda mostra os bloqueios do dia): a página pública não oferece o intervalo e o banco recusa agendamento dentro dele (`schedule_blocks`, migration `202612140001`).
 - [x] Assinatura mensal pelo Asaas (cartão ou Pix), com bloqueio de quem não paga na API e no banco (RLS).
 - [x] Painel admin para acompanhar as barbearias e ajustar o status da assinatura.
+- [x] Links de indicação no painel admin, com cadastros e pagamentos de cada link.
 
 ### Ainda planejadas
 - [ ] Agenda semanal com visualização de calendário.
@@ -314,6 +315,8 @@ update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}
 ```
 
 A pessoa precisa sair e entrar de novo para o token trazer o papel. O link "Admin" aparece no menu lateral só para admins.
+
+A aba **Indicações** (`/admin/referrals`) cria links de indicação e mostra, para cada um, quantas barbearias se cadastraram, quantas estão em teste, pagando ou canceladas e o total recebido. Exige a migration `202612280002_referral_links.sql`.
 
 ## 🎨 Identidade visual
 
