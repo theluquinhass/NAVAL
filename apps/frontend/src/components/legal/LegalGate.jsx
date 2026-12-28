@@ -3,6 +3,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { supabase } from '../../lib/supabase.js'
 import { acceptLegalDocuments, getLegalAcceptances } from '../../services/legalApi.js'
 import { getErrorMessage } from '../../utils/dashboard.js'
+import DataRights from '../account/DataRights.jsx'
 import { LEGAL_DOCUMENT_LINKS, clearedUsers } from './legalGateState.js'
 import '../../styles/auth.css'
 
@@ -98,6 +99,11 @@ export default function LegalGate({ userId, children }) {
                         {saving ? 'Registrando...' : 'Continuar'}
                     </button>
                 </form>
+                {/* These rights do not depend on accepting anything (LGPD, art. 18). */}
+                <details className="legal-gate__data">
+                    <summary>Baixar seus dados ou excluir a conta</summary>
+                    <DataRights />
+                </details>
                 <button className="ui-button ui-button--ghost legal-gate__signout" type="button" disabled={saving || signingOut} onClick={handleSignOut}>
                     {signingOut ? 'Saindo...' : 'Sair da conta'}
                 </button>

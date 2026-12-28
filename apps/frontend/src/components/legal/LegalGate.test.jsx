@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../../contexts/authContext.js'
 
@@ -8,9 +9,14 @@ vi.mock('../../services/legalApi.js', () => ({
     acceptLegalDocuments: vi.fn()
 }))
 
+vi.mock('../../services/accountApi.js', () => ({
+    exportAccount: vi.fn(),
+    deleteAccount: vi.fn()
+}))
 vi.mock('../../lib/supabase.js', () => ({ supabase: { auth: { signOut: vi.fn() } } }))
 
 const { supabase } = await import('../../lib/supabase.js')
+const accountApi = await import('../../services/accountApi.js')
 const legalApi = await import('../../services/legalApi.js')
 const { default: LegalGate } = await import('./LegalGate.jsx')
 const { resetLegalGateCache } = await import('./legalGateState.js')
@@ -18,7 +24,9 @@ const { resetLegalGateCache } = await import('./legalGateState.js')
 function renderGate(userId = 'user-1', signOut = vi.fn().mockResolvedValue({ error: null })) {
     return render(
         <AuthContext.Provider value={{ signOut }}>
-            <LegalGate userId={userId}><p>Painel</p></LegalGate>
+            <MemoryRouter>
+                <LegalGate userId={userId}><p>Painel</p></LegalGate>
+            </MemoryRouter>
         </AuthContext.Provider>
     )
 }
@@ -99,5 +107,21 @@ describe('LegalGate', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Sair da conta' }))
 
         await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' }))
+    })
+
+    it('deixa excluir a conta sem aceitar os documentos', async () => {
+        legalApi.getLegalAcceptances.mockResolvedValue({ required: { terms: '2026-12-15' }, pending: ['terms'] })
+        accountApi.deleteAccount.mockResolvedValue()
+        const signOut = vi.fn().mockResolvedValue({ error: null })
+        renderGate('user-1', signOut)
+
+        fireEvent.click(await screen.findByText('Baixar seus dados ou excluir a conta'))
+        expect(screen.getByRole('button', { name: /Tudo \(JSON\)/ })).toBeTruthy()
+        fireEvent.change(screen.getByLabelText('Digite EXCLUIR para confirmar'), { target: { value: 'EXCLUIR' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Excluir conta e dados' }))
+
+        await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1))
+        expect(accountApi.deleteAccount).toHaveBeenCalledWith('EXCLUIR')
+        expect(legalApi.acceptLegalDocuments).not.toHaveBeenCalled()
     })
 })

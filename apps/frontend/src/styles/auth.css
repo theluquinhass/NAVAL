@@ -128,3 +128,6 @@
 .legal-gate__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-base); line-height: var(--line-height-normal); }
 .legal-gate__check input { width: 1.125rem; height: 1.125rem; margin-top: 0.2rem; flex-shrink: 0; }
 .legal-gate__signout { width: 100%; margin-top: var(--space-3); }
+.legal-gate__data { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.legal-gate__data summary { cursor: pointer; color: var(--color-muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.legal-gate__data[open] summary { margin-bottom: var(--space-4); }
