@@ -17,6 +17,7 @@ function query() {
         delete() { calls.push(['delete']); return builder },
         select(columns) { calls.push(['select', columns]); return builder },
         eq(column, value) { calls.push(['eq', column, value]); return builder },
+        order(column) { calls.push(['order', column]); return builder },
         single: async () => result,
         maybeSingle: async () => result,
         then(resolve, reject) { return Promise.resolve(result).then(resolve, reject) }
@@ -64,6 +65,14 @@ test('listServices lista só os serviços da barbearia do usuário', async () =>
     assert.deepEqual(tokens, ['token-1'])
     assert.deepEqual(calls.find(([name]) => name === 'select'), ['select', COLUMNS])
     assert.deepEqual(eqFilters(), [['profile_id', PROFILE_ID]])
+})
+
+test('listServices devolve em ordem de nome, como na página de agendamento', async () => {
+    result = { data: [], error: null }
+
+    await listServices('token-1', 'user-1')
+
+    assert.deepEqual(calls.filter(([name]) => name === 'order'), [['order', 'name']])
 })
 
 test('listServices falha com SERVICE_LIST_FAILED e não vaza o erro do banco', async () => {

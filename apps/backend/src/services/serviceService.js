@@ -11,6 +11,7 @@ export async function listServices(token, userId) {
         .from(SERVICES_TABLE)
         .select(SERVICE_COLUMNS)
         .eq('profile_id', profileId)
+        .order('name')
 
     if (error) throw new Error('SERVICE_LIST_FAILED')
     return data
