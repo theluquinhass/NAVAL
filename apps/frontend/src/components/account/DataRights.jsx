@@ -4,7 +4,7 @@ import Icon from '../ui/Icon.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { deleteAccount, exportAccount } from '../../services/accountApi.js'
 import { fortalezaToday, getErrorMessage } from '../../utils/dashboard.js'
-import { APPOINTMENT_COLUMNS, CUSTOMER_COLUMNS, downloadFile, toCsv } from '../../utils/dataExport.js'
+import { APPOINTMENT_COLUMNS, CUSTOMER_COLUMNS, appointmentRows, downloadFile, toCsv } from '../../utils/dataExport.js'
 import './dataRights.css'
 
 const CONFIRMATION_WORD = 'EXCLUIR'
@@ -15,7 +15,7 @@ const DELETE_ERRORS = {
 const DOWNLOADS = [
     { id: 'all', label: 'Tudo (JSON)', build: (data) => [JSON.stringify(data, null, 2), 'application/json', 'json'] },
     { id: 'clientes', label: 'Clientes (planilha)', build: (data) => [toCsv(data.customers ?? [], CUSTOMER_COLUMNS), 'text/csv;charset=utf-8', 'csv'] },
-    { id: 'agendamentos', label: 'Agendamentos (planilha)', build: (data) => [toCsv(data.appointments ?? [], APPOINTMENT_COLUMNS), 'text/csv;charset=utf-8', 'csv'] }
+    { id: 'agendamentos', label: 'Agendamentos (planilha)', build: (data) => [toCsv(appointmentRows(data), APPOINTMENT_COLUMNS), 'text/csv;charset=utf-8', 'csv'] }
 ]
 
 // Export and account deletion (LGPD, art. 18, V and VI). Shown in Settings and

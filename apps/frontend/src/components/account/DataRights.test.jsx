@@ -50,6 +50,22 @@ describe('DataRights', () => {
         expect(dataExport.downloadFile.mock.calls[1][1]).toContain('Ana;84999991234')
     })
 
+    it('baixa os agendamentos com o nome do serviço', async () => {
+        accountApi.exportAccount.mockResolvedValue({
+            services: [{ id: 'service-1', name: 'Corte' }],
+            appointments: [{
+                starts_at: '2026-12-28T12:00:00+00:00', ends_at: '2026-12-28T12:30:00+00:00',
+                customer_name: 'Ana', customer_phone: '84999991234', status: 'confirmed', service_id: 'service-1'
+            }]
+        })
+        renderDataRights()
+
+        fireEvent.click(screen.getByRole('button', { name: /Agendamentos \(planilha\)/ }))
+        await waitFor(() => expect(dataExport.downloadFile).toHaveBeenCalledTimes(1))
+        expect(dataExport.downloadFile.mock.calls[0][1])
+            .toContain('28/12/2026 09:00;28/12/2026 09:30;Ana;84999991234;Confirmado;Corte')
+    })
+
     it('mostra erro se a exportação falhar', async () => {
         accountApi.exportAccount.mockRejectedValue({ response: { status: 500, data: { error: 'Falhou a exportação.' } } })
         renderDataRights()
