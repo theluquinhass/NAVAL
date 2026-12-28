@@ -48,6 +48,18 @@ test('accepts only positive integer durations', () => {
     }
 })
 
+test('limits the duration to one day, so it never overflows the integer column', () => {
+    for (const duration of [720, 1440]) {
+        assert.equal(validateServicePayload({ ...validPayload, duration }).payload.duration, duration)
+    }
+    for (const duration of [1441, 100000, 3000000000]) {
+        assert.equal(
+            validateServicePayload({ ...validPayload, duration }).error,
+            'A duração deve ser de no máximo 1440 minutos (24 horas).'
+        )
+    }
+})
+
 test('rejects a non-object request body', () => {
     for (const body of [undefined, null, [], 'payload']) {
         assert.ok(validateServicePayload(body).error)
