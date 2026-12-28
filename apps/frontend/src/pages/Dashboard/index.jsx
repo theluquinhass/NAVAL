@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useProfile } from '../../hooks/useProfile.js'
+import { NEW_BOOKING_EVENT } from '../../hooks/useBookingNotifications.js'
 import { getDashboardOverview } from '../../services/dashboardApi.js'
 import {
     fortalezaToday,
@@ -104,6 +105,7 @@ export default function Dashboard() {
     const [financeSummary, setFinanceSummary] = useState(null)
     const [loadedKey, setLoadedKey] = useState('')
     const [refreshKey, setRefreshKey] = useState(0)
+    const [newBookingKey, setNewBookingKey] = useState(0)
     const [error, setError] = useState('')
     const [linkShared, setLinkShared] = useState(() => hasSharedBookingLink(profile?.slug))
     const today = fortalezaToday()
@@ -127,7 +129,15 @@ export default function Dashboard() {
                 setLoadedKey(requestKey)
             })
         return () => { active = false }
-    }, [from, to, requestKey])
+    }, [from, to, requestKey, newBookingKey])
+
+    // A booking arrived through the public link (dashboard polling): reload.
+    // Kept out of requestKey so the page does not go back to "Carregando".
+    useEffect(() => {
+        function onNewBooking() { setNewBookingKey((current) => current + 1) }
+        window.addEventListener(NEW_BOOKING_EVENT, onNewBooking)
+        return () => window.removeEventListener(NEW_BOOKING_EVENT, onNewBooking)
+    }, [])
 
     if (authLoading) return <p className="dashboard-loading" role="status">Carregando painel...</p>
 
