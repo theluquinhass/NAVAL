@@ -13,7 +13,7 @@ const MAX_QUANTITY = 100000
 const MAX_ITEMS = 50
 
 const PRODUCT_FIELDS = new Set(['name', 'description', 'price', 'cost', 'sku', 'lowStockThreshold'])
-const MOVEMENT_FIELDS = new Set(['productId', 'movementType', 'quantity', 'direction', 'reason', 'note'])
+const MOVEMENT_FIELDS = new Set(['productId', 'movementType', 'quantity', 'direction', 'reason', 'note', 'idempotencyKey'])
 const SALE_FIELDS = new Set(['items', 'paymentMethod', 'soldAt', 'note', 'idempotencyKey'])
 const SALE_ITEM_FIELDS = new Set(['productId', 'quantity'])
 const SALE_REFUND_FIELDS = new Set(['refundedAt', 'reason'])
@@ -49,6 +49,12 @@ function validateThreshold(value) {
         return { error: `O campo lowStockThreshold deve estar entre 0 e ${MAX_QUANTITY}.` }
     }
     return { number }
+}
+
+function validateIdempotencyKey(value) {
+    if (value === undefined || value === null || value === '') return { key: null }
+    if (!isUuid(value)) return { error: 'O campo idempotencyKey deve ser um UUID válido.' }
+    return { key: value }
 }
 
 export function validateProductPayload(body) {
@@ -120,6 +126,9 @@ export function validateMovementPayload(body) {
         direction = body.direction
     }
 
+    const idempotency = validateIdempotencyKey(body.idempotencyKey)
+    if (idempotency.error) return idempotency
+
     return {
         payload: {
             productId: body.productId,
@@ -127,7 +136,8 @@ export function validateMovementPayload(body) {
             quantity: quantity.number,
             direction,
             reason: reason.text,
-            note: note.text
+            note: note.text,
+            idempotencyKey: idempotency.key
         }
     }
 }
@@ -167,13 +177,8 @@ export function validateSalePayload(body) {
     const note = validateOptionalText(body.note, 'note', 500)
     if (note.error) return note
 
-    let idempotencyKey = null
-    if (body.idempotencyKey !== undefined && body.idempotencyKey !== null && body.idempotencyKey !== '') {
-        if (!isUuid(body.idempotencyKey)) {
-            return { error: 'O campo idempotencyKey deve ser um UUID válido.' }
-        }
-        idempotencyKey = body.idempotencyKey
-    }
+    const idempotency = validateIdempotencyKey(body.idempotencyKey)
+    if (idempotency.error) return idempotency
 
     return {
         payload: {
@@ -181,7 +186,7 @@ export function validateSalePayload(body) {
             paymentMethod: paymentMethod.text,
             soldAt: soldAt.date,
             note: note.text,
-            idempotencyKey
+            idempotencyKey: idempotency.key
         }
     }
 }

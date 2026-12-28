@@ -157,7 +157,8 @@ describe('Movimentações – formulário', () => {
 
         expect((await screen.findByRole('status')).textContent).toBe('Estoque atualizado.')
         expect(productsApi.recordMovement).toHaveBeenCalledWith({
-            productId: 'prod-1', movementType: 'entry', quantity: 3, direction: null, reason: null, note: 'NF 123'
+            productId: 'prod-1', movementType: 'entry', quantity: 3, direction: null, reason: null, note: 'NF 123',
+            idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/)
         })
         expect(screen.queryByLabelText('Quantidade')).toBeNull()
     })
@@ -193,7 +194,8 @@ describe('Movimentações – formulário', () => {
         submit()
 
         await waitFor(() => expect(productsApi.recordMovement).toHaveBeenCalledWith({
-            productId: 'prod-2', movementType: 'adjustment', quantity: 1, direction: -1, reason: 'Avaria', note: null
+            productId: 'prod-2', movementType: 'adjustment', quantity: 1, direction: -1, reason: 'Avaria', note: null,
+            idempotencyKey: expect.any(String)
         }))
     })
 
@@ -234,5 +236,29 @@ describe('Movimentações – formulário', () => {
 
         expect((await screen.findByRole('alert')).textContent).toBe('Estoque ficaria negativo.')
         expect(screen.getByLabelText('Quantidade').value).toBe('1')
+    })
+
+    it('reenvia a mesma chave depois de uma falha e gera outra se a quantidade mudar', async () => {
+        productsApi.listProducts.mockResolvedValue([POMADA])
+        productsApi.listMovements.mockResolvedValue(page([]))
+        productsApi.recordMovement.mockRejectedValue({ code: 'ERR_NETWORK' })
+        renderPage('/dashboard/products/movements?productId=prod-1')
+        await openForm()
+        const sentKey = (index) => productsApi.recordMovement.mock.calls[index][0].idempotencyKey
+        async function submitAndFail(times) {
+            submit()
+            await screen.findByRole('alert')
+            expect(productsApi.recordMovement).toHaveBeenCalledTimes(times)
+        }
+
+        change('Quantidade', '3')
+        await submitAndFail(1)
+        change(/^Observação \(opcional\)/, 'NF 9')
+        await submitAndFail(2)
+        expect(sentKey(1)).toBe(sentKey(0))
+
+        change('Quantidade', '4')
+        await submitAndFail(3)
+        expect(sentKey(2)).not.toBe(sentKey(0))
     })
 })

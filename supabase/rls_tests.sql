@@ -581,6 +581,58 @@ begin
     raise notice 'OK entrada de estoque gera despesa vinculada';
 end $$;
 
+-- Stock movements: a retry with the same key does not add stock or expense twice (202612280001).
+do $$
+declare
+    v_product uuid := 'dddddddd-0000-4000-8000-000000000001';
+    v_key text := '99999999-0000-4000-8000-000000000001';
+    v_first public.inventory_movements;
+    v_second public.inventory_movements;
+    v_before integer;
+    v_after integer;
+    v_expenses integer;
+begin
+    select coalesce(sum(direction * quantity), 0) into v_before from public.inventory_movements where product_id = v_product;
+
+    v_first := public.products_record_movement(v_product, 'entry', 4, null::smallint, null, 'NF 1', v_key);
+    v_second := public.products_record_movement(v_product, 'entry', 4, null::smallint, null, ' NF 1 ', v_key);
+
+    select coalesce(sum(direction * quantity), 0) into v_after from public.inventory_movements where product_id = v_product;
+    select count(*) into v_expenses from public.expenses where inventory_movement_id = v_first.id;
+    if v_first.id <> v_second.id or v_after <> v_before + 4 or v_expenses <> 1 then
+        raise exception 'FALHOU repetição da entrada: estoque % -> %, despesas %', v_before, v_after, v_expenses;
+    end if;
+
+    -- Takes the whole stock: the retry must not fail for lack of stock.
+    v_first := public.products_record_movement(v_product, 'adjustment', v_after, -1::smallint, 'Perda', null, '99999999-0000-4000-8000-000000000002');
+    v_second := public.products_record_movement(v_product, 'adjustment', v_after, -1::smallint, 'Perda', null, '99999999-0000-4000-8000-000000000002');
+    if v_first.id <> v_second.id then raise exception 'FALHOU repetição do ajuste'; end if;
+    perform public.products_record_movement(v_product, 'adjustment', v_after, 1::smallint, 'Perda desfeita', null);
+
+    begin
+        perform public.products_record_movement(v_product, 'entry', 5, null::smallint, null, 'NF 1', v_key);
+        raise exception 'FALHOU chave repetida com outra quantidade foi aceita';
+    exception when sqlstate '22023' then
+        if sqlerrm <> 'IDEMPOTENCY_KEY_REUSED' then raise; end if;
+    end;
+    raise notice 'OK movimentação repetida com a mesma chave não duplica estoque nem despesa';
+end $$;
+
+-- The key is unique per barbershop: the other tenant may use the same one, and
+-- never gets the movement of this one back.
+do $$
+declare v_other public.inventory_movements;
+begin
+    perform rls_test.actor('22222222-2222-4222-8222-222222222222');
+    v_other := public.products_record_movement(
+        'dddddddd-0000-4000-8000-000000000002', 'adjustment', 1, 1::smallint, 'Contagem', null, '99999999-0000-4000-8000-000000000001');
+    if v_other.profile_id <> 'bbbbbbbb-0000-4000-8000-000000000002' then
+        raise exception 'FALHOU chave de outra barbearia devolveu a movimentação dela';
+    end if;
+    perform rls_test.actor('11111111-1111-4111-8111-111111111111');
+    raise notice 'OK chave de movimentação é isolada por barbearia';
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Return reminders ("aviso de retorno"): status rules, isolation, append-only.
 -- Fixed clock: p_now = 2026-11-29 12:00 in Fortaleza (15:00Z), interval 30.

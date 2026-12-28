@@ -30,7 +30,8 @@ const MESSAGE_CODES = [
     ['REFUND_INVALID', 'REFUND_INVALID'],
     ['PRODUCT_COST_REQUIRED', 'PRODUCT_COST_REQUIRED'],
     ['STOCK_EXPENSE_INVALID', 'STOCK_EXPENSE_INVALID'],
-    ['PRODUCT_NOT_FOUND', 'PRODUCT_NOT_FOUND']
+    ['PRODUCT_NOT_FOUND', 'PRODUCT_NOT_FOUND'],
+    ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_KEY_REUSED']
 ]
 
 async function getContext(token, userId) {
@@ -154,10 +155,11 @@ export async function recordMovement(token, userId, payload) {
         p_quantity: payload.quantity,
         p_direction: payload.direction,
         p_reason: payload.reason,
-        p_note: payload.note
+        p_note: payload.note,
+        p_idempotency_key: payload.idempotencyKey
     })
     if (error) {
-        throwRpcError(error, { failed: 'MOVEMENT_CREATE_FAILED' })
+        throwRpcError(error, { failed: 'MOVEMENT_CREATE_FAILED', duplicate: 'IDEMPOTENCY_KEY_REUSED' })
     }
     return data
 }

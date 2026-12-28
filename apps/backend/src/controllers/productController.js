@@ -37,7 +37,8 @@ const CONFLICT_CODES = new Set([
     'ESTOQUE_INSUFICIENTE',
     'SALE_ALREADY_RETURNED',
     'REFUND_INVALID',
-    'SALE_IDEMPOTENCY_CONFLICT'
+    'SALE_IDEMPOTENCY_CONFLICT',
+    'IDEMPOTENCY_KEY_REUSED'
 ])
 const CONFLICT_CODE_MAP = {
     PRODUCT_DUPLICATE: 'PRODUCT_DUPLICATE',
@@ -46,10 +47,12 @@ const CONFLICT_CODE_MAP = {
     ESTOQUE_INSUFICIENTE: 'INSUFFICIENT_STOCK',
     SALE_ALREADY_RETURNED: 'INVALID_STATE',
     REFUND_INVALID: 'INVALID_STATE',
-    SALE_IDEMPOTENCY_CONFLICT: 'SALE_IDEMPOTENCY_CONFLICT'
+    SALE_IDEMPOTENCY_CONFLICT: 'SALE_IDEMPOTENCY_CONFLICT',
+    IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED'
 }
 const CONFLICT_MESSAGES = {
     SALE_IDEMPOTENCY_CONFLICT: 'Esta venda já foi registrada com a mesma chave de idempotência.',
+    IDEMPOTENCY_KEY_REUSED: 'Esse registro já foi salvo com outros dados. Recarregue a página e confira antes de registrar de novo.',
     ESTOQUE_INSUFICIENTE: 'Estoque insuficiente para esta operação.',
     PRODUCT_DUPLICATE: 'Já existe um produto com estes dados.'
 }

@@ -539,7 +539,19 @@ markers as (
             select 1 from columns_
              where table_name = 'expenses' and column_name = 'idempotency_key'
         )
-            as m202612240001
+            as m202612240001,
+
+        -- 202612280001_stock_movement_idempotency.sql
+        exists (
+            select 1 from columns_
+             where table_name = 'inventory_movements' and column_name = 'idempotency_key'
+        )
+        and exists (
+            select 1 from functions_
+             where proname = 'products_record_movement'
+               and args like '%p_idempotency_key text%'
+        )
+            as m202612280001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -590,7 +602,8 @@ expected(version, file_name, applied) as (
         ('202612140002', '202612140002_blocks_started_and_movement_dates.sql', (select m202612140002 from markers)),
         ('202612150001', '202612150001_export_schedule_blocks.sql', (select m202612150001 from markers)),
         ('202612170001', '202612170001_booking_page.sql', (select m202612170001 from markers)),
-        ('202612240001', '202612240001_expense_idempotency.sql', (select m202612240001 from markers))
+        ('202612240001', '202612240001_expense_idempotency.sql', (select m202612240001 from markers)),
+        ('202612280001', '202612280001_stock_movement_idempotency.sql', (select m202612280001 from markers))
     ) as v(version, file_name, applied)
 )
 select

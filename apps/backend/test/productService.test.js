@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 let clearProfileCache
 
 const ID = '8d8c9f3a-59f0-4d8c-9f0a-112233445566'
+const KEY = 'b1b2c3d4-59f0-4d8c-9f0a-112233445566'
 const FROM = '2026-11-01T00:00:00-03:00'
 const TO = '2026-12-01T00:00:00-03:00'
 
@@ -197,6 +198,22 @@ test('maps stock conflicts and preserves the original database error', async () 
         productService.createSale('token-1', 'user-1', { items: [{ productId: ID, quantity: 1 }] }),
         { message: 'PRODUCT_INACTIVE' }
     )
+})
+
+test('sends the idempotency key of a stock movement and refuses a key reused with other data', async () => {
+    const payload = { productId: ID, movementType: 'entry', quantity: 10, direction: null, reason: null, note: null, idempotencyKey: KEY }
+    reset()
+    await productService.recordMovement('token-1', 'user-1', payload)
+    assert.equal(calls.find((call) => call.rpc === 'products_record_movement').args.p_idempotency_key, KEY)
+
+    for (const error of [
+        { code: '22023', message: 'IDEMPOTENCY_KEY_REUSED' },
+        { code: '23505', message: 'duplicate key value violates unique constraint' }
+    ]) {
+        reset()
+        results.set('rpc:products_record_movement', { data: null, error })
+        await assert.rejects(productService.recordMovement('token-1', 'user-1', payload), { message: 'IDEMPOTENCY_KEY_REUSED' })
+    }
 })
 
 test('maps a missing product cost to a domain error for stock entries', async () => {

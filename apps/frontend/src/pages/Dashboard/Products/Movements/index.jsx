@@ -2,12 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { listMovements, listProducts, recordMovement } from '../../../../services/productsApi.js'
 import { formatDateTime, formatMoney, getErrorMessage } from '../../../../utils/dashboard.js'
+import { useIdempotencyKey } from '../../../../hooks/useIdempotencyKey.js'
 import LoadMore from '../../../../components/ui/LoadMore.jsx'
 import '../../management.css'
 import '../products.css'
 import { NOTE_PRIVACY_HINT } from '../../../../utils/notePrivacy.js'
 
 const emptyMovement = { productId: '', movementType: 'entry', quantity: '', direction: '1', reason: '', note: '' }
+// Changing one of these after a send makes a new movement (new key). Reason and note
+// keep the key; the server compares them too and answers 409 if they differ.
+const MOVEMENT_IDENTITY = ['productId', 'movementType', 'quantity', 'direction']
 const MOVEMENT_LABELS = {
     entry: 'entrada',
     adjustment: 'ajuste',
@@ -23,6 +27,8 @@ function MovementForm({ products, initialProductId, onCancel, onSaved }) {
     const [form, setForm] = useState({ ...emptyMovement, productId: initialProductId ?? products[0]?.id ?? '' })
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
+    // Retries resend the key, so a lost response does not add the stock twice.
+    const idempotency = useIdempotencyKey(MOVEMENT_IDENTITY)
 
     const selectedProduct = products.find((product) => product.id === form.productId)
     const unitCost = Number(selectedProduct?.cost ?? 0)
@@ -34,6 +40,7 @@ function MovementForm({ products, initialProductId, onCancel, onSaved }) {
     function change(event) {
         const { name, value } = event.target
         setForm((current) => ({ ...current, [name]: value }))
+        idempotency.fieldChanged(name)
         setError('')
     }
 
@@ -62,13 +69,16 @@ function MovementForm({ products, initialProductId, onCancel, onSaved }) {
             quantity: Number(form.quantity),
             direction: form.movementType === 'adjustment' ? Number(form.direction) : null,
             reason: form.reason.trim() || null,
-            note: form.note.trim() || null
+            note: form.note.trim() || null,
+            idempotencyKey: idempotency.key
         }
 
         setSaving(true)
         setError('')
         try {
+            idempotency.markSent()
             await recordMovement(payload)
+            idempotency.saved()
             onSaved('Estoque atualizado.')
         } catch (submitError) {
             setError(getErrorMessage(submitError, 'Não foi possível registrar a movimentação.'))

@@ -60,8 +60,11 @@ test('validates stock entries and adjustments', () => {
         quantity: 5,
         direction: null,
         reason: null,
-        note: 'Nota 123'
+        note: 'Nota 123',
+        idempotencyKey: null
     })
+    assert.equal(validateMovementPayload({ productId: ID, movementType: 'entry', quantity: 5, idempotencyKey: ID }).payload.idempotencyKey, ID)
+    assert.match(validateMovementPayload({ productId: ID, movementType: 'entry', quantity: 5, idempotencyKey: 'x' }).error, /idempotencyKey/)
 
     const adjustment = validateMovementPayload({
         productId: ID,

@@ -233,8 +233,23 @@ test('maps insufficient stock to 409 and records a movement with the authenticat
         quantity: 3,
         direction: null,
         reason: null,
-        note: null
+        note: null,
+        idempotencyKey: null
     })
+})
+
+test('answers 409 when a stock movement key was already used with other data', async () => {
+    reset()
+    implementation = { recordMovement: () => { throw new Error('IDEMPOTENCY_KEY_REUSED') } }
+    const response = await request('/products/movements', {
+        method: 'POST',
+        body: { productId: ID, movementType: 'entry', quantity: 3, idempotencyKey: ID }
+    })
+
+    assert.equal(response.status, 409)
+    const body = await response.json()
+    assert.equal(body.code, 'IDEMPOTENCY_KEY_REUSED')
+    assert.match(body.error, /já foi salvo com outros dados/)
 })
 
 test('explains that stock entries require a product cost', async () => {
