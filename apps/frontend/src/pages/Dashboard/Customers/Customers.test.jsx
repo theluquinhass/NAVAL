@@ -328,6 +328,46 @@ describe('Customers – configurar aviso de retorno', () => {
     })
 })
 
+describe('Customers – erro no histórico', () => {
+    const HISTORY_ERROR = 'Não foi possível concluir a solicitação agora. Tente novamente.'
+
+    it('recarrega o histórico com "Tentar novamente" sem trocar de cliente', async () => {
+        const retry = deferred()
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+        customersApi.getCustomerDetails
+            .mockRejectedValueOnce({ response: { status: 500, data: {} } })
+            .mockReturnValueOnce(retry.promise)
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        expect((await screen.findByRole('alert')).textContent).toBe(HISTORY_ERROR)
+        fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+        expect(screen.queryByText(HISTORY_ERROR)).toBeNull()
+        expect(screen.getByText('Carregando histórico...')).toBeTruthy()
+        await act(async () => { retry.resolve(details(ANA)) })
+        expect(screen.getByText('Ainda não há atendimentos associados a este cliente.')).toBeTruthy()
+        expect(customersApi.getCustomerDetails).toHaveBeenCalledTimes(2)
+    })
+
+    it('apaga o erro antigo quando o histórico recarrega depois de editar o cliente', async () => {
+        customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })
+        customersApi.getCustomerDetails
+            .mockRejectedValueOnce({ response: { status: 500, data: {} } })
+            .mockResolvedValueOnce(details(ANA))
+        customersApi.updateCustomer.mockResolvedValue({ id: ANA.id, name: ANA.name, phone: ANA.phone })
+
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: /Ana Souza/ }))
+        await screen.findByText(HISTORY_ERROR)
+        fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+        expect(await screen.findByText('Ainda não há atendimentos associados a este cliente.')).toBeTruthy()
+        expect(screen.queryByText(HISTORY_ERROR)).toBeNull()
+    })
+})
+
 describe('Clientes – link do Início', () => {
     it('abre direto no filtro "Para chamar" com ?filtro=chamar', async () => {
         customersApi.listCustomers.mockResolvedValue({ customers: [ANA], dueCount: 1 })

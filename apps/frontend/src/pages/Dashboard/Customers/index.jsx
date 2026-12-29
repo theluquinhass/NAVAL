@@ -131,7 +131,11 @@ export default function Customers() {
 
         let active = true
         getCustomerDetails(selectedId)
-            .then((result) => { if (active) setDetails(result) })
+            .then((result) => {
+                if (!active) return
+                setDetails(result)
+                setDetailsError('')
+            })
             .catch((error) => {
                 if (active) setDetailsError(getErrorMessage(error, 'Não foi possível carregar o histórico.'))
             })
@@ -152,6 +156,12 @@ export default function Customers() {
         setDetailsLoading(true)
         setDetailsError('')
         setSelectedId(id)
+    }
+
+    function retryDetails() {
+        setDetailsLoading(true)
+        setDetailsError('')
+        setDetailsVersion((current) => current + 1)
     }
 
     function refreshAfterChange() {
@@ -415,7 +425,10 @@ export default function Customers() {
                             {detailsLoading ? (
                                 <p className="dashboard-management__empty" role="status">Carregando histórico...</p>
                             ) : detailsError ? (
-                                <p className="dashboard-management__empty" role="alert">{detailsError}</p>
+                                <div className="dashboard-management__empty">
+                                    <p role="alert">{detailsError}</p>
+                                    <button className="dashboard-management__secondary" type="button" onClick={retryDetails}>Tentar novamente</button>
+                                </div>
                             ) : !selectedDetails?.appointments?.length ? (
                                 <p className="dashboard-management__empty">Ainda não há atendimentos associados a este cliente.</p>
                             ) : (
