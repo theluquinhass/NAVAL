@@ -31,7 +31,7 @@ function quantityInputs() {
 }
 
 function total() {
-    return screen.getByText(/Total calculado no servidor/).textContent.replace(/\s/g, ' ')
+    return screen.getByText(/Total estimado/).textContent.replace(/\s/g, ' ')
 }
 
 // fireEvent.submit skips jsdom's native constraint validation so the
