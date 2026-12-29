@@ -5,6 +5,7 @@ import {
     fortalezaInputValue,
     formatMoney,
     getErrorMessage,
+    moneyToCents,
     toFortalezaIso
 } from '../../../../utils/dashboard.js'
 import { NOTE_PRIVACY_HINT } from '../../../../utils/notePrivacy.js'
@@ -31,10 +32,10 @@ export default function SaleForm({ products, productsError, onCancel, onSaved })
     const [saving, setSaving] = useState(false)
     const idempotency = useIdempotencyKey(SALE_IDENTITY)
 
-    const total = useMemo(() => items.reduce((sum, item) => {
+    const totalCents = useMemo(() => items.reduce((sum, item) => {
         const product = products.find((entry) => entry.id === item.productId)
         const quantity = Number(item.quantity)
-        return sum + (product && Number.isFinite(quantity) ? Number(product.price) * quantity : 0)
+        return sum + (product && Number.isFinite(quantity) ? moneyToCents(product.price) * quantity : 0)
     }, 0), [items, products])
 
     function changeForm(event) {
@@ -163,7 +164,7 @@ export default function SaleForm({ products, productsError, onCancel, onSaved })
                         <input id="sale-note" name="note" type="text" maxLength={500} aria-describedby="sale-note-hint" value={form.note} onChange={changeForm} />
                         <small id="sale-note-hint" className="dashboard-management__field-hint">{NOTE_PRIVACY_HINT}</small>
                     </label>
-                    <p className="finance-sale-total">Total calculado no servidor: <strong>{formatMoney(total)}</strong></p>
+                    <p className="finance-sale-total">Total estimado: <strong>{formatMoney(totalCents / 100)}</strong></p>
                     {error && <p role="alert">{error}</p>}
                     <div className="dashboard-management__actions">
                         <button className="dashboard-management__primary" type="submit" disabled={saving}>{saving ? 'Registrando...' : 'Registrar venda'}</button>
