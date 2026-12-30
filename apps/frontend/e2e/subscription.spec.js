@@ -2,7 +2,20 @@ import { expect, test } from '@playwright/test'
 import { signInWithFakeSession } from './session.js'
 
 const PROFILE = { name: 'Barbearia do Zé', barberName: 'José', slug: 'barbearia-do-ze', phone: '(84) 99999-0000', sellsProducts: false }
-const ACTIVE = { status: 'active', hasAccess: true, billingType: 'CREDIT_CARD', currentPeriodEnd: '2026-12-29', graceEndsOn: '2027-01-05', canceledAt: null, price: '35.00', invoiceUrl: null }
+
+// Relative to today in Fortaleza: a fixed date would turn into an overdue charge.
+function fortalezaDatePlus(days) {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
+    return new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+function toBrDate(isoDate) {
+    return isoDate.split('-').reverse().join('/')
+}
+
+const NEXT_CHARGE = fortalezaDatePlus(20)
+const LAST_ACCESS_DAY = fortalezaDatePlus(19)
+const ACTIVE = { status: 'active', hasAccess: true, billingType: 'CREDIT_CARD', currentPeriodEnd: NEXT_CHARGE, graceEndsOn: fortalezaDatePlus(27), canceledAt: null, price: '35.00', invoiceUrl: null }
 
 test('barbeiro sem assinatura vai para a assinatura, paga e o painel é liberado', async ({ page }) => {
     let paid = false
@@ -38,9 +51,7 @@ test('barbeiro sem assinatura vai para a assinatura, paga e o painel é liberado
 })
 
 test('barbearia recém-cadastrada entra no painel em teste grátis e vê os dias restantes', async ({ page }) => {
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
-    const lastDay = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10)
-    const [year, month, day] = lastDay.split('-')
+    const lastDay = fortalezaDatePlus(30)
     const trial = { status: 'trial', hasAccess: true, currentPeriodEnd: lastDay }
     await signInWithFakeSession(page, PROFILE, trial)
     await page.route('**/api/dashboard**', (route) => route.fulfill({ json: { appointments: [], finance: null } }))
@@ -49,7 +60,7 @@ test('barbearia recém-cadastrada entra no painel em teste grátis e vê os dias
 
     await expect(page).toHaveURL(/\/dashboard$/)
     const banner = page.getByRole('status').filter({ hasText: 'Teste grátis' })
-    await expect(banner).toContainText(`Teste grátis: faltam 30 dias (até ${day}/${month}/${year}).`)
+    await expect(banner).toContainText(`Teste grátis: faltam 30 dias (até ${toBrDate(lastDay)}).`)
     await expect(banner.getByRole('link', { name: 'Assinar agora' })).toHaveAttribute('href', '/dashboard/settings?tab=billing')
 })
 
@@ -65,15 +76,15 @@ test('dono cancela o plano nas configurações', async ({ page }) => {
     })
 
     await page.goto('/dashboard/settings?tab=billing')
-    await expect(page.getByText('Próxima cobrança em 29/12/2026.')).toBeVisible()
+    await expect(page.getByText(`Próxima cobrança em ${toBrDate(NEXT_CHARGE)}.`)).toBeVisible()
     await page.getByRole('button', { name: 'Cancelar plano' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Cancelar plano?' })
     // Canceled: the last day with access is the day before the next charge.
-    await expect(dialog).toContainText('continuam funcionando até 28/12/2026')
+    await expect(dialog).toContainText(`continuam funcionando até ${toBrDate(LAST_ACCESS_DAY)}`)
     await dialog.getByRole('button', { name: 'Cancelar plano' }).click()
 
-    await expect(page.getByText('Você não será mais cobrado. Seu último dia de acesso é 28/12/2026.')).toBeVisible()
+    await expect(page.getByText(`Você não será mais cobrado. Seu último dia de acesso é ${toBrDate(LAST_ACCESS_DAY)}.`)).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Reativar assinatura' })).toBeVisible()
     expect(canceled).toBe(true)
 })
