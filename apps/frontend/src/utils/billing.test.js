@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHECKOUT_ERROR_MESSAGES, addDaysTo, billingSummary, freeDaysBlockedReason, freeDaysOutcome, trialDaysLeft, canCancel, documentDigits, formatCpfCnpj, formatDateOnly, formatTimestampDate, isPlausibleDocument, safePaymentUrl, subscriptionOf } from './billing.js'
 import { getErrorMessage } from './dashboard.js'
+
+// The summaries compare the billing dates below with today.
+beforeEach(() => {
+    vi.setSystemTime('2026-12-05T15:00:00.000Z')
+})
+
+afterEach(() => {
+    vi.useRealTimers()
+})
 
 describe('formatDateOnly', () => {
     it('formata datas sem depender do fuso da máquina', () => {

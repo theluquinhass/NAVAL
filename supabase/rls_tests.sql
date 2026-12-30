@@ -1869,9 +1869,12 @@ update public.appointments set created_at = created_at - interval '1 hour'
  where profile_id = 'aaaaaaaa-0000-4000-8000-000000000001' and source = 'public';
 set local role authenticated;
 
+-- A free day and a fixed time: over a booked client the trigger answers PT409 before RLS.
 select rls_test.expect_blocked('B cria bloqueio na agenda de A',
     $$insert into public.schedule_blocks (profile_id, starts_at, ends_at)
-      values ('aaaaaaaa-0000-4000-8000-000000000001', now() + interval '60 days', now() + interval '60 days 1 hour')$$,
+      values ('aaaaaaaa-0000-4000-8000-000000000001',
+              ((current_date + 100) + time '10:00') at time zone 'America/Fortaleza',
+              ((current_date + 100) + time '11:00') at time zone 'America/Fortaleza')$$,
     '22222222-2222-4222-8222-222222222222');
 
 select rls_test.expect_blocked('bloqueio por cima de cliente confirmado',

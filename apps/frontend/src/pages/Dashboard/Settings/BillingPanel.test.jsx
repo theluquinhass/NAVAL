@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProfileContext } from '../../../contexts/profileContext.js'
 
 vi.mock('../../../services/billingApi.js', () => ({
@@ -32,6 +32,11 @@ function renderPanel(activeTab = 'billing') {
     )
     return { setBilling }
 }
+
+// The panel compares the billing dates in these tests with today.
+beforeEach(() => {
+    vi.setSystemTime('2026-12-05T15:00:00.000Z')
+})
 
 afterEach(() => {
     vi.useRealTimers()
