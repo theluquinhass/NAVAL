@@ -96,3 +96,15 @@ test('deleting a service that has appointments answers 409 with a clear message'
     assert.equal(res.body.code, 'SERVICE_IN_USE')
     assert.match(res.body.error, /agendamentos/)
 })
+
+test('a database failure is logged with its code but never reaches the response', async (t) => {
+    const log = t.mock.method(console, 'error', () => {})
+    nextError = new Error('SERVICE_LIST_FAILED', { cause: { code: 'XX000', message: 'detalhe interno' } })
+    const res = fakeResponse()
+
+    await controller.getServices({ accessToken: 'token-1', user: { id: 'user-1' } }, res)
+
+    assert.equal(res.statusCode, 500)
+    assert.deepEqual(res.body, { error: 'Não foi possível buscar o serviço.', code: 'SERVICE_ACTION_FAILED' })
+    assert.deepEqual(log.mock.calls[0].arguments, ['[services] buscar failed', 'SERVICE_LIST_FAILED', 'XX000'])
+})
