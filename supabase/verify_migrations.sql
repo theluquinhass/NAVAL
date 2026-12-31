@@ -57,6 +57,7 @@ functions_ as (
      where n.nspname = 'public'
        and p.proname in (
            'normalize_br_phone',
+           'schedule_blocks_reject_booked',
            'finance_validate_payment_link',
            'finance_validate_expense_link',
            'finance_validate_tenant_link',
@@ -561,7 +562,13 @@ markers as (
         and (select count(*) from functions_
               where proname = 'account_export'
                 and def ilike '%referral_signups%') = 1
-            as m202612280002
+            as m202612280002,
+
+        -- 202612310001_schedule_block_owner_check.sql
+        (select count(*) from functions_
+          where proname = 'schedule_blocks_reject_booked'
+            and def ilike '%v_caller%') = 1
+            as m202612310001
 ),
 expected(version, file_name, applied) as (
     select * from (values
@@ -614,7 +621,8 @@ expected(version, file_name, applied) as (
         ('202612170001', '202612170001_booking_page.sql', (select m202612170001 from markers)),
         ('202612240001', '202612240001_expense_idempotency.sql', (select m202612240001 from markers)),
         ('202612280001', '202612280001_stock_movement_idempotency.sql', (select m202612280001 from markers)),
-        ('202612280002', '202612280002_referral_links.sql', (select m202612280002 from markers))
+        ('202612280002', '202612280002_referral_links.sql', (select m202612280002 from markers)),
+        ('202612310001', '202612310001_schedule_block_owner_check.sql', (select m202612310001 from markers))
     ) as v(version, file_name, applied)
 )
 select
