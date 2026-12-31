@@ -13,7 +13,7 @@ export async function listServices(token, userId) {
         .eq('profile_id', profileId)
         .order('name')
 
-    if (error) throw new Error('SERVICE_LIST_FAILED')
+    if (error) throw new Error('SERVICE_LIST_FAILED', { cause: error })
     return data
 }
 
@@ -33,7 +33,7 @@ export async function createService(payload, token, userId) {
         .select(SERVICE_COLUMNS)
         .single()
 
-    if (error) throw new Error('SERVICE_CREATE_FAILED')
+    if (error) throw new Error('SERVICE_CREATE_FAILED', { cause: error })
     return data
 }
 
@@ -54,7 +54,7 @@ export async function updateService(serviceId, payload, token, userId) {
         .select(SERVICE_COLUMNS)
         .maybeSingle()
 
-    if (error) throw new Error('SERVICE_UPDATE_FAILED')
+    if (error) throw new Error('SERVICE_UPDATE_FAILED', { cause: error })
     if (!data) throw new Error('SERVICE_NOT_FOUND')
     return data
 }

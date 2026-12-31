@@ -75,10 +75,11 @@ test('listServices devolve em ordem de nome, como na página de agendamento', as
     assert.deepEqual(calls.filter(([name]) => name === 'order'), [['order', 'name']])
 })
 
-test('listServices falha com SERVICE_LIST_FAILED e não vaza o erro do banco', async () => {
-    result = { data: null, error: { code: 'XX000', message: 'detalhe interno' } }
+test('listServices falha com SERVICE_LIST_FAILED e guarda a causa do banco para o log', async () => {
+    const failure = { code: 'XX000', message: 'detalhe interno' }
+    result = { data: null, error: failure }
 
-    await assert.rejects(listServices('token-1', 'user-1'), (error) => error.message === 'SERVICE_LIST_FAILED' && error.cause === undefined)
+    await assert.rejects(listServices('token-1', 'user-1'), (error) => error.message === 'SERVICE_LIST_FAILED' && error.cause === failure)
 })
 
 test('sem barbearia cadastrada nada é lido', async () => {
@@ -100,10 +101,11 @@ test('createService grava com o profile_id do servidor, ignorando o que vier no 
     assert.deepEqual(calls.find(([name]) => name === 'select'), ['select', COLUMNS])
 })
 
-test('createService falha com SERVICE_CREATE_FAILED', async () => {
-    result = { data: null, error: { code: '23514' } }
+test('createService falha com SERVICE_CREATE_FAILED e guarda a causa do banco para o log', async () => {
+    const failure = { code: '23514' }
+    result = { data: null, error: failure }
 
-    await assert.rejects(createService(PAYLOAD, 'token-1', 'user-1'), { message: 'SERVICE_CREATE_FAILED' })
+    await assert.rejects(createService(PAYLOAD, 'token-1', 'user-1'), (error) => error.message === 'SERVICE_CREATE_FAILED' && error.cause === failure)
 })
 
 // ---- updateService
@@ -124,10 +126,11 @@ test('updateService trata serviço de outra barbearia como inexistente', async (
     await assert.rejects(updateService(SERVICE_ID, PAYLOAD, 'token-1', 'user-1'), { message: 'SERVICE_NOT_FOUND' })
 })
 
-test('updateService falha com SERVICE_UPDATE_FAILED', async () => {
-    result = { data: null, error: { code: '23514' } }
+test('updateService falha com SERVICE_UPDATE_FAILED e guarda a causa do banco para o log', async () => {
+    const failure = { code: '23514' }
+    result = { data: null, error: failure }
 
-    await assert.rejects(updateService(SERVICE_ID, PAYLOAD, 'token-1', 'user-1'), { message: 'SERVICE_UPDATE_FAILED' })
+    await assert.rejects(updateService(SERVICE_ID, PAYLOAD, 'token-1', 'user-1'), (error) => error.message === 'SERVICE_UPDATE_FAILED' && error.cause === failure)
 })
 
 // ---- deleteService (os erros de FK estão em serviceDelete.test.js)
