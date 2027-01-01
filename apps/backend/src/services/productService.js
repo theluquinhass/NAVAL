@@ -236,6 +236,8 @@ async function listRefundsForPayments(supabase, profileId, paymentIds) {
 
 export async function getProductFinanceOverview(token, userId, from, to, pagination = DEFAULT_PAGINATION) {
     const { supabase, profileId } = await getContext(token, userId)
+    // created_at and id break ties, so no row is skipped or repeated between pages. A
+    // sale and its payment share both dates: the same offset brings them together.
     const [totalsResult, salesResult, paymentsResult, purchasesResult] = await Promise.all([
         supabase.rpc('products_finance_period_totals', {
             p_profile_id: profileId,
@@ -249,6 +251,8 @@ export async function getProductFinanceOverview(token, userId, from, to, paginat
             .gte('sold_at', from)
             .lt('sold_at', to)
             .order('sold_at', { ascending: false })
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .range(pagination.offset, pagination.offset + pagination.limit - 1),
         supabase
             .from(PAYMENTS_TABLE)
@@ -258,6 +262,8 @@ export async function getProductFinanceOverview(token, userId, from, to, paginat
             .gte('paid_at', from)
             .lt('paid_at', to)
             .order('paid_at', { ascending: false })
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .range(pagination.offset, pagination.offset + pagination.limit - 1),
         supabase
             .from(EXPENSES_TABLE)
@@ -267,6 +273,8 @@ export async function getProductFinanceOverview(token, userId, from, to, paginat
             .gte('spent_at', from)
             .lt('spent_at', to)
             .order('spent_at', { ascending: false })
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .range(pagination.offset, pagination.offset + pagination.limit - 1)
     ])
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getProductFinanceOverview, listProducts } from '../../../../services/productsApi.js'
 import { fortalezaToday, getErrorMessage, periodBounds } from '../../../../utils/dashboard.js'
 import Metric from '../../Finance/FinanceMetric.jsx'
@@ -9,6 +9,20 @@ import PurchasesPanel from './PurchasesPanel.jsx'
 import '../../management.css'
 import '../../Finance/finance.css'
 import '../products.css'
+
+const NO_LOAD_MORE_ERROR = { sales: '', purchases: '' }
+// A sale needs its payment and refunds on screen, so the three are paged together.
+const LISTS_BY_KIND = { sales: ['sales', 'payments', 'refunds'], purchases: ['purchases'] }
+
+function appendNew(rows, nextRows) {
+    const known = new Set(rows.map((row) => row.id))
+    return [...rows, ...nextRows.filter((row) => !known.has(row.id))]
+}
+
+function appendPage(overview, page, kind) {
+    const lists = LISTS_BY_KIND[kind].map((name) => [name, appendNew(overview[name], page[name])])
+    return { ...overview, ...Object.fromEntries(lists), summary: page.summary }
+}
 
 export default function ProductsFinance() {
     const today = useMemo(() => fortalezaToday(), [])
@@ -23,6 +37,9 @@ export default function ProductsFinance() {
     const [form, setForm] = useState('')
     const [refundTarget, setRefundTarget] = useState('')
     const [refreshKey, setRefreshKey] = useState(0)
+    const [loadingMore, setLoadingMore] = useState('')
+    const [loadMoreError, setLoadMoreError] = useState(NO_LOAD_MORE_ERROR)
+    const currentRequest = useRef('')
 
     const { from, to, invalid: periodInvalid } = periodBounds(fromDate, toDate)
     const requestKey = `${from}|${to}|${refreshKey}`
@@ -34,6 +51,8 @@ export default function ProductsFinance() {
         if (periodInvalid) return undefined
 
         let active = true
+        // A page from "Carregar mais" still in flight belongs to the old data.
+        currentRequest.current = requestKey
         Promise.all([
             getProductFinanceOverview(from, to),
             listProducts()
@@ -41,6 +60,7 @@ export default function ProductsFinance() {
             .then(([nextOverview, nextProducts]) => {
                 if (!active) return
                 setOverview(nextOverview)
+                setLoadMoreError(NO_LOAD_MORE_ERROR)
                 setProducts(nextProducts)
                 setProductsError('')
                 setError('')
@@ -54,6 +74,34 @@ export default function ProductsFinance() {
 
         return () => { active = false }
     }, [from, to, periodInvalid, requestKey])
+
+    async function loadMore(kind) {
+        const startedFor = currentRequest.current
+        setLoadingMore(kind)
+        setLoadMoreError((current) => ({ ...current, [kind]: '' }))
+        try {
+            const page = await getProductFinanceOverview(from, to, { offset: overview[kind].length })
+            // The period changed or the data reloaded meanwhile: this page is stale.
+            if (currentRequest.current !== startedFor) return
+            setOverview((current) => appendPage(current, page, kind))
+        } catch (loadError) {
+            if (currentRequest.current !== startedFor) return
+            setLoadMoreError((current) => ({ ...current, [kind]: getErrorMessage(loadError, 'Não foi possível carregar mais itens.') }))
+        } finally {
+            setLoadingMore('')
+        }
+    }
+
+    function loadMoreProps(kind, total) {
+        return {
+            total: total ?? 0,
+            // One list at a time: each page also refreshes the summary.
+            loading: loadingMore === kind,
+            disabled: loadingMore !== '',
+            error: loadMoreError[kind],
+            onLoadMore: () => loadMore(kind)
+        }
+    }
 
     function notify(text) {
         setMessage(text)
@@ -141,6 +189,7 @@ export default function ProductsFinance() {
                             key={refundTarget || 'any'}
                             payments={payments}
                             refunds={refunds}
+                            hasMorePayments={(summary?.paymentsCount ?? 0) > payments.length}
                             initialPaymentId={refundTarget}
                             onCancel={() => { setForm(''); setRefundTarget('') }}
                             onSaved={saved}
@@ -155,8 +204,9 @@ export default function ProductsFinance() {
                             onFinancialRefund={openFinancialRefund}
                             onChanged={refresh}
                             notify={notify}
+                            loadMore={loadMoreProps('sales', summary?.salesCount)}
                         />
-                        <PurchasesPanel purchases={purchases} />
+                        <PurchasesPanel purchases={purchases} loadMore={loadMoreProps('purchases', summary?.purchasesCount)} />
                     </div>
                 </>
             )}

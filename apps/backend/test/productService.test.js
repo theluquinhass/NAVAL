@@ -380,6 +380,19 @@ test('builds a product finance overview from sales, sale payments, refunds and s
     assert.ok(!refundCall.filters.some(([column]) => column.startsWith('refunded_at')))
 })
 
+test('pages the product finance lists in a stable order, sales and payments side by side', async () => {
+    reset()
+    await productService.getProductFinanceOverview('token-1', 'user-1', FROM, TO, { offset: 500, limit: 500 })
+
+    for (const [table, dateColumn] of [['sales', 'sold_at'], ['payments', 'paid_at'], ['expenses', 'spent_at']]) {
+        const call = calls.find((entry) => entry.table === table)
+        assert.deepEqual(call.range, [500, 999])
+        assert.deepEqual(call.orders, [dateColumn, 'created_at', 'id'].map((column) => (
+            { column, options: { ascending: false } }
+        )))
+    }
+})
+
 test('reads the refunds of many sale payments in batches that keep the URL short', async () => {
     reset()
     const payments = Array.from({ length: 250 }, (_, index) => ({

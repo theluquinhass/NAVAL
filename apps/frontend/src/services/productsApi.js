@@ -36,8 +36,10 @@ export async function listSales(from, to) {
     return (await api.get('/products/sales', { params: { from, to } })).data.sales
 }
 
-export async function getProductFinanceOverview(from, to) {
-    return (await api.get('/products/finance/overview', { params: { from, to } })).data
+// The period summary (its counts are the full list sizes) and one page of each list.
+export async function getProductFinanceOverview(from, to, { offset = 0 } = {}) {
+    const params = { from, to, ...(offset ? { offset } : {}) }
+    return (await api.get('/products/finance/overview', { params })).data
 }
 
 export async function createSale(payload) {

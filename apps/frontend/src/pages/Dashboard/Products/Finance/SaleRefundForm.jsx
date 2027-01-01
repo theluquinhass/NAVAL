@@ -12,7 +12,7 @@ import {
 import { validAmount } from '../../Finance/financeValidation.js'
 import { parseMoneyInput } from '../../../../utils/money.js'
 
-export default function SaleRefundForm({ payments, refunds, initialPaymentId, onCancel, onSaved }) {
+export default function SaleRefundForm({ payments, refunds, hasMorePayments = false, initialPaymentId, onCancel, onSaved }) {
     const refundedCentsByPayment = useMemo(() => refunds.reduce((totals, refund) => {
         totals[refund.payment_id] = (totals[refund.payment_id] ?? 0) + moneyToCents(refund.amount)
         return totals
@@ -85,7 +85,7 @@ export default function SaleRefundForm({ payments, refunds, initialPaymentId, on
                 <p>O pagamento original permanece no histórico. Este estorno não devolve itens ao estoque.</p>
             </div>
             <label className="dashboard-management__field" htmlFor="sale-refund-payment">Venda
-                <select id="sale-refund-payment" name="paymentId" required value={form.paymentId} onChange={change}>
+                <select id="sale-refund-payment" aria-describedby={hasMorePayments ? 'sale-refund-payment-hint' : undefined} name="paymentId" required value={form.paymentId} onChange={change}>
                     <option value="">Selecione uma venda</option>
                     {payments.map((payment) => {
                         const remaining = Math.max(0, moneyToCents(payment.amount) - (refundedCentsByPayment[payment.id] ?? 0)) / 100
@@ -96,6 +96,11 @@ export default function SaleRefundForm({ payments, refunds, initialPaymentId, on
                         )
                     })}
                 </select>
+                {hasMorePayments && (
+                    <small id="sale-refund-payment-hint" className="dashboard-management__field-hint">
+                        Só aparecem as vendas já carregadas. Para estornar uma mais antiga, use “Carregar mais vendas” na lista.
+                    </small>
+                )}
             </label>
             <label className="dashboard-management__field" htmlFor="sale-refund-amount">Valor estornado (R$)
                 <input id="sale-refund-amount" name="amount" type="text" inputMode="decimal" required value={form.amount} onChange={change} placeholder="0,00" />

@@ -1,6 +1,7 @@
+import LoadMore from '../../../../components/ui/LoadMore.jsx'
 import { formatDateTime, formatMoney } from '../../../../utils/dashboard.js'
 
-export default function PurchasesPanel({ purchases }) {
+export default function PurchasesPanel({ purchases, loadMore }) {
     return (
         <section className="dashboard-management__panel" aria-labelledby="product-purchases-title">
             <div className="dashboard-management__panel-heading">
@@ -23,6 +24,7 @@ export default function PurchasesPanel({ purchases }) {
                     ))}
                 </ul>
             )}
+            <LoadMore shown={purchases.length} label="Carregar mais compras" {...loadMore} />
         </section>
     )
 }

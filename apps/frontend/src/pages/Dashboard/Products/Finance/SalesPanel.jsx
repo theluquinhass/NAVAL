@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { refundSale } from '../../../../services/productsApi.js'
+import LoadMore from '../../../../components/ui/LoadMore.jsx'
 import { useConfirm } from '../../../../components/ui/feedbackContext.js'
 import {
     fortalezaInputValue,
@@ -9,7 +10,7 @@ import {
     toFortalezaIso
 } from '../../../../utils/dashboard.js'
 
-export default function SalesPanel({ sales, payments, refunds, onFinancialRefund, onChanged, notify }) {
+export default function SalesPanel({ sales, payments, refunds, onFinancialRefund, onChanged, notify, loadMore }) {
     const [busyId, setBusyId] = useState('')
     const confirm = useConfirm()
 
@@ -82,6 +83,7 @@ export default function SalesPanel({ sales, payments, refunds, onFinancialRefund
                     })}
                 </ul>
             )}
+            <LoadMore shown={sales.length} label="Carregar mais vendas" {...loadMore} />
         </section>
     )
 }
