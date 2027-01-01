@@ -1588,6 +1588,8 @@ declare
     v_count bigint;
     v_linked bigint;
     v_phone text;
+    -- Relative and far from the other fixtures: a fixed date ends up on a slot they use.
+    v_first constant timestamptz := (current_date + 300 + time '10:00') at time zone 'America/Fortaleza';
 begin
     -- Typed without DDD: gets the barbershop's DDD (85).
     insert into public.customers (profile_id, name, phone)
@@ -1601,20 +1603,20 @@ begin
     insert into public.appointments
         (profile_id, service_id, customer_name, customer_phone, starts_at, ends_at, status)
     values
-        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel A', '8596590488',        '2027-02-01T13:00:00Z', '2027-02-01T13:30:00Z', 'confirmed'),
-        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel B', '+55 85 99659-0488', '2027-02-02T13:00:00Z', '2027-02-02T13:30:00Z', 'confirmed'),
-        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel C', '9659-0488',         '2027-02-03T13:00:00Z', '2027-02-03T13:30:00Z', 'confirmed');
+        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel A', '8596590488',        v_first, v_first + interval '30 minutes', 'confirmed'),
+        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel B', '+55 85 99659-0488', v_first + interval '1 day', v_first + interval '1 day' + interval '30 minutes', 'confirmed'),
+        (v_shop, 'cccccccc-0000-4000-8000-000000000001', 'Tel C', '9659-0488',         v_first + interval '2 days', v_first + interval '2 days' + interval '30 minutes', 'confirmed');
 
     select count(*) into v_count from public.customers
      where profile_id = v_shop and phone_normalized = '85996590488';
     select count(*) into v_linked from public.appointments
-     where profile_id = v_shop and customer_id = v_customer and starts_at >= '2027-02-01';
+     where profile_id = v_shop and customer_id = v_customer and starts_at >= v_first;
     if v_count <> 1 or v_linked <> 3 then
         raise exception 'FALHOU mesmo cliente para variações do número: % clientes, % agendamentos ligados', v_count, v_linked;
     end if;
 
     select customer_phone into v_phone from public.appointments
-     where profile_id = v_shop and starts_at = '2027-02-03T13:00:00Z';
+     where profile_id = v_shop and starts_at = v_first + interval '2 days';
     if v_phone is distinct from '8596590488' then
         raise exception 'FALHOU DDD da barbearia no agendamento: %', v_phone;
     end if;
